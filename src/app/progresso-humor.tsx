@@ -142,7 +142,7 @@ export default function ProgressoHumorScreen() {
           habits: report.habitPoints,
         });
         setMood(rows);
-        setHabitScore(report[period]);
+        setHabitScore(wellbeing.habitScore);
         setSeries(wellbeing);
       })();
       return () => {

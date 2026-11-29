@@ -716,16 +716,23 @@ export function WellbeingChart({
           />
         ))}
       </View>
-      {tip ? (
-        <View style={styles.tipBox}>
-          <Text style={styles.tipTitle}>{tip.title}</Text>
-          {tip.lines.map((line) => (
-            <Text key={line} style={styles.tipLine}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      ) : null}
+      {(() => {
+        // Default = médias acumuladas do período (último ponto = cards); toque troca o ponto.
+        const shown = tip ?? (hits.length > 0 ? { title: hits[hits.length - 1]!.title, lines: hits[hits.length - 1]!.lines } : null);
+        if (!shown) {
+          return null;
+        }
+        return (
+          <View style={styles.tipBox}>
+            <Text style={styles.tipTitle}>{shown.title}</Text>
+            {shown.lines.map((line) => (
+              <Text key={line} style={styles.tipLine}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        );
+      })()}
       <View style={styles.axis}>
         {labels.map((label, index) => {
           // Até 12 rótulos (DIA/SEMANA/MÊS/ANO): exibir todos. Acima disso, amostrar.

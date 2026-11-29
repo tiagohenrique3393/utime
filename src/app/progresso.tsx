@@ -444,7 +444,6 @@ function ProgressBody({
   dense: boolean;
   today: string;
 }) {
-  const habitScore = report[period];
   const dayCompletedIds = (todayHabits ?? []).filter((habit) => habit.done).map((habit) => habit.id);
   const series = wellbeingSeries({
     today,
@@ -460,6 +459,8 @@ function ProgressBody({
     dayPlanned: routine?.total ?? todayHabits?.length ?? 0,
     dayCompletedIds,
   });
+  // Fonte única: círculo, card de hábitos e última ponta do gráfico usam series.habitScore.
+  const habitScore = series.habitScore;
   const prevDates = previousPeriodDates(today, period);
   const previousHabit = averagePercent(prevDates.map((key) => habitPercentOn(key, today, logs, routine)));
   const habitCompare = relativePercentDelta(habitScore, previousHabit);

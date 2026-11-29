@@ -595,8 +595,10 @@ export function progressReport(input: {
     waterPoints = waterPointsFor(month, dayLabel, input.today, input.hydration);
     waterDates = month;
   } else {
+    // Hábitos diários: o gráfico ANO acumula a mesma média oficial do card/círculo.
+    // Água permanece agregada por mês (consumo do período).
     const series = monthSeries(input.today, logs, input.hydration, todayRoutine);
-    habitPoints = series.habitPoints;
+    habitPoints = habitPointsFor(year, dayLabel, input.today, logs, todayRoutine);
     waterPoints = series.waterPoints;
     waterDates = hydrationYear;
   }
