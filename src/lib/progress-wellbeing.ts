@@ -165,6 +165,22 @@ export function moodAverage(dates: readonly string[], rows: readonly MoodPoint[]
   return averagePercent(dates.map((key) => moodOnDay(rows, key)));
 }
 
+function habitValueOn(habits: readonly PercentPoint[], key: string) {
+  // Só chave diária exata — ausência ≠ 0%; sem reaproveitar agregados mensais vizinhos.
+  return habits.find((item) => item.key === key)?.value ?? null;
+}
+
+/** Média acumulada até `dates` (ausência ≠ 0%; só registros válidos). */
+export function cumulativeAverage(
+  dates: readonly string[],
+  valueFor: (key: string) => number | null,
+) {
+  if (dates.length === 0) {
+    return null;
+  }
+  return averagePercent(dates.map(valueFor));
+}
+
 export function averageSleepHours(dates: readonly string[], rows: readonly SleepPoint[]) {
   const values = dates
     .map((key) => sleepRowOn(rows, key)?.hours)
@@ -213,6 +229,8 @@ export function wellbeingSeries(options: {
   habit: (number | null)[];
   sleep: (number | null)[];
   mood: (number | null)[];
+  /** Média oficial do período (mesmo valor do card/círculo de hábitos). */
+  habitScore: number | null;
   sleepScore: number | null;
   moodScore: number | null;
   lineStyle: 'step' | 'curve';
@@ -253,6 +271,7 @@ export function wellbeingSeries(options: {
         moodRows.find((row) => row.period === 'noite')?.score ?? null,
         null,
       ],
+      habitScore: habit,
       sleepScore,
       moodScore,
       lineStyle: 'curve',
@@ -265,79 +284,127 @@ export function wellbeingSeries(options: {
   }
 
   if (period === 'semana') {
+    // Cada ponto = média acumulada SEG→dia; último ponto = cards/círculo.
     const dates = weekDateKeys(today);
     const labels = dates.map((key) => weekDayLabels[(weekdayIndex(key) + 6) % 7]);
-    const habitMap = new Map(habits.map((point) => [point.key, point.value]));
+    const elapsed = dates.filter((key) => key <= today);
+    const habitOf = (key: string) => habitValueOn(habits, key);
+    const habit = dates.map((key, index) => {
+      if (key > today) {
+        return null;
+      }
+      return cumulativeAverage(dates.slice(0, index + 1).filter((item) => item <= today), habitOf);
+    });
+    const sleepSeries = dates.map((key, index) => {
+      if (key > today) {
+        return null;
+      }
+      return sleepAverage(
+        dates.slice(0, index + 1).filter((item) => item <= today),
+        sleep,
+      );
+    });
+    const moodSeries = dates.map((key, index) => {
+      if (key > today) {
+        return null;
+      }
+      return moodAverage(
+        dates.slice(0, index + 1).filter((item) => item <= today),
+        mood,
+      );
+    });
+    const habitScore = cumulativeAverage(elapsed, habitOf);
+    const sleepScore = sleepAverage(elapsed, sleep);
+    const moodScore = moodAverage(elapsed, mood);
     return {
       labels,
-      habit: dates.map((key) => (key > today ? null : (habitMap.get(key) ?? null))),
-      sleep: dates.map((key) => (key > today ? null : sleepOn(sleep, key))),
-      mood: dates.map((key) => (key > today ? null : moodOnDay(mood, key))),
-      sleepScore: sleepAverage(
-        dates.filter((key) => key <= today),
-        sleep,
-      ),
-      moodScore: moodAverage(
-        dates.filter((key) => key <= today),
-        mood,
-      ),
+      habit,
+      sleep: sleepSeries,
+      mood: moodSeries,
+      habitScore,
+      sleepScore,
+      moodScore,
       lineStyle: 'curve',
     };
   }
 
   if (period === 'mes') {
+    // Cada ponto = média acumulada do dia 1 até o fim do agrupamento (1ª–4ª SEM).
     const buckets = monthCalendarWeeks(today);
-    const habitMap = new Map(habits.map((point) => [point.key, point.value]));
+    const monthDates = monthDateKeys(today).filter((key) => key <= today);
+    const habitOf = (key: string) => habitValueOn(habits, key);
+    const habit = buckets.map((bucket, index) => {
+      if (bucket.dates.length === 0) {
+        return null;
+      }
+      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
+      return cumulativeAverage(dates, habitOf);
+    });
+    const sleepSeries = buckets.map((bucket, index) => {
+      if (bucket.dates.length === 0) {
+        return null;
+      }
+      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
+      return sleepAverage(dates, sleep);
+    });
+    const moodSeries = buckets.map((bucket, index) => {
+      if (bucket.dates.length === 0) {
+        return null;
+      }
+      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
+      return moodAverage(dates, mood);
+    });
+    const habitScore = cumulativeAverage(monthDates, habitOf);
+    const sleepScore = sleepAverage(monthDates, sleep);
+    const moodScore = moodAverage(monthDates, mood);
     return {
       labels: buckets.map((bucket) => bucket.label),
-      habit: buckets.map((bucket) => {
-        if (bucket.dates.length === 0) {
-          return null;
-        }
-        const values = bucket.dates.map((key) => habitMap.get(key) ?? null);
-        return averagePercent(values);
-      }),
-      sleep: buckets.map((bucket) => (bucket.dates.length === 0 ? null : sleepAverage(bucket.dates, sleep))),
-      mood: buckets.map((bucket) => (bucket.dates.length === 0 ? null : moodAverage(bucket.dates, mood))),
-      sleepScore: sleepAverage(
-        monthDateKeys(today).filter((key) => key <= today),
-        sleep,
-      ),
-      moodScore: moodAverage(
-        monthDateKeys(today).filter((key) => key <= today),
-        mood,
-      ),
+      habit,
+      sleep: sleepSeries,
+      mood: moodSeries,
+      habitScore,
+      sleepScore,
+      moodScore,
       lineStyle: 'curve',
     };
   }
 
+  // ANO: Jan–Dez no eixo; cada ponto = média acumulada Jan→mês; meses futuros = null.
   const months = yearMonthKeys(today);
+  const yearDates = months.flatMap((month) => month.dates);
+  const habitOf = (key: string) => habitValueOn(habits, key);
+  const habit = months.map((month, index) => {
+    if (month.dates.length === 0) {
+      return null;
+    }
+    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
+    return cumulativeAverage(dates, habitOf);
+  });
+  const sleepSeries = months.map((month, index) => {
+    if (month.dates.length === 0) {
+      return null;
+    }
+    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
+    return sleepAverage(dates, sleep);
+  });
+  const moodSeries = months.map((month, index) => {
+    if (month.dates.length === 0) {
+      return null;
+    }
+    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
+    return moodAverage(dates, mood);
+  });
+  const habitScore = cumulativeAverage(yearDates, habitOf);
+  const sleepScore = sleepAverage(yearDates, sleep);
+  const moodScore = moodAverage(yearDates, mood);
   return {
     labels: months.map((month) => month.label),
-    habit: months.map((month) => {
-      if (month.dates.length === 0) {
-        return null;
-      }
-      const monthly = habits.find((item) => item.label === month.label);
-      if (monthly) {
-        return monthly.value;
-      }
-      const values = month.dates.map((key) => {
-        const point = habits.find((item) => item.key === key || item.key.startsWith(key.slice(0, 7)));
-        return point?.value ?? null;
-      });
-      return averagePercent(values);
-    }),
-    sleep: months.map((month) => (month.dates.length === 0 ? null : sleepAverage(month.dates, sleep))),
-    mood: months.map((month) => (month.dates.length === 0 ? null : moodAverage(month.dates, mood))),
-    sleepScore: sleepAverage(
-      months.flatMap((month) => month.dates),
-      sleep,
-    ),
-    moodScore: moodAverage(
-      months.flatMap((month) => month.dates),
-      mood,
-    ),
+    habit,
+    sleep: sleepSeries,
+    mood: moodSeries,
+    habitScore,
+    sleepScore,
+    moodScore,
     lineStyle: 'curve',
   };
 }

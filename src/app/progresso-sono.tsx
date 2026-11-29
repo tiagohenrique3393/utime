@@ -145,7 +145,7 @@ export default function ProgressoSonoScreen() {
           habits: report.habitPoints,
         });
         setSleep(sleepRows);
-        setHabitScore(report[period]);
+        setHabitScore(wellbeing.habitScore);
         setSeries(wellbeing);
       })();
       return () => {

@@ -1,3 +1,4 @@
+import { progressReport } from '@/lib/progress-view';
 import {
   currentPeriodDates,
   monthCalendarWeeks,
@@ -107,19 +108,39 @@ assertEqual(week.labels.length, 7, 'semana 7 dias');
 assertEqual(week.labels[0], 'SEG', 'semana começa segunda');
 assertEqual(week.labels[6], 'DOM', 'semana termina domingo');
 assertEqual(week.lineStyle, 'curve', 'semana curva');
+// Acumulado: SEG=40; até SEX=(40+36.36)/2; futuro SÁB/DOM=null
+assertEqual(week.habit[0], 40, 'semana SEG = dia isolado');
+assertEqual(week.habit[4], 38.18, 'semana SEX = média acumulada');
+assertEqual(week.habit[5], null, 'semana SÁB futuro');
+assertEqual(week.habit[6], null, 'semana DOM futuro');
+assertEqual(week.habit[4], week.habitScore, 'semana última ponta hábitos = card');
+assertEqual(week.sleep[4], week.sleepScore, 'semana última ponta sono = card');
+assertEqual(week.mood[4], week.moodScore, 'semana última ponta humor = card');
+assertEqual(week.sleepScore, 80, 'semana sono média (70+90)/2');
+assertEqual(week.moodScore, 90, 'semana humor só dia com registro');
+assertEqual(week.habit[1], 40, 'terça sem dado mantém acumulado de SEG');
+assertEqual(week.sleep[0], null, 'SEG sem sono ≠ 0');
 
 const year = wellbeingSeries({
   today: '2026-11-27',
   period: 'ano',
   sleep,
   mood,
-  habits: [{ key: '2026-11', label: 'Nov', value: 70 }],
+  habits: [
+    { key: '2026-11-26', label: '26', value: 60 },
+    { key: '2026-11-27', label: '27', value: 80 },
+  ],
 });
 assertEqual(year.labels.length, 12, 'ano 12 meses');
 assertEqual(year.labels[0], 'Jan', 'jan');
 assertEqual(year.labels[9], 'Out', 'outubro presente nos labels');
 assertEqual(year.labels[11], 'Dez', 'dez');
 assertEqual(year.habit[11], null, 'dezembro futuro sem dado');
+assertEqual(year.habit[0], null, 'jan sem registro ≠ 0');
+assertEqual(year.habit[10], 70, 'nov = média acumulada do ano (60+80)/2');
+assertEqual(year.habit[10], year.habitScore, 'ano última ponta hábitos = card');
+assertEqual(year.sleep[10], year.sleepScore, 'ano última ponta sono = card');
+assertEqual(year.mood[10], year.moodScore, 'ano última ponta humor = card');
 assertEqual(
   year.labels,
   ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
@@ -149,5 +170,118 @@ assertEqual(feb[3]?.dates[feb[3]!.dates.length - 1], '2026-02-28', 'fev até 28'
 
 assertEqual(previousPeriodDates('2026-11-27', 'dia'), ['2026-11-26'], 'ontem');
 assertEqual(currentPeriodDates('2026-11-27', 'dia'), ['2026-11-27'], 'hoje');
+
+// MÊS: acumulado até cada agrupamento 1ª–4ª SEM (dias 29–31 na 4ª).
+const monthSeries = wellbeingSeries({
+  today: '2026-11-30',
+  period: 'mes',
+  sleep: [
+    { localDate: '2026-11-05', score: 50 },
+    { localDate: '2026-11-12', score: 70 },
+    { localDate: '2026-11-20', score: 80 },
+    { localDate: '2026-11-30', score: 90 },
+  ],
+  mood: [
+    { localDate: '2026-11-05', period: 'manha' as const, score: 40 },
+    { localDate: '2026-11-30', period: 'manha' as const, score: 60 },
+  ],
+  habits: [
+    { key: '2026-11-03', label: '3', value: 50 },
+    { key: '2026-11-10', label: '10', value: 70 },
+    { key: '2026-11-18', label: '18', value: 80 },
+    { key: '2026-11-29', label: '29', value: 90 },
+  ],
+});
+assertEqual(monthSeries.labels, ['1ª SEM', '2ª SEM', '3ª SEM', '4ª SEM'], 'mês rótulos');
+assertEqual(monthSeries.habit[0], 50, '1ª SEM = só dias 1–7');
+assertEqual(monthSeries.habit[1], 60, '2ª SEM acumulado (50+70)/2');
+assertEqual(monthSeries.habit[2], Math.round(((50 + 70 + 80) / 3) * 100) / 100, '3ª SEM acumulado');
+assertEqual(monthSeries.habit[3], monthSeries.habitScore, '4ª SEM = card hábitos');
+assertEqual(monthSeries.sleep[3], monthSeries.sleepScore, '4ª SEM = card sono');
+assertEqual(monthSeries.mood[3], monthSeries.moodScore, '4ª SEM = card humor');
+assert(fullMonth[3]!.dates.includes('2026-11-29'), '4ª SEM inclui dia 29');
+assert(fullMonth[3]!.dates.includes('2026-11-30'), '4ª SEM inclui dia 30');
+
+// Referências numéricas controladas (layouts SEMANA / MÊS / ANO) — não hardcode de produção.
+const refSleep = [{ localDate: '2026-11-29', score: 73.54 }];
+const refMood = [{ localDate: '2026-11-29', period: 'manha' as const, score: 56.67 }];
+const refWeek = wellbeingSeries({
+  today: '2026-11-29',
+  period: 'semana',
+  sleep: refSleep,
+  mood: refMood,
+  habits: [{ key: '2026-11-29', label: 'Dom', value: 79.22 }],
+});
+assertEqual(refWeek.habitScore, 79.22, 'ref SEMANA hábitos');
+assertEqual(refWeek.sleepScore, 73.54, 'ref SEMANA sono');
+assertEqual(refWeek.moodScore, 56.67, 'ref SEMANA humor');
+assertEqual(refWeek.habit[6], 79.22, 'ref SEMANA ponta = card');
+assertEqual(refWeek.sleep[6], 73.54, 'ref SEMANA sono ponta');
+assertEqual(refWeek.mood[6], 56.67, 'ref SEMANA humor ponta');
+
+const refMonth = wellbeingSeries({
+  today: '2026-11-29',
+  period: 'mes',
+  sleep: refSleep,
+  mood: refMood,
+  habits: [{ key: '2026-11-29', label: '29', value: 73.8 }],
+});
+assertEqual(refMonth.habitScore, 73.8, 'ref MÊS hábitos');
+assertEqual(refMonth.habit[3], 73.8, 'ref MÊS ponta = card');
+assertEqual(refMonth.sleepScore, 73.54, 'ref MÊS sono');
+assertEqual(refMonth.moodScore, 56.67, 'ref MÊS humor');
+
+const refYear = wellbeingSeries({
+  today: '2026-11-29',
+  period: 'ano',
+  sleep: refSleep,
+  mood: refMood,
+  habits: [{ key: '2026-11-29', label: '29', value: 69.19 }],
+});
+assertEqual(refYear.habitScore, 69.19, 'ref ANO hábitos');
+assertEqual(refYear.habit[10], 69.19, 'ref ANO ponta Nov = card');
+assertEqual(refYear.sleepScore, 73.54, 'ref ANO sono');
+assertEqual(refYear.moodScore, 56.67, 'ref ANO humor');
+
+// DIA permanece intacto (não usa acumulado semanal/mensal/anual).
+assertEqual(series.habitScore, 36.36, 'dia habitScore intacto');
+assert(series.timed != null, 'dia mantém timed');
+
+// Integração com progressReport: card oficial = última ponta (fonte única).
+const reportHabits = [
+  { id: 'c', label: 'Correr', pillar: 'corpo' as const, catalogHabitId: 'corpo-atividade' },
+  { id: 'm', label: 'Ler', pillar: 'mente' as const, catalogHabitId: 'mente-leitura' },
+];
+const reportLogs = [
+  { dateKey: '2026-11-24', habitId: 'c', completed: true },
+  { dateKey: '2026-11-24', habitId: 'm', completed: true },
+  { dateKey: '2026-11-25', habitId: 'c', completed: true },
+  { dateKey: '2026-11-25', habitId: 'm', completed: false },
+  { dateKey: '2026-11-26', habitId: 'c', completed: false },
+  { dateKey: '2026-11-26', habitId: 'm', completed: false },
+  { dateKey: '2026-11-27', habitId: 'c', completed: true },
+  { dateKey: '2026-11-27', habitId: 'm', completed: true },
+];
+for (const period of ['semana', 'mes', 'ano'] as const) {
+  const report = progressReport({
+    today: '2026-11-27',
+    period,
+    logs: reportLogs,
+    hydration: [],
+    todayRoutine: null,
+    habits: reportHabits,
+    todayHabits: null,
+  });
+  const chart = wellbeingSeries({
+    today: '2026-11-27',
+    period,
+    sleep: [],
+    mood: [],
+    habits: report.habitPoints,
+  });
+  assertEqual(chart.habitScore, report[period], `${period} habitScore = report`);
+  const lastHabit = [...chart.habit].reverse().find((value) => value != null) ?? null;
+  assertEqual(lastHabit, chart.habitScore, `${period} última ponta = habitScore`);
+}
 
 console.log('progress-wellbeing-ok');
