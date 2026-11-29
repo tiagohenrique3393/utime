@@ -147,13 +147,41 @@ function fromRow(row: SleepRow | null, userId: string): SleepCheckin | null {
   };
 }
 
+const sleepSelectFull = 'user_id, local_date, hours, quality, goal_hours, score, note, extras';
+const sleepSelectCore = 'user_id, local_date, hours, quality, goal_hours, score';
+
+async function selectSleepRows(query: {
+  eqUser: string;
+  localDate?: string;
+  through?: string;
+}) {
+  let request = supabase.from('sleep_checkins').select(sleepSelectFull).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    request = request.eq('local_date', query.localDate);
+  }
+  if (query.through) {
+    request = request.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  const first = query.localDate ? await request.maybeSingle() : await request;
+  if (!first.error) {
+    return first;
+  }
+  const message = `${first.error.message ?? ''}`.toLowerCase();
+  if (!message.includes('note') && !message.includes('extras')) {
+    return first;
+  }
+  let fallback = supabase.from('sleep_checkins').select(sleepSelectCore).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    fallback = fallback.eq('local_date', query.localDate);
+  }
+  if (query.through) {
+    fallback = fallback.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  return query.localDate ? await fallback.maybeSingle() : await fallback;
+}
+
 export async function loadSleepCheckin(userId: string, localDate = todayKey()) {
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .select('user_id, local_date, hours, quality, goal_hours, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate)
-    .maybeSingle();
+  const { data, error } = await selectSleepRows({ eqUser: userId, localDate });
   if (error) {
     return { ok: false as const, message: missingTable(error) ? 'Sono ainda não disponível.' : 'Não foi possível carregar o sono.', row: null };
   }
@@ -169,12 +197,7 @@ export async function loadSleepCheckin(userId: string, localDate = todayKey()) {
 }
 
 export async function loadSleepUntil(userId: string, through: string) {
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .select('user_id, local_date, hours, quality, goal_hours, score')
-    .eq('user_id', userId)
-    .lte('local_date', through)
-    .order('local_date', { ascending: true });
+  const { data, error } = await selectSleepRows({ eqUser: userId, through });
   if (error) {
     return {
       ok: false as const,

@@ -34,6 +34,9 @@ export function MoodCheckinModal({
   lockedPeriods,
   dayLevels,
   compareLabel,
+  initialLevel,
+  initialNote = '',
+  initialFactors,
   onSave,
   onDismiss,
 }: {
@@ -47,6 +50,9 @@ export function MoodCheckinModal({
   dayLevels?: Partial<Record<MoodPeriod, number | null>>;
   /** Comparativo já calculado (ex.: +25% vs. ontem). */
   compareLabel?: string;
+  initialLevel?: number | null;
+  initialNote?: string;
+  initialFactors?: readonly MoodInfluenceId[];
   onSave: (level: number, period: MoodPeriod, note: string, factors: MoodInfluenceId[]) => void;
   onDismiss: () => void;
 }) {
@@ -58,7 +64,7 @@ export function MoodCheckinModal({
       <View style={[styles.scrim, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
         {visible ? (
           <MoodCheckinForm
-            key={period}
+            key={`${period}-${initialLevel ?? 'new'}-${initialNote}`}
             period={period}
             busy={busy}
             notice={notice}
@@ -66,6 +72,9 @@ export function MoodCheckinModal({
             lockedPeriods={lockedPeriods}
             dayLevels={dayLevels}
             compareLabel={compareLabel}
+            initialLevel={initialLevel}
+            initialNote={initialNote}
+            initialFactors={initialFactors}
             onSave={onSave}
             onDismiss={onDismiss}
           />
@@ -83,6 +92,9 @@ function MoodCheckinForm({
   lockedPeriods,
   dayLevels,
   compareLabel,
+  initialLevel,
+  initialNote,
+  initialFactors,
   onSave,
   onDismiss,
 }: {
@@ -93,14 +105,18 @@ function MoodCheckinForm({
   lockedPeriods?: readonly MoodPeriod[];
   dayLevels?: Partial<Record<MoodPeriod, number | null>>;
   compareLabel?: string;
+  initialLevel?: number | null;
+  initialNote: string;
+  initialFactors?: readonly MoodInfluenceId[];
   onSave: (level: number, period: MoodPeriod, note: string, factors: MoodInfluenceId[]) => void;
   onDismiss: () => void;
 }) {
-  const [level, setLevel] = useState(6);
+  const seededLevel = initialLevel != null && Number.isFinite(initialLevel) ? Math.round(initialLevel) : 6;
+  const [level, setLevel] = useState(seededLevel);
   const [selectedPeriod, setSelectedPeriod] = useState<MoodPeriod>(period);
-  const [note, setNote] = useState('');
-  const [factors, setFactors] = useState<MoodInfluenceId[]>([]);
-  const [confirmed, setConfirmed] = useState(false);
+  const [note, setNote] = useState(initialNote);
+  const [factors, setFactors] = useState<MoodInfluenceId[]>(() => sanitizeMoodInfluences(initialFactors));
+  const [confirmed, setConfirmed] = useState(initialLevel != null);
 
   const expression = moodExpressionForLevel(level);
   const previewLevels = useMemo(() => {

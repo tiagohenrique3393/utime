@@ -39,7 +39,7 @@ import {
 } from '@/lib/progress-wellbeing';
 import { useRequireSession } from '@/lib/require-session';
 import { DEFAULT_SLEEP_GOAL_HOURS } from '@/lib/sleep-score';
-import { loadSleepGoal, loadSleepUntil, saveSleepCheckin, saveSleepGoal } from '@/lib/sleep-store';
+import { loadSleepGoal, loadSleepUntil, saveSleepCheckin, saveSleepGoal, sleepSnapshot } from '@/lib/sleep-store';
 
 function asPeriod(value: string | string[] | undefined): ProgressPeriod {
   const raw = Array.isArray(value) ? value[0] : value;
@@ -159,6 +159,7 @@ export default function ProgressoSonoScreen() {
   }
 
   const today = todayKey();
+  const userId = getSessionUserId();
   const dates = currentPeriodDates(today, period);
   const prev = previousPeriodDates(today, period);
   const compare = relativePercentDelta(series?.sleepScore ?? null, sleepAverage(prev, sleep));
@@ -167,6 +168,7 @@ export default function ProgressoSonoScreen() {
   const avgQuality = averageSleepQuality(dates, sleep);
   const goal = sleep.find((row) => row.localDate === today)?.goalHours ?? goalHours;
   const records = dates.filter((key) => sleep.some((row) => row.localDate === key)).length;
+  const todaySleep = userId ? sleepSnapshot(userId, today) : null;
 
   return (
     <AppScreen tight backgroundColor="#050505" backdrop={<ProgressPlanet />}>
@@ -227,6 +229,10 @@ export default function ProgressoSonoScreen() {
         busy={busy}
         notice={notice}
         goalHours={goalHours}
+        initialHours={todaySleep?.hours ?? 7.5}
+        initialQuality={todaySleep?.quality ?? 8}
+        initialNote={todaySleep?.note ?? ''}
+        initialExtras={todaySleep?.extras ?? null}
         compareLabels={[compareVsLabel(period, compare)]}
         onGoalChange={(next) => {
           const userId = getSessionUserId();

@@ -59,6 +59,8 @@ export function SleepCheckinModal({
   notice,
   initialHours = 7.5,
   initialQuality = 8,
+  initialNote = '',
+  initialExtras,
   goalHours = DEFAULT_SLEEP_GOAL_HOURS,
   compareLabels,
   onSave,
@@ -70,6 +72,8 @@ export function SleepCheckinModal({
   notice: string;
   initialHours?: number;
   initialQuality?: number;
+  initialNote?: string;
+  initialExtras?: SleepExtras | null;
   goalHours?: number;
   /** Comparativos Free/Premium já calculados. */
   compareLabels?: readonly string[];
@@ -85,11 +89,13 @@ export function SleepCheckinModal({
       <View style={[styles.scrim, { paddingTop: Math.max(insets.top, 12), paddingBottom: Math.max(insets.bottom, 12) }]}>
         {visible ? (
           <SleepCheckinForm
-            key={`${initialHours}-${initialQuality}-${goalHours}`}
+            key={`${initialHours}-${initialQuality}-${goalHours}-${initialNote}`}
             busy={busy}
             notice={notice}
             initialHours={initialHours}
             initialQuality={initialQuality}
+            initialNote={initialNote}
+            initialExtras={initialExtras}
             goalHours={goalHours}
             compareLabels={compareLabels}
             onSave={onSave}
@@ -107,6 +113,8 @@ function SleepCheckinForm({
   notice,
   initialHours,
   initialQuality,
+  initialNote,
+  initialExtras,
   goalHours,
   compareLabels,
   onSave,
@@ -117,26 +125,33 @@ function SleepCheckinForm({
   notice: string;
   initialHours: number;
   initialQuality: number;
+  initialNote: string;
+  initialExtras?: SleepExtras | null;
   goalHours: number;
   compareLabels?: readonly string[];
   onSave: (hours: number, quality: number, note: string, extras: SleepExtras) => void;
   onDismiss: () => void;
   onGoalChange?: (hours: number) => void;
 }) {
+  const seededExtras = initialExtras ?? {
+    descriptors: [],
+    wakeFeeling: null,
+    circadian: { bedtime: null, wakeTime: null, routineFit: null, morningLight: null },
+  };
   const [hours, setHours] = useState(() => clampSleepHours(initialHours));
   const [quality, setQuality] = useState<number | null>(initialQuality);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(initialNote);
   const [goal, setGoal] = useState(() => clampSleepHours(goalHours || DEFAULT_SLEEP_GOAL_HOURS));
   const [editingGoal, setEditingGoal] = useState(false);
   const [draftGoal, setDraftGoal] = useState(() => clampSleepHours(goalHours || DEFAULT_SLEEP_GOAL_HOURS));
-  const [descriptors, setDescriptors] = useState<SleepDescriptorId[]>([]);
-  const [wakeFeeling, setWakeFeeling] = useState<SleepWakeFeelingId | null>(null);
+  const [descriptors, setDescriptors] = useState<SleepDescriptorId[]>(() => [...seededExtras.descriptors]);
+  const [wakeFeeling, setWakeFeeling] = useState<SleepWakeFeelingId | null>(seededExtras.wakeFeeling);
   const [descriptorNotice, setDescriptorNotice] = useState('');
   const [circadianOpen, setCircadianOpen] = useState(false);
-  const [bedtime, setBedtime] = useState('');
-  const [wakeTime, setWakeTime] = useState('');
-  const [routineFit, setRoutineFit] = useState<CircadianRoutineFit>(null);
-  const [morningLight, setMorningLight] = useState<CircadianMorningLight>(null);
+  const [bedtime, setBedtime] = useState(seededExtras.circadian.bedtime ?? '');
+  const [wakeTime, setWakeTime] = useState(seededExtras.circadian.wakeTime ?? '');
+  const [routineFit, setRoutineFit] = useState<CircadianRoutineFit>(seededExtras.circadian.routineFit);
+  const [morningLight, setMorningLight] = useState<CircadianMorningLight>(seededExtras.circadian.morningLight);
 
   const previewScore = useMemo(
     () => (quality == null ? null : sleepScore(hours, quality, goal)),

@@ -132,14 +132,49 @@ function fromRow(row: MoodRow | null, userId: string): MoodCheckin | null {
   };
 }
 
+const moodSelectFull = 'user_id, local_date, period, level, score, note, extras';
+const moodSelectCore = 'user_id, local_date, period, level, score';
+
+async function selectMoodRows(query: {
+  eqUser: string;
+  localDate?: string;
+  period?: MoodPeriod;
+  through?: string;
+}) {
+  let request = supabase.from('mood_checkins').select(moodSelectFull).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    request = request.eq('local_date', query.localDate);
+  }
+  if (query.period) {
+    request = request.eq('period', query.period);
+  }
+  if (query.through) {
+    request = request.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  const single = Boolean(query.localDate && query.period);
+  const first = single ? await request.maybeSingle() : await request;
+  if (!first.error) {
+    return first;
+  }
+  const message = `${first.error.message ?? ''}`.toLowerCase();
+  if (!message.includes('note') && !message.includes('extras')) {
+    return first;
+  }
+  let fallback = supabase.from('mood_checkins').select(moodSelectCore).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    fallback = fallback.eq('local_date', query.localDate);
+  }
+  if (query.period) {
+    fallback = fallback.eq('period', query.period);
+  }
+  if (query.through) {
+    fallback = fallback.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  return single ? await fallback.maybeSingle() : await fallback;
+}
+
 export async function loadMoodCheckin(userId: string, localDate: string, period: MoodPeriod) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate)
-    .eq('period', period)
-    .maybeSingle();
+  const { data, error } = await selectMoodRows({ eqUser: userId, localDate, period });
   if (error) {
     return { ok: false as const, message: missingTable(error) ? 'Humor ainda não disponível.' : 'Não foi possível carregar o humor.', row: null };
   }
@@ -155,11 +190,7 @@ export async function loadMoodCheckin(userId: string, localDate: string, period:
 }
 
 export async function loadMoodDay(userId: string, localDate = todayKey()) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate);
+  const { data, error } = await selectMoodRows({ eqUser: userId, localDate });
   if (error) {
     return {
       ok: false as const,
@@ -180,12 +211,7 @@ export async function loadMoodDay(userId: string, localDate = todayKey()) {
 }
 
 export async function loadMoodUntil(userId: string, through: string) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .lte('local_date', through)
-    .order('local_date', { ascending: true });
+  const { data, error } = await selectMoodRows({ eqUser: userId, through });
   if (error) {
     return {
       ok: false as const,

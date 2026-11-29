@@ -39,7 +39,7 @@ import {
 import { useRequireSession } from '@/lib/require-session';
 import { moodExpressionFace, moodExpressionForLevel } from '@/lib/mood-expression';
 import { moodPeriodAt, type MoodPeriod } from '@/lib/mood-score';
-import { loadMoodUntil, saveMoodCheckin } from '@/lib/mood-store';
+import { loadMoodUntil, moodSnapshot, saveMoodCheckin } from '@/lib/mood-store';
 
 function faceForLevel(level: number) {
   return moodExpressionFace(moodExpressionForLevel(level));
@@ -156,11 +156,13 @@ export default function ProgressoHumorScreen() {
   }
 
   const today = todayKey();
+  const userId = getSessionUserId();
   const prev = previousPeriodDates(today, period);
   const compare = relativePercentDelta(series?.moodScore ?? null, moodAverage(prev, mood));
   const insight = moodDetailInsight(series?.moodScore ?? null);
   const breakdown = moodPeriodBreakdown(today, mood);
   const answered = breakdown.filter((item) => item.score != null).length;
+  const editingMood = userId ? moodSnapshot(userId, today, editPeriod) : null;
 
   return (
     <AppScreen tight backgroundColor="#050505" backdrop={<ProgressPlanet />}>
@@ -250,6 +252,9 @@ export default function ProgressoHumorScreen() {
         notice={notice}
         allowPeriodPick
         compareLabel={compareVsLabel(period, compare)}
+        initialLevel={editingMood?.level ?? null}
+        initialNote={editingMood?.note ?? ''}
+        initialFactors={editingMood?.extras?.factors ?? []}
         dayLevels={{
           manha: mood.find((item) => item.localDate === today && item.period === 'manha')?.level ?? null,
           tarde: mood.find((item) => item.localDate === today && item.period === 'tarde')?.level ?? null,
