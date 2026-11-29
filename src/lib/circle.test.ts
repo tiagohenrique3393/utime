@@ -160,7 +160,7 @@ assertEqual(periodStart('ano', todayKey(new Date('2027-01-01T02:59:00.000Z'))), 
 assertEqual(periodStart('ano', todayKey(new Date('2027-01-01T03:00:00.000Z'))), '2027-01-01');
 
 function place(position: number, userId = String(position), podiums = 0): CircleEntry {
-  return { userId, name: `Pessoa ${position}`, handle: '', score: position, position, podiums, firsts: 0 };
+  return { userId, name: `Pessoa ${position}`, handle: '', score: position, position, podiums, firsts: 0, seconds: 0, thirds: 0 };
 }
 
 const alone = [place(1, 'sozinho', 1)];

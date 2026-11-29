@@ -26,6 +26,7 @@ import {
   type CirclePerson,
   type CircleState,
 } from '@/lib/circle-api';
+import { previousPeriodStart } from '@/lib/circle-trajectory';
 import { todayKey } from '@/lib/habit-day';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
 import { useRequireSession } from '@/lib/require-session';
@@ -43,6 +44,7 @@ export default function CircleScreen() {
   const [scope, setScope] = useState<'todos' | 'amigos'>('todos');
   const [entries, setEntries] = useState<CircleEntry[]>([]);
   const [faces, setFaces] = useState<CirclePerson[]>([]);
+  const [previousRank, setPreviousRank] = useState<number | null>(null);
   const [notice, setNotice] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -74,12 +76,15 @@ export default function CircleScreen() {
       if (!nextState.enrolled) {
         setEntries([]);
         setFaces([]);
+        setPreviousRank(null);
         setNotice('');
         return;
       }
-      const [boardOutcome, facesOutcome] = await Promise.allSettled([
+      const priorStart = previousPeriodStart(nextKind, selected);
+      const [boardOutcome, facesOutcome, priorOutcome] = await Promise.allSettled([
         fetchCircleBoard(nextKind, selected, nextScope),
         fetchCircleFaces(),
+        fetchCircleBoard(nextKind, priorStart, nextScope),
       ]);
       if (loadGeneration.current !== generation) {
         return;
@@ -94,6 +99,13 @@ export default function CircleScreen() {
         setFaces(facesOutcome.value);
       } else {
         notices.push(circleFailureMessage(facesOutcome.reason as { code?: string; message?: string }, 'friends'));
+      }
+      if (priorOutcome.status === 'fulfilled') {
+        const uid = getSessionUserId();
+        const prior = priorOutcome.value.find((entry) => entry.userId === uid);
+        setPreviousRank(prior?.position ?? null);
+      } else {
+        setPreviousRank(null);
       }
       setNotice(notices.join(' '));
       const visible = [
@@ -218,6 +230,7 @@ export default function CircleScreen() {
           entries={entries}
           faces={faces}
           notice={notice}
+          previousRank={previousRank}
           onKind={(next) => {
             setKind(next);
             setStart(periodStart(next, todayKey()));

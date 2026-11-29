@@ -22,6 +22,8 @@ export type CircleEntry = {
   position: number;
   podiums: number;
   firsts: number;
+  seconds: number;
+  thirds: number;
   avatarPath?: string | null;
 };
 
@@ -61,6 +63,16 @@ type BoardRow = {
   rank_position: number;
   podium_count: number;
   first_count: number;
+  second_count?: number;
+  third_count?: number;
+};
+
+type TrajectoryRow = {
+  bucket_key: string;
+  bucket_label: string;
+  as_of: string;
+  rank_position: number | null;
+  score: number | null;
 };
 
 type PersonRow = {
@@ -160,7 +172,41 @@ export async function fetchCircleBoard(kind: CirclePeriod, start: string, scope:
     position: row.rank_position,
     podiums: row.podium_count,
     firsts: row.first_count,
+    seconds: Number(row.second_count) || 0,
+    thirds: Number(row.third_count) || 0,
   })) satisfies CircleEntry[];
+}
+
+export type CircleTrajectoryRow = {
+  key: string;
+  label: string;
+  asOf: string;
+  rank: number | null;
+  score: number;
+};
+
+export async function fetchCircleTrajectory(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
+  const { data, error } = await supabase.rpc('circle_trajectory', {
+    period_kind: kind,
+    period_start: start,
+    scope,
+  });
+  if (error) {
+    throw error;
+  }
+  return ((data ?? []) as TrajectoryRow[]).map((row) => ({
+    key: row.bucket_key,
+    label: row.bucket_label,
+    asOf: typeof row.as_of === 'string' ? row.as_of.slice(0, 10) : String(row.as_of).slice(0, 10),
+    rank: row.rank_position == null ? null : Number(row.rank_position),
+    score: Number(row.score) || 0,
+  })) satisfies CircleTrajectoryRow[];
+}
+
+export async function fetchCircleHistoryAll() {
+  const kinds: CirclePeriod[] = ['semana', 'mes', 'ano'];
+  const batches = await Promise.all(kinds.map((kind) => fetchCircleHistory(kind)));
+  return kinds.flatMap((kind, index) => batches[index] ?? []);
 }
 
 export async function searchCircle(query: string) {

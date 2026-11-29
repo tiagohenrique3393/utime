@@ -88,9 +88,9 @@ assertEqual(preferOfficialBoard(stale, newer).score, 230, 'placar mais novo subs
 assertEqual(preferOfficialBoard(stale, duplicate), stale, 'evento repetido conserva o placar atual');
 
 const tied: CircleEntry[] = [
-  { userId: 'b', name: 'Bruno', handle: '', score: 40, position: 1, podiums: 0, firsts: 0 },
-  { userId: 'a', name: 'Ana', handle: '', score: 40, position: 1, podiums: 0, firsts: 0 },
-  { userId: 'c', name: 'Caio', handle: '', score: 10, position: 3, podiums: 0, firsts: 0 },
+  { userId: 'b', name: 'Bruno', handle: '', score: 40, position: 1, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
+  { userId: 'a', name: 'Ana', handle: '', score: 40, position: 1, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
+  { userId: 'c', name: 'Caio', handle: '', score: 10, position: 3, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
 ];
 const slots = podiumSlots(tied);
 assertEqual(slots.first?.position, 1, 'centro do empate continua em primeiro');
