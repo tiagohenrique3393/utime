@@ -26,14 +26,24 @@ import { todayKey } from '@/lib/habit-day';
 import { habitIconFor } from '@/lib/habit-visual';
 import { modalGateOpen } from '@/lib/modal-gate';
 import { moodPeriodAt, type MoodPeriod } from '@/lib/mood-score';
-import { loadMoodCheckin, saveMoodCheckin } from '@/lib/mood-store';
+import {
+  getMoodRevision,
+  loadMoodCheckin,
+  loadMoodDay,
+  moodSnapshot,
+  saveMoodCheckin,
+  subscribeMood,
+} from '@/lib/mood-store';
 import { nextHabitCopy } from '@/lib/next-habit-copy';
 import { acknowledgeNextHabit, armIdleReminder, idleReminderPending, noteHumanActivity, shouldShowNextHabit } from '@/lib/next-habit-entry';
 import { nextPendingHabit } from '@/lib/next-habit';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
 import { reminderArt } from '@/lib/reminder-art';
+import type { SleepExtras } from '@/lib/sleep-extras';
 import { DEFAULT_SLEEP_GOAL_HOURS } from '@/lib/sleep-score';
 import { loadSleepCheckin, loadSleepGoal, saveSleepCheckin, saveSleepGoal } from '@/lib/sleep-store';
+import type { MoodInfluenceId } from '@/lib/mood-expression';
+import { MOOD_PERIODS } from '@/lib/mood-score';
 import {
   acknowledgeSmartCheckinWave,
   noteSmartCheckinSurface,
@@ -88,6 +98,7 @@ export function SmartCheckinHost() {
   const insets = useSafeAreaInsets();
   const board = useSyncExternalStore(subscribeDailyBoard, getDailyBoard, getDailyBoard);
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getProfileSnapshot);
+  const moodTick = useSyncExternalStore(subscribeMood, getMoodRevision, getMoodRevision);
   const userId = getSessionUserId();
   const [step, setStep] = useState<CheckinStep | null>(null);
   const [habit, setHabit] = useState<DailyHabit | null>(null);
@@ -333,12 +344,12 @@ export function SmartCheckinHost() {
     }
   }
 
-  async function saveSleep(hours: number, quality: number, note: string) {
+  async function saveSleep(hours: number, quality: number, note: string, extras: SleepExtras) {
     if (!userId || busy) {
       return;
     }
     setBusy(true);
-    const result = await saveSleepCheckin(userId, { hours, quality, note, goalHours: sleepGoalHours });
+    const result = await saveSleepCheckin(userId, { hours, quality, note, goalHours: sleepGoalHours, extras });
     if (!result.ok) {
       setBusy(false);
       setNotice(result.message);
@@ -359,12 +370,12 @@ export function SmartCheckinHost() {
     queueMicrotask(() => void resolveNext());
   }
 
-  async function saveMood(level: number, period: typeof moodPeriod, note: string) {
+  async function saveMood(level: number, period: typeof moodPeriod, note: string, factors: MoodInfluenceId[]) {
     if (!userId || busy) {
       return;
     }
     setBusy(true);
-    const result = await saveMoodCheckin(userId, { period, level, note });
+    const result = await saveMoodCheckin(userId, { period, level, note, factors });
     if (!result.ok) {
       setBusy(false);
       setNotice(result.message);
@@ -374,6 +385,20 @@ export function SmartCheckinHost() {
     acknowledgeSmartCheckinWave(userId);
     clearStep();
   }
+
+  useEffect(() => {
+    if (userId && step?.kind === 'mood') {
+      void loadMoodDay(userId, todayKey());
+    }
+  }, [step?.kind, userId]);
+
+  void moodTick;
+  const moodDayLevels =
+    userId != null
+      ? Object.fromEntries(
+          MOOD_PERIODS.map((period) => [period, moodSnapshot(userId, todayKey(), period)?.level ?? null]),
+        )
+      : undefined;
 
   async function dismissMood() {
     if (!userId) {
@@ -430,7 +455,7 @@ export function SmartCheckinHost() {
             }
           });
         }}
-        onSave={(hours, quality, note) => void saveSleep(hours, quality, note)}
+        onSave={(hours, quality, note, extras) => void saveSleep(hours, quality, note, extras)}
         onDismiss={() => void dismissSleep()}
       />
 
@@ -439,7 +464,8 @@ export function SmartCheckinHost() {
         period={moodPeriod}
         busy={busy}
         notice={notice}
-        onSave={(level, period, note) => void saveMood(level, period, note)}
+        dayLevels={moodDayLevels}
+        onSave={(level, period, note, factors) => void saveMood(level, period, note, factors)}
         onDismiss={() => void dismissMood()}
       />
 

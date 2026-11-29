@@ -3,7 +3,8 @@
 export const DEFAULT_SLEEP_GOAL_HOURS = 8;
 export const SLEEP_HOURS_MIN = 0;
 export const SLEEP_HOURS_MAX = 12;
-export const SLEEP_HOURS_STEP = 0.5;
+/** Ajustes de 15 em 15 minutos (0,25 h). */
+export const SLEEP_HOURS_STEP = 0.25;
 export const SLEEP_QUALITY_MIN = 0;
 export const SLEEP_QUALITY_MAX = 10;
 

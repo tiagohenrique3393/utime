@@ -37,15 +37,12 @@ import {
   type MoodPoint,
 } from '@/lib/progress-wellbeing';
 import { useRequireSession } from '@/lib/require-session';
+import { moodExpressionFace, moodExpressionForLevel } from '@/lib/mood-expression';
 import { moodPeriodAt, type MoodPeriod } from '@/lib/mood-score';
 import { loadMoodUntil, saveMoodCheckin } from '@/lib/mood-store';
 
 function faceForLevel(level: number) {
-  if (level <= 2) return '☹';
-  if (level <= 4) return '😕';
-  if (level <= 6) return '😐';
-  if (level <= 8) return '🙂';
-  return '☺';
+  return moodExpressionFace(moodExpressionForLevel(level));
 }
 
 const periodTitle = {
@@ -252,13 +249,19 @@ export default function ProgressoHumorScreen() {
         busy={busy}
         notice={notice}
         allowPeriodPick
-        onSave={(level, nextPeriod, note) => {
+        compareLabel={compareVsLabel(period, compare)}
+        dayLevels={{
+          manha: mood.find((item) => item.localDate === today && item.period === 'manha')?.level ?? null,
+          tarde: mood.find((item) => item.localDate === today && item.period === 'tarde')?.level ?? null,
+          noite: mood.find((item) => item.localDate === today && item.period === 'noite')?.level ?? null,
+        }}
+        onSave={(level, nextPeriod, note, factors) => {
           const userId = getSessionUserId();
           if (!userId) {
             return;
           }
           setBusy(true);
-          void saveMoodCheckin(userId, { period: nextPeriod, level, note }).then((result) => {
+          void saveMoodCheckin(userId, { period: nextPeriod, level, note, factors }).then((result) => {
             setBusy(false);
             if (!result.ok) {
               setNotice(result.message);

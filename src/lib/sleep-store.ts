@@ -1,6 +1,15 @@
 import { supabase } from '../../utils/supabase';
 import { todayKey } from '@/lib/habit-day';
 import {
+  emptySleepExtras,
+  sanitizeSleepDescriptors,
+  sanitizeWakeFeeling,
+  type CircadianInput,
+  type CircadianMorningLight,
+  type CircadianRoutineFit,
+  type SleepExtras,
+} from '@/lib/sleep-extras';
+import {
   DEFAULT_SLEEP_GOAL_HOURS,
   clampSleepHours,
   clampSleepQuality,
@@ -14,6 +23,7 @@ export type SleepCheckin = {
   goalHours: number;
   score: number;
   note?: string | null;
+  extras?: SleepExtras | null;
 };
 
 type SleepRow = {
@@ -24,7 +34,56 @@ type SleepRow = {
   goal_hours?: number | null;
   score?: number | null;
   note?: string | null;
+  extras?: unknown;
 };
+
+function asRoutineFit(value: unknown): CircadianRoutineFit {
+  return value === 'sim' || value === 'mais_cedo' || value === 'mais_tarde' ? value : null;
+}
+
+function asMorningLight(value: unknown): CircadianMorningLight {
+  return value === 'sim' || value === 'nao' ? value : null;
+}
+
+function asClock(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value) ? value : null;
+}
+
+export function parseSleepExtras(raw: unknown): SleepExtras | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const data = raw as Record<string, unknown>;
+  const circadianRaw =
+    data.circadian && typeof data.circadian === 'object' ? (data.circadian as Record<string, unknown>) : {};
+  const circadian: CircadianInput = {
+    bedtime: asClock(circadianRaw.bedtime),
+    wakeTime: asClock(circadianRaw.wakeTime),
+    routineFit: asRoutineFit(circadianRaw.routineFit),
+    morningLight: asMorningLight(circadianRaw.morningLight),
+  };
+  return {
+    descriptors: sanitizeSleepDescriptors(Array.isArray(data.descriptors) ? data.descriptors.map(String) : []),
+    wakeFeeling: sanitizeWakeFeeling(typeof data.wakeFeeling === 'string' ? data.wakeFeeling : null),
+    circadian,
+  };
+}
+
+function serializeSleepExtras(extras: SleepExtras | null | undefined) {
+  if (!extras) {
+    return null;
+  }
+  return {
+    descriptors: sanitizeSleepDescriptors(extras.descriptors),
+    wakeFeeling: sanitizeWakeFeeling(extras.wakeFeeling),
+    circadian: {
+      bedtime: asClock(extras.circadian?.bedtime),
+      wakeTime: asClock(extras.circadian?.wakeTime),
+      routineFit: asRoutineFit(extras.circadian?.routineFit),
+      morningLight: asMorningLight(extras.circadian?.morningLight),
+    },
+  };
+}
 
 const cache = new Map<string, SleepCheckin>();
 const listeners = new Set<() => void>();
@@ -84,6 +143,7 @@ function fromRow(row: SleepRow | null, userId: string): SleepCheckin | null {
     goalHours,
     score,
     note: typeof row.note === 'string' ? row.note : null,
+    extras: parseSleepExtras(row.extras) ?? emptySleepExtras(),
   };
 }
 
@@ -136,7 +196,14 @@ export async function loadSleepUntil(userId: string, through: string) {
 
 export async function saveSleepCheckin(
   userId: string,
-  input: { localDate?: string; hours: number; quality: number; goalHours?: number; note?: string | null },
+  input: {
+    localDate?: string;
+    hours: number;
+    quality: number;
+    goalHours?: number;
+    note?: string | null;
+    extras?: SleepExtras | null;
+  },
 ) {
   const localDate = input.localDate ?? todayKey();
   const hours = clampSleepHours(input.hours);
@@ -156,6 +223,7 @@ export async function saveSleepCheckin(
     typeof input.note === 'string' && input.note.trim()
       ? input.note.trim().slice(0, 500)
       : null;
+  const extras = serializeSleepExtras(input.extras);
   const payload = {
     user_id: userId,
     local_date: localDate,
@@ -164,16 +232,18 @@ export async function saveSleepCheckin(
     goal_hours: goalHours,
     score,
     note,
+    extras,
     updated_at: new Date().toISOString(),
   };
   const { data, error } = await supabase
     .from('sleep_checkins')
     .upsert(payload, { onConflict: 'user_id,local_date' })
-    .select('user_id, local_date, hours, quality, goal_hours, score, note')
+    .select('user_id, local_date, hours, quality, goal_hours, score, note, extras')
     .maybeSingle();
   if (error) {
-    // Coluna note pode ainda não existir antes da migration 0–10.
-    if (`${error.message ?? ''}`.toLowerCase().includes('note')) {
+    const message = `${error.message ?? ''}`.toLowerCase();
+    // Colunas note/extras podem ainda não existir antes da migration.
+    if (message.includes('extras') || message.includes('note')) {
       const retry = await supabase
         .from('sleep_checkins')
         .upsert(
@@ -198,6 +268,7 @@ export async function saveSleepCheckin(
           goalHours,
           score,
           note: null,
+          extras: extras ? parseSleepExtras(extras) : emptySleepExtras(),
         };
         cache.set(cacheKey(userId, localDate), row);
         emit();
@@ -217,12 +288,12 @@ export async function saveSleepCheckin(
     goalHours,
     score,
     note,
+    extras: extras ? parseSleepExtras(extras) : emptySleepExtras(),
   };
   cache.set(cacheKey(userId, localDate), row);
   emit();
   return { ok: true as const, message: '', row };
 }
-
 export async function loadSleepGoal(userId: string) {
   const { data, error } = await supabase
     .from('sleep_preferences')

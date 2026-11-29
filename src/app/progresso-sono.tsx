@@ -227,6 +227,7 @@ export default function ProgressoSonoScreen() {
         busy={busy}
         notice={notice}
         goalHours={goalHours}
+        compareLabels={[compareVsLabel(period, compare)]}
         onGoalChange={(next) => {
           const userId = getSessionUserId();
           if (!userId) {
@@ -238,13 +239,13 @@ export default function ProgressoSonoScreen() {
             }
           });
         }}
-        onSave={(hours, quality, note) => {
+        onSave={(hours, quality, note, extras) => {
           const userId = getSessionUserId();
           if (!userId) {
             return;
           }
           setBusy(true);
-          void saveSleepCheckin(userId, { hours, quality, note, goalHours }).then((result) => {
+          void saveSleepCheckin(userId, { hours, quality, note, goalHours, extras }).then((result) => {
             setBusy(false);
             if (!result.ok) {
               setNotice(result.message);
