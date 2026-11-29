@@ -94,6 +94,8 @@ declare
     'circle_history',
     'circle_friend_faces',
     'circle_avatars',
+    'circle_rank_as_of',
+    'circle_trajectory',
     'profile_public'
   ];
   fn text;

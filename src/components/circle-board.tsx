@@ -11,6 +11,52 @@ import { fonts } from '@/constants/theme';
 import { BONUS_CAP, DAY_CAP, essentialPoints, essentialSlots, formatCirclePoints, honorLabel, periodLabel, requirementMessage, type CirclePeriod } from '@/lib/circle';
 import type { CircleEntry, CirclePerson, CircleState } from '@/lib/circle-api';
 import { ordinalPlace, podiumCardWidths, podiumSlots, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
+import { onPodium, rankDelta, type PositionDelta } from '@/lib/circle-trajectory';
+
+const metal = {
+  gold: '#E8C88E',
+  silver: '#C5C8CE',
+  bronze: '#C48A5A',
+  up: '#3DDC84',
+  down: '#E07A7A',
+} as const;
+
+function PlaceTrophies({ firsts, seconds, thirds, compact }: { firsts: number; seconds: number; thirds: number; compact?: boolean }) {
+  if (firsts <= 0 && seconds <= 0 && thirds <= 0) {
+    return null;
+  }
+  return (
+    <View style={[styles.trophyRow, compact && styles.trophyRowCompact]}>
+      {firsts > 0 ? (
+        <View style={styles.trophyChip}>
+          <CircleMark name="trophy" size={compact ? 11 : 13} color={metal.gold} />
+          <Text style={[styles.trophyValue, { color: metal.gold }]}>{firsts}</Text>
+        </View>
+      ) : null}
+      {seconds > 0 ? (
+        <View style={styles.trophyChip}>
+          <CircleMark name="trophy" size={compact ? 11 : 13} color={metal.silver} />
+          <Text style={[styles.trophyValue, { color: metal.silver }]}>{seconds}</Text>
+        </View>
+      ) : null}
+      {thirds > 0 ? (
+        <View style={styles.trophyChip}>
+          <CircleMark name="trophy" size={compact ? 11 : 13} color={metal.bronze} />
+          <Text style={[styles.trophyValue, { color: metal.bronze }]}>{thirds}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function DeltaBadge({ delta }: { delta: PositionDelta }) {
+  const tone = delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : palette.textChampagne;
+  return (
+    <View style={[styles.deltaBadge, delta.kind === 'up' && styles.deltaUp, delta.kind === 'down' && styles.deltaDown]}>
+      <Text style={[styles.deltaLabel, { color: tone }]}>{delta.label}</Text>
+    </View>
+  );
+}
 
 const kinds: { id: CirclePeriod; label: string }[] = [
   { id: 'semana', label: 'SEMANA' },
@@ -57,6 +103,7 @@ export function CircleBoard({
   entries,
   faces,
   notice,
+  previousRank,
   onKind,
   onShift,
   onScope,
@@ -75,6 +122,7 @@ export function CircleBoard({
   entries: CircleEntry[];
   faces: CirclePerson[];
   notice: string;
+  previousRank?: number | null;
   onKind: (kind: CirclePeriod) => void;
   onShift: (delta: number) => void;
   onScope: (scope: 'todos' | 'amigos') => void;
@@ -113,6 +161,9 @@ export function CircleBoard({
   const podiumCount = (shownPodium >= 3 ? 3 : shownPodium === 2 ? 2 : 1) as 1 | 2 | 3;
   const frames = podiumCardWidths(useWindowDimensions().width, podiumCount);
   const confirmedFriends = faces.filter((face) => face.relation === 'friend').length;
+  const mine = entries.find((entry) => entry.userId === userId) ?? null;
+  const delta = rankDelta(previousRank ?? null, mine?.position ?? null);
+  const podiumNow = mine ? onPodium(mine.position, mine.score) : false;
   useEffect(() => {
     onBindLoadMore?.(() => {
       setLimit((current) => (current < entries.length ? current + 20 : current));
@@ -240,6 +291,34 @@ export function CircleBoard({
             </View>
           ) : null}
 
+          {mine ? (
+            <View style={styles.mineCard}>
+              <CircleAvatar size={48} glow={podiumNow} uri={photoFor(mine.userId, mine.avatarPath)} />
+              <View style={styles.mineCopy}>
+                <Text style={styles.mineEyebrow}>SUA POSIÇÃO ATUAL</Text>
+                <Text style={styles.mineRank}>{`${ordinalPlace(mine.position)} LUGAR`}</Text>
+                <Text style={styles.mineMeta}>{`${formatCirclePoints(mine.score)} PTS · ${scope === 'amigos' ? 'RANKING AMIGOS' : 'RANKING GERAL'}`}</Text>
+                {podiumNow ? (
+                  <View style={styles.podiumPill}>
+                    <CircleMark name="crown" size={12} />
+                    <Text style={styles.podiumPillLabel}>NO PÓDIO</Text>
+                  </View>
+                ) : null}
+              </View>
+              <DeltaBadge delta={delta} />
+            </View>
+          ) : null}
+
+          {mine ? (
+            <View style={styles.statusRow}>
+              <View style={styles.statusPill}>
+                <CircleMark name="crown" size={12} />
+                <Text style={styles.statusPillLabel}>{`VOCÊ ESTÁ EM ${ordinalPlace(mine.position)}`}</Text>
+              </View>
+              <DeltaBadge delta={delta} />
+            </View>
+          ) : null}
+
           {entries.length === 0 && !notice && scope === 'todos' ? <Text style={styles.empty}>Nenhum participante neste período.</Text> : null}
           {entries.length === 0 && !notice && scope === 'amigos' ? <Text style={styles.empty}>{confirmedFriends === 0 ? 'Nenhum amigo confirmado neste período.' : 'Nenhum amigo neste período.'}</Text> : null}
 
@@ -268,7 +347,9 @@ export function CircleBoard({
                     </Pressable>
                     <Text style={[styles.points, styles.colScore, self && styles.pointsSelf]}>{`${formatCirclePoints(entry.score)} PTS`}</Text>
                     <View style={[styles.honor, styles.colHonor]}>
-                      {showsPodiumTrophy(entry.podiums) ? (
+                      {entry.firsts > 0 || entry.seconds > 0 || entry.thirds > 0 ? (
+                        <PlaceTrophies firsts={entry.firsts} seconds={entry.seconds} thirds={entry.thirds} compact />
+                      ) : showsPodiumTrophy(entry.podiums) ? (
                         <>
                           <CircleMark name="trophy" size={13} />
                           <Text style={styles.honorValue}>{entry.podiums}</Text>
@@ -305,8 +386,13 @@ export function CircleBoard({
               </View>
             </View>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyLink}>
-            <Text style={styles.historyLabel}>HISTÓRICO DE CONQUISTAS</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCard}>
+            <CircleMark name="trophy" size={28} />
+            <View style={styles.historyCopy}>
+              <Text style={styles.historyTitle}>HISTÓRICO DE CONQUISTAS</Text>
+              <Text style={styles.historySub}>Veja suas vitórias, pódios e evolução no ranking.</Text>
+            </View>
+            <CircleMark name="chevron" size={18} />
           </Pressable>
           <Pressable accessibilityRole="button" onPress={onLeave} style={styles.leave}>
             <Text style={styles.leaveLabel}>Sair do ranking</Text>
@@ -396,6 +482,81 @@ const styles = StyleSheet.create({
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
   historyLink: { marginTop: 14, minHeight: 36, justifyContent: 'center' },
   historyLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1 },
+  historyCard: {
+    marginTop: 18,
+    minHeight: 72,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(14, 12, 9, 0.82)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    boxShadow: '0 0 18px rgba(232, 200, 142, 0.22)',
+  },
+  historyCopy: { flex: 1, gap: 2 },
+  historyTitle: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.8 },
+  historySub: { color: palette.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
+  mineCard: {
+    marginTop: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(10, 10, 12, 0.88)',
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.18)',
+  },
+  mineCopy: { flex: 1, gap: 2 },
+  mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
+  mineRank: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.6 },
+  mineMeta: { color: palette.faint, fontFamily: fonts.text, fontSize: 11 },
+  podiumPill: {
+    marginTop: 4,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.champagne,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  podiumPillLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.6 },
+  statusRow: { marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(8, 8, 10, 0.8)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  statusPillLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.5 },
+  deltaBadge: {
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(232, 200, 142, 0.35)',
+    backgroundColor: 'rgba(8, 8, 10, 0.85)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  deltaUp: { borderColor: 'rgba(61, 220, 132, 0.55)', backgroundColor: 'rgba(61, 220, 132, 0.08)' },
+  deltaDown: { borderColor: 'rgba(224, 122, 122, 0.55)', backgroundColor: 'rgba(224, 122, 122, 0.08)' },
+  deltaLabel: { fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.5 },
+  trophyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  trophyRowCompact: { gap: 4, flexWrap: 'wrap', justifyContent: 'center' },
+  trophyChip: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  trophyValue: { fontFamily: fonts.textMedium, fontSize: 11 },
   mineLabel: { position: 'absolute', top: 2, left: 8, color: palette.champagne, fontFamily: fonts.display, fontSize: 8, letterSpacing: 0.6 },
   podiumRow: { marginTop: 18, width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8 },
   podiumHit: { flexShrink: 0 },

@@ -30,7 +30,7 @@ const tabs: { label: string; href: Href; match: (path: string) => boolean }[] = 
   {
     label: 'Círculo',
     href: '/ranking',
-    match: (path) => path === '/ranking' || path === '/circulo-amigos' || path === '/perfil-publico',
+    match: (path) => path === '/ranking' || path === '/circulo-amigos' || path === '/circulo-conquistas' || path === '/perfil-publico',
   },
   {
     label: 'Desafios',
