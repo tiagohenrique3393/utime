@@ -268,62 +268,70 @@ export async function saveMoodCheckin(
     extras,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .upsert(payload, { onConflict: 'user_id,local_date,period' })
-    .select('user_id, local_date, period, level, score, note, extras')
-    .maybeSingle();
-  if (error) {
-    const message = `${error.message ?? ''}`.toLowerCase();
-    if (message.includes('note') || message.includes('extras')) {
-      const retry = await supabase
-        .from('mood_checkins')
-        .upsert(
-          {
-            user_id: userId,
-            local_date: localDate,
-            period,
-            level,
-            score,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,local_date,period' },
-        )
-        .select('user_id, local_date, period, level, score')
-        .maybeSingle();
-      if (!retry.error) {
-        const row =
-          fromRow(retry.data as MoodRow | null, userId) ?? {
-            localDate,
-            period,
-            level,
-            score,
-            note: null,
-            extras: extras ? parseMoodExtras(extras) : { factors: [] },
-          };
-        cache.set(cacheKey(userId, localDate, period), row);
-        emit();
-        return { ok: true as const, message: '', row };
-      }
+  const attempts: { body: Record<string, unknown>; select: string }[] = [
+    {
+      body: payload,
+      select: 'user_id, local_date, period, level, score, note, extras',
+    },
+    {
+      // extras ausente: preserva note
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        period,
+        level,
+        score,
+        note,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, period, level, score, note',
+    },
+    {
+      // note/extras ausentes: core do score
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        period,
+        level,
+        score,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, period, level, score',
+    },
+  ];
+
+  let lastError: { message?: string; code?: string } | null = null;
+  for (const attempt of attempts) {
+    const { data, error } = await supabase
+      .from('mood_checkins')
+      .upsert(attempt.body, { onConflict: 'user_id,local_date,period' })
+      .select(attempt.select)
+      .maybeSingle();
+    if (!error) {
+      const row =
+        fromRow(data as MoodRow | null, userId) ?? {
+          localDate,
+          period,
+          level,
+          score,
+          note: 'note' in attempt.body ? note : null,
+          extras: 'extras' in attempt.body && extras ? parseMoodExtras(extras) : { factors: [] },
+        };
+      cache.set(cacheKey(userId, localDate, period), row);
+      emit();
+      return { ok: true as const, message: '', row };
     }
-    return {
-      ok: false as const,
-      message: missingTable(error) ? 'Ainda não foi possível salvar o humor.' : 'Não foi possível salvar o humor.',
-      row: null,
-    };
+    lastError = error;
+    const message = `${error.message ?? ''}`.toLowerCase();
+    if (!message.includes('extras') && !message.includes('note')) {
+      break;
+    }
   }
-  const row =
-    fromRow(data as MoodRow | null, userId) ?? {
-      localDate,
-      period,
-      level,
-      score,
-      note,
-      extras: extras ? parseMoodExtras(extras) : { factors: [] },
-    };
-  cache.set(cacheKey(userId, localDate, period), row);
-  emit();
-  return { ok: true as const, message: '', row };
+  return {
+    ok: false as const,
+    message: missingTable(lastError) ? 'Ainda não foi possível salvar o humor.' : 'Não foi possível salvar o humor.',
+    row: null,
+  };
 }
 export function clearMoodCache() {
   cache.clear();

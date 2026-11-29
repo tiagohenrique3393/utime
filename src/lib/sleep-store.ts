@@ -258,64 +258,72 @@ export async function saveSleepCheckin(
     extras,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .upsert(payload, { onConflict: 'user_id,local_date' })
-    .select('user_id, local_date, hours, quality, goal_hours, score, note, extras')
-    .maybeSingle();
-  if (error) {
-    const message = `${error.message ?? ''}`.toLowerCase();
-    // Colunas note/extras podem ainda não existir antes da migration.
-    if (message.includes('extras') || message.includes('note')) {
-      const retry = await supabase
-        .from('sleep_checkins')
-        .upsert(
-          {
-            user_id: userId,
-            local_date: localDate,
-            hours,
-            quality,
-            goal_hours: goalHours,
-            score,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,local_date' },
-        )
-        .select('user_id, local_date, hours, quality, goal_hours, score')
-        .maybeSingle();
-      if (!retry.error) {
-        const row = fromRow(retry.data as SleepRow | null, userId) ?? {
-          localDate,
-          hours,
-          quality,
-          goalHours,
-          score,
-          note: null,
-          extras: extras ? parseSleepExtras(extras) : emptySleepExtras(),
-        };
-        cache.set(cacheKey(userId, localDate), row);
-        emit();
-        return { ok: true as const, message: '', row };
-      }
+  const attempts: { body: Record<string, unknown>; select: string }[] = [
+    {
+      body: payload,
+      select: 'user_id, local_date, hours, quality, goal_hours, score, note, extras',
+    },
+    {
+      // extras ausente: preserva note
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        hours,
+        quality,
+        goal_hours: goalHours,
+        score,
+        note,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, hours, quality, goal_hours, score, note',
+    },
+    {
+      // note/extras ausentes: core do score
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        hours,
+        quality,
+        goal_hours: goalHours,
+        score,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, hours, quality, goal_hours, score',
+    },
+  ];
+
+  let lastError: { message?: string; code?: string } | null = null;
+  for (const attempt of attempts) {
+    const { data, error } = await supabase
+      .from('sleep_checkins')
+      .upsert(attempt.body, { onConflict: 'user_id,local_date' })
+      .select(attempt.select)
+      .maybeSingle();
+    if (!error) {
+      const row = fromRow(data as SleepRow | null, userId) ?? {
+        localDate,
+        hours,
+        quality,
+        goalHours,
+        score,
+        note: 'note' in attempt.body ? note : null,
+        extras: 'extras' in attempt.body && extras ? parseSleepExtras(extras) : emptySleepExtras(),
+      };
+      cache.set(cacheKey(userId, localDate), row);
+      emit();
+      return { ok: true as const, message: '', row };
     }
-    return {
-      ok: false as const,
-      message: missingTable(error) ? 'Ainda não foi possível salvar o sono.' : 'Não foi possível salvar o sono.',
-      row: null,
-    };
+    lastError = error;
+    const message = `${error.message ?? ''}`.toLowerCase();
+    if (!message.includes('extras') && !message.includes('note')) {
+      break;
+    }
   }
-  const row = fromRow(data as SleepRow | null, userId) ?? {
-    localDate,
-    hours,
-    quality,
-    goalHours,
-    score,
-    note,
-    extras: extras ? parseSleepExtras(extras) : emptySleepExtras(),
+  return {
+    ok: false as const,
+    message: missingTable(lastError) ? 'Ainda não foi possível salvar o sono.' : 'Não foi possível salvar o sono.',
+    row: null,
   };
-  cache.set(cacheKey(userId, localDate), row);
-  emit();
-  return { ok: true as const, message: '', row };
 }
 export async function loadSleepGoal(userId: string) {
   const { data, error } = await supabase
