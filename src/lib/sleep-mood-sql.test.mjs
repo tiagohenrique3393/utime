@@ -18,6 +18,13 @@ assert(!/disable\s+row\s+level\s+security/i.test(sql), 'não desliga RLS');
 assert(!/service_role/i.test(sql), 'sem service_role');
 assert(!/drop\s+table/i.test(sql), 'não dropa tabela');
 
+const extras = readFileSync(resolve('supabase/sleep-mood-extras.sql'), 'utf8');
+assert(extras.includes('add column if not exists extras jsonb'), 'extras jsonb');
+assert(extras.includes('sleep_checkins'), 'extras sleep');
+assert(extras.includes('mood_checkins'), 'extras mood');
+assert(!/drop\s+table/i.test(extras), 'extras sem drop');
+assert(!/service_role/i.test(extras), 'extras sem service_role');
+
 const deletion = readFileSync(resolve('supabase/delete-account.sql'), 'utf8');
 assert(deletion.includes('sleep_checkins'), 'delete sleep');
 assert(deletion.includes('mood_checkins'), 'delete mood');

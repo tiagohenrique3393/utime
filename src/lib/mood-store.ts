@@ -1,5 +1,6 @@
 import { supabase } from '../../utils/supabase';
 import { todayKey } from '@/lib/habit-day';
+import { sanitizeMoodInfluences, type MoodInfluenceId } from '@/lib/mood-expression';
 import {
   MOOD_PERIODS,
   canEditMoodPeriod,
@@ -11,12 +12,17 @@ import {
   type MoodPeriod,
 } from '@/lib/mood-score';
 
+export type MoodExtras = {
+  factors: MoodInfluenceId[];
+};
+
 export type MoodCheckin = {
   localDate: string;
   period: MoodPeriod;
   level: MoodLevel;
   score: number;
   note?: string | null;
+  extras?: MoodExtras | null;
 };
 
 type MoodRow = {
@@ -26,16 +32,36 @@ type MoodRow = {
   level?: number | null;
   score?: number | null;
   note?: string | null;
+  extras?: unknown;
 };
+
+export function parseMoodExtras(raw: unknown): MoodExtras | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const data = raw as Record<string, unknown>;
+  return {
+    factors: sanitizeMoodInfluences(Array.isArray(data.factors) ? data.factors.map(String) : []),
+  };
+}
+
+function serializeMoodExtras(extras: MoodExtras | null | undefined) {
+  if (!extras) {
+    return null;
+  }
+  return { factors: sanitizeMoodInfluences(extras.factors) };
+}
 
 const cache = new Map<string, MoodCheckin>();
 const listeners = new Set<() => void>();
+let revision = 0;
 
 function cacheKey(userId: string, localDate: string, period: MoodPeriod) {
   return `${userId}:${localDate}:${period}`;
 }
 
 function emit() {
+  revision += 1;
   listeners.forEach((listener) => listener());
 }
 
@@ -44,6 +70,10 @@ export function subscribeMood(listener: () => void) {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function getMoodRevision() {
+  return revision;
 }
 
 export function moodSnapshot(userId: string, localDate: string, period: MoodPeriod): MoodCheckin | null {
@@ -98,17 +128,53 @@ function fromRow(row: MoodRow | null, userId: string): MoodCheckin | null {
     level,
     score,
     note: typeof row.note === 'string' ? row.note : null,
+    extras: parseMoodExtras(row.extras) ?? { factors: [] },
   };
 }
 
+const moodSelectFull = 'user_id, local_date, period, level, score, note, extras';
+const moodSelectCore = 'user_id, local_date, period, level, score';
+
+async function selectMoodRows(query: {
+  eqUser: string;
+  localDate?: string;
+  period?: MoodPeriod;
+  through?: string;
+}) {
+  let request = supabase.from('mood_checkins').select(moodSelectFull).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    request = request.eq('local_date', query.localDate);
+  }
+  if (query.period) {
+    request = request.eq('period', query.period);
+  }
+  if (query.through) {
+    request = request.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  const single = Boolean(query.localDate && query.period);
+  const first = single ? await request.maybeSingle() : await request;
+  if (!first.error) {
+    return first;
+  }
+  const message = `${first.error.message ?? ''}`.toLowerCase();
+  if (!message.includes('note') && !message.includes('extras')) {
+    return first;
+  }
+  let fallback = supabase.from('mood_checkins').select(moodSelectCore).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    fallback = fallback.eq('local_date', query.localDate);
+  }
+  if (query.period) {
+    fallback = fallback.eq('period', query.period);
+  }
+  if (query.through) {
+    fallback = fallback.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  return single ? await fallback.maybeSingle() : await fallback;
+}
+
 export async function loadMoodCheckin(userId: string, localDate: string, period: MoodPeriod) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate)
-    .eq('period', period)
-    .maybeSingle();
+  const { data, error } = await selectMoodRows({ eqUser: userId, localDate, period });
   if (error) {
     return { ok: false as const, message: missingTable(error) ? 'Humor ainda não disponível.' : 'Não foi possível carregar o humor.', row: null };
   }
@@ -124,11 +190,7 @@ export async function loadMoodCheckin(userId: string, localDate: string, period:
 }
 
 export async function loadMoodDay(userId: string, localDate = todayKey()) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate);
+  const { data, error } = await selectMoodRows({ eqUser: userId, localDate });
   if (error) {
     return {
       ok: false as const,
@@ -149,12 +211,7 @@ export async function loadMoodDay(userId: string, localDate = todayKey()) {
 }
 
 export async function loadMoodUntil(userId: string, through: string) {
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .select('user_id, local_date, period, level, score')
-    .eq('user_id', userId)
-    .lte('local_date', through)
-    .order('local_date', { ascending: true });
+  const { data, error } = await selectMoodRows({ eqUser: userId, through });
   if (error) {
     return {
       ok: false as const,
@@ -176,7 +233,14 @@ export async function loadMoodUntil(userId: string, through: string) {
 
 export async function saveMoodCheckin(
   userId: string,
-  input: { localDate?: string; period?: MoodPeriod; level: number; note?: string | null },
+  input: {
+    localDate?: string;
+    period?: MoodPeriod;
+    level: number;
+    note?: string | null;
+    extras?: MoodExtras | null;
+    factors?: MoodInfluenceId[];
+  },
   now = new Date(),
 ) {
   const localDate = input.localDate ?? todayKey(now);
@@ -191,6 +255,9 @@ export async function saveMoodCheckin(
     return { ok: false as const, message: 'Nível de humor inválido.', row: null };
   }
   const note = typeof input.note === 'string' && input.note.trim() ? input.note.trim().slice(0, 500) : null;
+  const extras = serializeMoodExtras(
+    input.extras ?? (input.factors ? { factors: sanitizeMoodInfluences(input.factors) } : null),
+  );
   const payload = {
     user_id: userId,
     local_date: localDate,
@@ -198,49 +265,74 @@ export async function saveMoodCheckin(
     level,
     score,
     note,
+    extras,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await supabase
-    .from('mood_checkins')
-    .upsert(payload, { onConflict: 'user_id,local_date,period' })
-    .select('user_id, local_date, period, level, score, note')
-    .maybeSingle();
-  if (error) {
-    if (`${error.message ?? ''}`.toLowerCase().includes('note')) {
-      const retry = await supabase
-        .from('mood_checkins')
-        .upsert(
-          {
-            user_id: userId,
-            local_date: localDate,
-            period,
-            level,
-            score,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,local_date,period' },
-        )
-        .select('user_id, local_date, period, level, score')
-        .maybeSingle();
-      if (!retry.error) {
-        const row = fromRow(retry.data as MoodRow | null, userId) ?? { localDate, period, level, score, note: null };
-        cache.set(cacheKey(userId, localDate, period), row);
-        emit();
-        return { ok: true as const, message: '', row };
-      }
-    }
-    return {
-      ok: false as const,
-      message: missingTable(error) ? 'Ainda não foi possível salvar o humor.' : 'Não foi possível salvar o humor.',
-      row: null,
-    };
-  }
-  const row = fromRow(data as MoodRow | null, userId) ?? { localDate, period, level, score, note };
-  cache.set(cacheKey(userId, localDate, period), row);
-  emit();
-  return { ok: true as const, message: '', row };
-}
+  const attempts: { body: Record<string, unknown>; select: string }[] = [
+    {
+      body: payload,
+      select: 'user_id, local_date, period, level, score, note, extras',
+    },
+    {
+      // extras ausente: preserva note
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        period,
+        level,
+        score,
+        note,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, period, level, score, note',
+    },
+    {
+      // note/extras ausentes: core do score
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        period,
+        level,
+        score,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, period, level, score',
+    },
+  ];
 
+  let lastError: { message?: string; code?: string } | null = null;
+  for (const attempt of attempts) {
+    const { data, error } = await supabase
+      .from('mood_checkins')
+      .upsert(attempt.body, { onConflict: 'user_id,local_date,period' })
+      .select(attempt.select)
+      .maybeSingle();
+    if (!error) {
+      const row =
+        fromRow(data as MoodRow | null, userId) ?? {
+          localDate,
+          period,
+          level,
+          score,
+          note: 'note' in attempt.body ? note : null,
+          extras: 'extras' in attempt.body && extras ? parseMoodExtras(extras) : { factors: [] },
+        };
+      cache.set(cacheKey(userId, localDate, period), row);
+      emit();
+      return { ok: true as const, message: '', row };
+    }
+    lastError = error;
+    const message = `${error.message ?? ''}`.toLowerCase();
+    if (!message.includes('extras') && !message.includes('note')) {
+      break;
+    }
+  }
+  return {
+    ok: false as const,
+    message: missingTable(lastError) ? 'Ainda não foi possível salvar o humor.' : 'Não foi possível salvar o humor.',
+    row: null,
+  };
+}
 export function clearMoodCache() {
   cache.clear();
   emit();

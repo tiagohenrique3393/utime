@@ -1,6 +1,15 @@
 import { supabase } from '../../utils/supabase';
 import { todayKey } from '@/lib/habit-day';
 import {
+  emptySleepExtras,
+  sanitizeSleepDescriptors,
+  sanitizeWakeFeeling,
+  type CircadianInput,
+  type CircadianMorningLight,
+  type CircadianRoutineFit,
+  type SleepExtras,
+} from '@/lib/sleep-extras';
+import {
   DEFAULT_SLEEP_GOAL_HOURS,
   clampSleepHours,
   clampSleepQuality,
@@ -14,6 +23,7 @@ export type SleepCheckin = {
   goalHours: number;
   score: number;
   note?: string | null;
+  extras?: SleepExtras | null;
 };
 
 type SleepRow = {
@@ -24,7 +34,56 @@ type SleepRow = {
   goal_hours?: number | null;
   score?: number | null;
   note?: string | null;
+  extras?: unknown;
 };
+
+function asRoutineFit(value: unknown): CircadianRoutineFit {
+  return value === 'sim' || value === 'mais_cedo' || value === 'mais_tarde' ? value : null;
+}
+
+function asMorningLight(value: unknown): CircadianMorningLight {
+  return value === 'sim' || value === 'nao' ? value : null;
+}
+
+function asClock(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value) ? value : null;
+}
+
+export function parseSleepExtras(raw: unknown): SleepExtras | null {
+  if (!raw || typeof raw !== 'object') {
+    return null;
+  }
+  const data = raw as Record<string, unknown>;
+  const circadianRaw =
+    data.circadian && typeof data.circadian === 'object' ? (data.circadian as Record<string, unknown>) : {};
+  const circadian: CircadianInput = {
+    bedtime: asClock(circadianRaw.bedtime),
+    wakeTime: asClock(circadianRaw.wakeTime),
+    routineFit: asRoutineFit(circadianRaw.routineFit),
+    morningLight: asMorningLight(circadianRaw.morningLight),
+  };
+  return {
+    descriptors: sanitizeSleepDescriptors(Array.isArray(data.descriptors) ? data.descriptors.map(String) : []),
+    wakeFeeling: sanitizeWakeFeeling(typeof data.wakeFeeling === 'string' ? data.wakeFeeling : null),
+    circadian,
+  };
+}
+
+function serializeSleepExtras(extras: SleepExtras | null | undefined) {
+  if (!extras) {
+    return null;
+  }
+  return {
+    descriptors: sanitizeSleepDescriptors(extras.descriptors),
+    wakeFeeling: sanitizeWakeFeeling(extras.wakeFeeling),
+    circadian: {
+      bedtime: asClock(extras.circadian?.bedtime),
+      wakeTime: asClock(extras.circadian?.wakeTime),
+      routineFit: asRoutineFit(extras.circadian?.routineFit),
+      morningLight: asMorningLight(extras.circadian?.morningLight),
+    },
+  };
+}
 
 const cache = new Map<string, SleepCheckin>();
 const listeners = new Set<() => void>();
@@ -84,16 +143,45 @@ function fromRow(row: SleepRow | null, userId: string): SleepCheckin | null {
     goalHours,
     score,
     note: typeof row.note === 'string' ? row.note : null,
+    extras: parseSleepExtras(row.extras) ?? emptySleepExtras(),
   };
 }
 
+const sleepSelectFull = 'user_id, local_date, hours, quality, goal_hours, score, note, extras';
+const sleepSelectCore = 'user_id, local_date, hours, quality, goal_hours, score';
+
+async function selectSleepRows(query: {
+  eqUser: string;
+  localDate?: string;
+  through?: string;
+}) {
+  let request = supabase.from('sleep_checkins').select(sleepSelectFull).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    request = request.eq('local_date', query.localDate);
+  }
+  if (query.through) {
+    request = request.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  const first = query.localDate ? await request.maybeSingle() : await request;
+  if (!first.error) {
+    return first;
+  }
+  const message = `${first.error.message ?? ''}`.toLowerCase();
+  if (!message.includes('note') && !message.includes('extras')) {
+    return first;
+  }
+  let fallback = supabase.from('sleep_checkins').select(sleepSelectCore).eq('user_id', query.eqUser);
+  if (query.localDate) {
+    fallback = fallback.eq('local_date', query.localDate);
+  }
+  if (query.through) {
+    fallback = fallback.lte('local_date', query.through).order('local_date', { ascending: true });
+  }
+  return query.localDate ? await fallback.maybeSingle() : await fallback;
+}
+
 export async function loadSleepCheckin(userId: string, localDate = todayKey()) {
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .select('user_id, local_date, hours, quality, goal_hours, score')
-    .eq('user_id', userId)
-    .eq('local_date', localDate)
-    .maybeSingle();
+  const { data, error } = await selectSleepRows({ eqUser: userId, localDate });
   if (error) {
     return { ok: false as const, message: missingTable(error) ? 'Sono ainda não disponível.' : 'Não foi possível carregar o sono.', row: null };
   }
@@ -109,12 +197,7 @@ export async function loadSleepCheckin(userId: string, localDate = todayKey()) {
 }
 
 export async function loadSleepUntil(userId: string, through: string) {
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .select('user_id, local_date, hours, quality, goal_hours, score')
-    .eq('user_id', userId)
-    .lte('local_date', through)
-    .order('local_date', { ascending: true });
+  const { data, error } = await selectSleepRows({ eqUser: userId, through });
   if (error) {
     return {
       ok: false as const,
@@ -136,7 +219,14 @@ export async function loadSleepUntil(userId: string, through: string) {
 
 export async function saveSleepCheckin(
   userId: string,
-  input: { localDate?: string; hours: number; quality: number; goalHours?: number; note?: string | null },
+  input: {
+    localDate?: string;
+    hours: number;
+    quality: number;
+    goalHours?: number;
+    note?: string | null;
+    extras?: SleepExtras | null;
+  },
 ) {
   const localDate = input.localDate ?? todayKey();
   const hours = clampSleepHours(input.hours);
@@ -156,6 +246,7 @@ export async function saveSleepCheckin(
     typeof input.note === 'string' && input.note.trim()
       ? input.note.trim().slice(0, 500)
       : null;
+  const extras = serializeSleepExtras(input.extras);
   const payload = {
     user_id: userId,
     local_date: localDate,
@@ -164,65 +255,76 @@ export async function saveSleepCheckin(
     goal_hours: goalHours,
     score,
     note,
+    extras,
     updated_at: new Date().toISOString(),
   };
-  const { data, error } = await supabase
-    .from('sleep_checkins')
-    .upsert(payload, { onConflict: 'user_id,local_date' })
-    .select('user_id, local_date, hours, quality, goal_hours, score, note')
-    .maybeSingle();
-  if (error) {
-    // Coluna note pode ainda não existir antes da migration 0–10.
-    if (`${error.message ?? ''}`.toLowerCase().includes('note')) {
-      const retry = await supabase
-        .from('sleep_checkins')
-        .upsert(
-          {
-            user_id: userId,
-            local_date: localDate,
-            hours,
-            quality,
-            goal_hours: goalHours,
-            score,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id,local_date' },
-        )
-        .select('user_id, local_date, hours, quality, goal_hours, score')
-        .maybeSingle();
-      if (!retry.error) {
-        const row = fromRow(retry.data as SleepRow | null, userId) ?? {
-          localDate,
-          hours,
-          quality,
-          goalHours,
-          score,
-          note: null,
-        };
-        cache.set(cacheKey(userId, localDate), row);
-        emit();
-        return { ok: true as const, message: '', row };
-      }
-    }
-    return {
-      ok: false as const,
-      message: missingTable(error) ? 'Ainda não foi possível salvar o sono.' : 'Não foi possível salvar o sono.',
-      row: null,
-    };
-  }
-  const row = fromRow(data as SleepRow | null, userId) ?? {
-    localDate,
-    hours,
-    quality,
-    goalHours,
-    score,
-    note,
-  };
-  cache.set(cacheKey(userId, localDate), row);
-  emit();
-  return { ok: true as const, message: '', row };
-}
+  const attempts: { body: Record<string, unknown>; select: string }[] = [
+    {
+      body: payload,
+      select: 'user_id, local_date, hours, quality, goal_hours, score, note, extras',
+    },
+    {
+      // extras ausente: preserva note
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        hours,
+        quality,
+        goal_hours: goalHours,
+        score,
+        note,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, hours, quality, goal_hours, score, note',
+    },
+    {
+      // note/extras ausentes: core do score
+      body: {
+        user_id: userId,
+        local_date: localDate,
+        hours,
+        quality,
+        goal_hours: goalHours,
+        score,
+        updated_at: payload.updated_at,
+      },
+      select: 'user_id, local_date, hours, quality, goal_hours, score',
+    },
+  ];
 
+  let lastError: { message?: string; code?: string } | null = null;
+  for (const attempt of attempts) {
+    const { data, error } = await supabase
+      .from('sleep_checkins')
+      .upsert(attempt.body, { onConflict: 'user_id,local_date' })
+      .select(attempt.select)
+      .maybeSingle();
+    if (!error) {
+      const row = fromRow(data as SleepRow | null, userId) ?? {
+        localDate,
+        hours,
+        quality,
+        goalHours,
+        score,
+        note: 'note' in attempt.body ? note : null,
+        extras: 'extras' in attempt.body && extras ? parseSleepExtras(extras) : emptySleepExtras(),
+      };
+      cache.set(cacheKey(userId, localDate), row);
+      emit();
+      return { ok: true as const, message: '', row };
+    }
+    lastError = error;
+    const message = `${error.message ?? ''}`.toLowerCase();
+    if (!message.includes('extras') && !message.includes('note')) {
+      break;
+    }
+  }
+  return {
+    ok: false as const,
+    message: missingTable(lastError) ? 'Ainda não foi possível salvar o sono.' : 'Não foi possível salvar o sono.',
+    row: null,
+  };
+}
 export async function loadSleepGoal(userId: string) {
   const { data, error } = await supabase
     .from('sleep_preferences')
