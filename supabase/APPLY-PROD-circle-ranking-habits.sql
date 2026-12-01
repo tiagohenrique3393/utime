@@ -2,6 +2,12 @@
 -- Idempotente. Não altera pontuação oficial, membership, leave ou close_elapsed.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
 -- Ranks acumulados até as_of usam a mesma fórmula do circle_board (events + memberships).
+--
+-- Auditoria: preserva set_config('utime.close_limit','2') de circle-friends-fix
+-- antes de circle_close_elapsed (evita fechar dezenas/centenas de períodos por request).
+-- Executar o script inteiro de uma vez (SQL Editor = uma transação).
+
+begin;
 
 -- ---------------------------------------------------------------------------
 -- Helper: rank oficial do usuário autenticado acumulado de period_start até as_of.
@@ -183,6 +189,8 @@ begin
   if requested <> public.circle_period_start(kind, requested) or requested > current_start then
     raise exception 'invalid period';
   end if;
+  -- Mantém o limite de fechamento do friends-fix (evita close em massa no board).
+  perform set_config('utime.close_limit', '2', true);
   perform public.circle_close_elapsed();
   period_finish := public.circle_period_end(kind, requested);
   return query
@@ -351,6 +359,8 @@ begin
   if requested <> public.circle_period_start(kind, requested) or requested > current_start then
     raise exception 'invalid period';
   end if;
+  -- Mesmo limite do board: close incremental, não backfill completo por request.
+  perform set_config('utime.close_limit', '2', true);
   perform public.circle_close_elapsed();
   period_finish := public.circle_period_end(kind, requested);
 
@@ -447,3 +457,54 @@ $$;
 
 revoke all on function public.circle_trajectory(text, date, text) from public, anon;
 grant execute on function public.circle_trajectory(text, date, text) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Premium: as funções acima já chamam utime_require_premium quando existir.
+-- Este bloco só garante o gate se alguém recriar as RPCs sem o check.
+-- Não altera planos, allowlists de e-mail, vitalício nem profiles.plan.
+-- ---------------------------------------------------------------------------
+do $premium_gate$
+declare
+  names text[] := array['circle_board', 'circle_rank_as_of', 'circle_trajectory'];
+  fn text;
+  def text;
+  proc record;
+begin
+  if to_regprocedure('public.utime_require_premium()') is null then
+    raise notice 'utime premium: utime_require_premium ausente — gates condicionais das RPCs já cobrem o caso';
+    return;
+  end if;
+  foreach fn in array names loop
+    for proc in
+      select p.oid, l.lanname
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      join pg_language l on l.oid = p.prolang
+      where n.nspname = 'public'
+        and p.proname = fn
+    loop
+      begin
+        if proc.lanname <> 'plpgsql' then
+          continue;
+        end if;
+        def := pg_get_functiondef(proc.oid);
+        if def ilike '%utime_require_premium%' then
+          raise notice 'utime premium: % já protegida', fn;
+          continue;
+        end if;
+        if def !~* '[[:space:]]begin[[:space:]]' then
+          continue;
+        end if;
+        def := regexp_replace(def, '[[:space:]]begin[[:space:]]', E'\nbegin\n  perform public.utime_require_premium();\n  ', 1, 1, 'i');
+        execute def;
+        raise notice 'utime premium: % protegida', fn;
+      exception
+        when others then
+          raise notice 'utime premium: % não foi alterada: %', fn, sqlerrm;
+      end;
+    end loop;
+  end loop;
+end;
+$premium_gate$;
+
+commit;
