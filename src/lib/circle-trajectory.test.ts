@@ -136,4 +136,35 @@ assertEqual(previousPeriodStart('semana', '2026-11-23'), '2026-11-16', 'semana a
 assertEqual(previousPeriodStart('mes', '2026-11-01'), '2026-10-01', 'mês anterior');
 assertEqual(previousPeriodStart('ano', '2026-01-01'), '2025-01-01', 'ano anterior');
 
+// --- Closed vs open (filosofia SQL definitivo): último ponto = oficial congelado ---
+const closedSeries: TrajectoryPoint[] = [
+  { key: '2026-11-16', label: 'SEG', asOf: '2026-11-16', rank: 8 },
+  { key: '2026-11-17', label: 'TER', asOf: '2026-11-17', rank: 5 },
+  { key: '2026-11-18', label: 'QUA', asOf: '2026-11-18', rank: 4 },
+  { key: '2026-11-19', label: 'QUI', asOf: '2026-11-19', rank: 6 },
+  { key: '2026-11-20', label: 'SEX', asOf: '2026-11-20', rank: 3 },
+  { key: '2026-11-21', label: 'SÁB', asOf: '2026-11-21', rank: 2 },
+  { key: '2026-11-22', label: 'DOM', asOf: '2026-11-22', rank: 7 }, // events divergiriam
+];
+const frozenOfficial = 2; // circle_results congelado
+const closedSynced = syncTrajectoryLastPoint(closedSeries, frozenOfficial);
+assertEqual(closedSynced[6]?.rank, 2, 'fechado: último = stored_score/rank oficial');
+assertEqual(closedSynced[0]?.rank, 8, 'fechado: intermediários (events) intactos');
+assertEqual(closedSynced[5]?.rank, 2, 'penúltimo intacto');
+
+// Aberto / live: sync com board corrente
+const liveSynced = syncTrajectoryLastPoint(
+  [
+    { key: 'a', label: 'SEG', asOf: '2026-11-23', rank: 12 },
+    { key: 'b', label: 'TER', asOf: '2026-11-24', rank: 9 },
+  ],
+  9,
+);
+assertEqual(liveSynced[1]?.rank, 9, 'aberto: último = board live');
+
+// Deep ranks no eixo
+assertEqual(rankAxisMarks(1000)[0], 1, 'eixo profundo começa em 1');
+assertEqual(rankAxisMarks(1000)[4] >= 1000, true, 'eixo acomoda 1k+');
+assertEqual(rankAxisMarks(1_000_000)[0], 1, 'eixo 1M');
+
 console.log('circle-trajectory-ok');
