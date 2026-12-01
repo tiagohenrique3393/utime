@@ -38,12 +38,43 @@ export function podiumCardWidths(viewport: number, count: 1 | 2 | 3) {
   return { first: Math.max(first, side), side };
 }
 
-export function visibleRanking(entries: CircleEntry[], limit: number, userId: string) {
-  const ordered = [...entries].sort((left, right) => left.position - right.position || left.name.localeCompare(right.name));
-  const page = ordered.slice(0, Math.max(0, limit));
-  const mine = ordered.find((entry) => entry.userId === userId);
-  if (mine && !page.some((entry) => entry.userId === mine.userId)) {
-    return [...page, mine];
+/**
+ * Lista do ranking para o device: topo até `limit` + janela nearby (~radius) ao redor
+ * do caller + o próprio caller. Não assume que `entries` é o universo — o backend
+ * já calcula a ordem completa e envia topo/nearby/eu (ranks profundos inclusive).
+ */
+export function visibleRanking(entries: CircleEntry[], limit: number, userId: string, nearbyRadius = 5) {
+  const ordered = [...entries].sort((left, right) => left.position - right.position || left.name.localeCompare(right.name) || left.userId.localeCompare(right.userId));
+  const selected = new Map<string, CircleEntry>();
+  for (const entry of ordered.slice(0, Math.max(0, limit))) {
+    selected.set(entry.userId, entry);
   }
-  return page;
+  const mine = ordered.find((entry) => entry.userId === userId) ?? null;
+  if (mine) {
+    selected.set(mine.userId, mine);
+    const radius = Math.max(0, Math.trunc(nearbyRadius));
+    for (const entry of ordered) {
+      if (Math.abs(entry.position - mine.position) <= radius) {
+        selected.set(entry.userId, entry);
+      }
+    }
+  }
+  return [...selected.values()].sort((left, right) => left.position - right.position || left.name.localeCompare(right.name) || left.userId.localeCompare(right.userId));
+}
+
+/** Separadores de UI: pódio (1–3) vs faixa próxima ao usuário vs resto da página. */
+export function rankingSections(entries: CircleEntry[], userId: string, nearbyRadius = 5) {
+  const ordered = [...entries].sort((left, right) => left.position - right.position || left.name.localeCompare(right.name) || left.userId.localeCompare(right.userId));
+  const mine = ordered.find((entry) => entry.userId === userId) ?? null;
+  const podium = ordered.filter((entry) => entry.position >= 1 && entry.position <= 3);
+  const nearby =
+    mine == null
+      ? []
+      : ordered.filter((entry) => {
+          if (entry.position <= 3) {
+            return false;
+          }
+          return Math.abs(entry.position - mine.position) <= Math.max(0, Math.trunc(nearbyRadius));
+        });
+  return { podium, nearby, mine };
 }

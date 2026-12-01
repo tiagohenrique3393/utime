@@ -1,16 +1,20 @@
--- UTime Circle — trajetória de posições + contagens 1º/2º/3º no board.
--- Idempotente. Não altera pontuação oficial, membership, leave ou close_elapsed.
+-- UTime Circle — DEFINITIVO: trajetória, pódios 1º/2º/3º, math fechada, close_limit.
+-- Baseline: PR #22 / audit UNIFIED (close_limit) + melhorias:
+--   * Períodos FECHADOS: fonte oficial = circle_results (stored_score / rank congelado)
+--     quando as_of cobre o fim do período; períodos ATIVOS continuam por events.
+--   * Trajetória: uma agregação de day_points (não N× scan completo via rank_as_of).
+--   * Board: ordem completa no backend; payload = topo 200 + janela ~10 ao redor do eu + eu.
+--   * set_config('utime.close_limit','2') antes de circle_close_elapsed (nunca omitir).
+-- Idempotente. Não DELETE/TRUNCATE de dados. Não recalcula em massa históricos.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
--- Ranks acumulados até as_of usam a mesma fórmula do circle_board (events + memberships).
---
--- Auditoria: preserva set_config('utime.close_limit','2') de circle-friends-fix
--- antes de circle_close_elapsed (evita fechar dezenas/centenas de períodos por request).
--- Executar o script inteiro de uma vez (SQL Editor = uma transação).
+-- Executar o script inteiro de uma vez (SQL Editor = uma transação até o COMMIT).
 
 begin;
 
 -- ---------------------------------------------------------------------------
--- Helper: rank oficial do usuário autenticado acumulado de period_start até as_of.
+-- Helper: rank oficial do caller até as_of.
+-- Ativo / parcial: events + membership window.
+-- Fechado no fim do período: circle_results (congelado) — não reescreve história.
 -- ---------------------------------------------------------------------------
 create or replace function public.circle_rank_as_of(
   period_kind text,
@@ -34,6 +38,8 @@ declare
   current_start date;
   period_finish date;
   cutoff date := as_of;
+  period_closed boolean;
+  use_frozen boolean;
 begin
   if uid is null then
     raise exception 'auth required';
@@ -65,6 +71,46 @@ begin
     cutoff := today;
   end if;
 
+  period_closed := requested < current_start;
+  -- Fim oficial do período fechado: resultado congelado (não recomputa events).
+  use_frozen := period_closed and cutoff >= (period_finish - 1);
+
+  if use_frozen then
+    return query
+    with visible as (
+      select result.user_id, result.score::numeric as score
+      from public.circle_results result
+      where result.period_kind = kind
+        and result.period_start = requested
+        and (
+          scope = 'todos'
+          or result.user_id = uid
+          or (
+            exists (
+              select 1 from public.circle_friends friend
+              where friend.owner_id = uid and friend.friend_id = result.user_id
+            )
+            and exists (
+              select 1 from public.circle_friends back
+              where back.owner_id = result.user_id and back.friend_id = uid
+            )
+          )
+        )
+    ),
+    ranked as (
+      select
+        visible.user_id,
+        visible.score,
+        rank() over (order by visible.score desc)::integer as rk
+      from visible
+    )
+    select ranked.rk, ranked.score
+    from ranked
+    where ranked.user_id = uid;
+    return;
+  end if;
+
+  -- Período ativo ou bucket intermediário (ainda não no fim fechado): events.
   return query
   with members as (
     select membership.user_id
@@ -136,7 +182,8 @@ revoke all on function public.circle_rank_as_of(text, date, date, text) from pub
 grant execute on function public.circle_rank_as_of(text, date, date, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- circle_board: adiciona second_count / third_count (contagens reais por lugar).
+-- circle_board: second_count / third_count + janela nearby (~10) + topo 200 + eu.
+-- Ordem completa calculada; device não recebe o universo inteiro.
 -- ---------------------------------------------------------------------------
 drop function if exists public.circle_board(text, date, text);
 
@@ -189,7 +236,8 @@ begin
   if requested <> public.circle_period_start(kind, requested) or requested > current_start then
     raise exception 'invalid period';
   end if;
-  -- Mantém o limite de fechamento do friends-fix (evita close em massa no board).
+  -- Limite de fechamento (friends-fix): no máximo 2 períodos por request de UI.
+  -- Agendamento externo pode chamar circle_close_elapsed() sem close_limit.
   perform set_config('utime.close_limit', '2', true);
   perform public.circle_close_elapsed();
   period_finish := public.circle_period_end(kind, requested);
@@ -257,16 +305,27 @@ begin
       rank() over (order by visible.score desc)::integer as rank_position
     from visible
   ),
-  kept as (
-    select ranked.user_id
+  me as (
+    select ranked.rank_position as my_rank
     from ranked
     where ranked.user_id = uid
-       or ranked.user_id in (
-         select top.user_id
-         from ranked top
-         order by top.rank_position, top.user_id
-         limit 200
-       )
+  ),
+  kept as (
+    -- Topo navegável (não é teto do universo ranqueado).
+    select top.user_id
+    from ranked top
+    order by top.rank_position, top.user_id
+    limit 200
+    union
+    -- Sempre inclui o caller (ranks profundos 100…1M).
+    select uid
+    union
+    -- Janela nearby ~10 ao redor da posição do caller.
+    select neighbor.user_id
+    from ranked neighbor
+    cross join me
+    where neighbor.rank_position between greatest(1, me.my_rank - 5)
+                                     and (me.my_rank + 5)
   )
   select
     ranked.user_id,
@@ -300,7 +359,8 @@ revoke all on function public.circle_board(text, date, text) from public, anon;
 grant execute on function public.circle_board(text, date, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Trajetória: buckets SEMANA / MÊS / ANO com rank acumulado oficial.
+-- Trajetória: buckets SEMANA / MÊS / ANO com UMA agregação de day_points.
+-- Período fechado: último bucket sincronizado com circle_results congelado.
 -- ---------------------------------------------------------------------------
 create or replace function public.circle_trajectory(
   period_kind text,
@@ -325,6 +385,7 @@ declare
   requested date := period_start;
   current_start date;
   period_finish date;
+  period_closed boolean;
   cursor_day date;
   bucket_end date;
   last_day integer;
@@ -335,10 +396,13 @@ declare
   i integer;
   label text;
   key text;
-  got_rank integer;
-  got_score numeric;
   month_start date;
   month_finish date;
+  frozen_rank integer;
+  frozen_score numeric;
+  keys text[] := array[]::text[];
+  labels text[] := array[]::text[];
+  ends date[] := array[]::date[];
 begin
   if uid is null then
     raise exception 'auth required';
@@ -363,6 +427,7 @@ begin
   perform set_config('utime.close_limit', '2', true);
   perform public.circle_close_elapsed();
   period_finish := public.circle_period_end(kind, requested);
+  period_closed := requested < current_start;
 
   if kind = 'semana' then
     cursor_day := requested;
@@ -370,22 +435,12 @@ begin
       label := case extract(isodow from cursor_day)::integer
         when 1 then 'SEG' when 2 then 'TER' when 3 then 'QUA' when 4 then 'QUI'
         when 5 then 'SEX' when 6 then 'SÁB' else 'DOM' end;
-      key := cursor_day::text;
-      select r.rank_position, r.score into got_rank, got_score
-      from public.circle_rank_as_of(kind, requested, cursor_day, scope) r
-      limit 1;
-      bucket_key := key;
-      bucket_label := label;
-      as_of := cursor_day;
-      rank_position := got_rank;
-      score := coalesce(got_score, 0);
-      return next;
+      keys := array_append(keys, cursor_day::text);
+      labels := array_append(labels, label);
+      ends := array_append(ends, cursor_day);
       cursor_day := cursor_day + 1;
     end loop;
-    return;
-  end if;
-
-  if kind = 'mes' then
+  elsif kind = 'mes' then
     year_i := extract(year from requested)::integer;
     month_i := extract(month from requested)::integer;
     last_day := extract(day from (period_finish - 1))::integer;
@@ -411,47 +466,158 @@ begin
       end if;
       label := case i when 1 then '1ª SEM' when 2 then '2ª SEM' when 3 then '3ª SEM' else '4ª SEM' end;
       key := to_char(requested, 'YYYY-MM') || '-w' || range_start::text;
-      got_rank := null;
-      got_score := null;
-      select r.rank_position, r.score into got_rank, got_score
-      from public.circle_rank_as_of(kind, requested, bucket_end, scope) r
-      limit 1;
-      bucket_key := key;
-      bucket_label := label;
-      as_of := bucket_end;
-      rank_position := got_rank;
-      score := coalesce(got_score, 0);
-      return next;
+      keys := array_append(keys, key);
+      labels := array_append(labels, label);
+      ends := array_append(ends, bucket_end);
     end loop;
+  else
+    -- ANO: rank anual acumulado até o fim de cada mês (sem meses futuros).
+    year_i := extract(year from requested)::integer;
+    for month_i in 1..12 loop
+      month_start := make_date(year_i, month_i, 1);
+      if month_start > today then
+        exit;
+      end if;
+      month_finish := public.circle_period_end('mes', month_start);
+      bucket_end := least(month_finish - 1, today);
+      label := case month_i
+        when 1 then 'JAN' when 2 then 'FEV' when 3 then 'MAR' when 4 then 'ABR'
+        when 5 then 'MAI' when 6 then 'JUN' when 7 then 'JUL' when 8 then 'AGO'
+        when 9 then 'SET' when 10 then 'OUT' when 11 then 'NOV' else 'DEZ' end;
+      keys := array_append(keys, month_start::text);
+      labels := array_append(labels, label);
+      ends := array_append(ends, bucket_end);
+    end loop;
+  end if;
+
+  if coalesce(array_length(ends, 1), 0) = 0 then
     return;
   end if;
 
-  -- ANO: rank anual acumulado até o fim de cada mês (sem meses futuros).
-  year_i := extract(year from requested)::integer;
-  for month_i in 1..12 loop
-    month_start := make_date(year_i, month_i, 1);
-    if month_start > today then
-      exit;
-    end if;
-    month_finish := public.circle_period_end('mes', month_start);
-    bucket_end := least(month_finish - 1, today);
-    label := case month_i
-      when 1 then 'JAN' when 2 then 'FEV' when 3 then 'MAR' when 4 then 'ABR'
-      when 5 then 'MAI' when 6 then 'JUN' when 7 then 'JUL' when 8 then 'AGO'
-      when 9 then 'SET' when 10 then 'OUT' when 11 then 'NOV' else 'DEZ' end;
-    key := month_start::text;
-    got_rank := null;
-    got_score := null;
-    select r.rank_position, r.score into got_rank, got_score
-    from public.circle_rank_as_of('ano', requested, bucket_end, scope) r
+  -- Congelado oficial (só períodos fechados) para o último bucket.
+  frozen_rank := null;
+  frozen_score := null;
+  if period_closed then
+    select r.rank_position, r.score into frozen_rank, frozen_score
+    from public.circle_rank_as_of(kind, requested, period_finish - 1, scope) r
     limit 1;
-    bucket_key := key;
-    bucket_label := label;
-    as_of := bucket_end;
-    rank_position := got_rank;
-    score := coalesce(got_score, 0);
-    return next;
-  end loop;
+  end if;
+
+  return query
+  with bucket as (
+    select
+      t.ordinality::integer as ord,
+      t.key as b_key,
+      t.label as b_label,
+      t.as_of as b_as_of
+    from unnest(keys, labels, ends) with ordinality as t(key, label, as_of, ordinality)
+  ),
+  members as (
+    select membership.user_id
+    from public.circle_memberships membership
+    where requested = current_start
+      and membership.left_at is null
+    union
+    select result.user_id
+    from public.circle_results result
+    where requested < current_start
+      and result.period_kind = kind
+      and result.period_start = requested
+  ),
+  day_scores as (
+    select
+      event.user_id,
+      event.occurred_on,
+      public.circle_day_points(
+        (count(*) filter (where event.relevance = 'alta'))::integer,
+        (count(*) filter (where event.relevance = 'media'))::integer,
+        (count(*) filter (where event.relevance = 'baixa'))::integer
+      ) as day_points
+    from public.circle_events event
+    where event.occurred_on >= requested
+      and event.occurred_on <= least(period_finish - 1, today)
+      and exists (
+        select 1
+        from public.circle_memberships cycle
+        where cycle.user_id = event.user_id
+          and cycle.joined_at <= event.recorded_at
+          and (cycle.left_at is null or event.recorded_at < cycle.left_at)
+      )
+    group by event.user_id, event.occurred_on
+  ),
+  visible_members as (
+    select members.user_id
+    from members
+    where scope = 'todos'
+      or members.user_id = uid
+      or (
+        exists (
+          select 1 from public.circle_friends friend
+          where friend.owner_id = uid and friend.friend_id = members.user_id
+        )
+        and exists (
+          select 1 from public.circle_friends back
+          where back.owner_id = members.user_id and back.friend_id = uid
+        )
+      )
+  ),
+  cumulative as (
+    select
+      bucket.ord,
+      bucket.b_key,
+      bucket.b_label,
+      bucket.b_as_of,
+      visible_members.user_id,
+      coalesce(sum(day_scores.day_points), 0)::numeric as score
+    from bucket
+    cross join visible_members
+    left join day_scores
+      on day_scores.user_id = visible_members.user_id
+     and day_scores.occurred_on <= bucket.b_as_of
+    group by bucket.ord, bucket.b_key, bucket.b_label, bucket.b_as_of, visible_members.user_id
+  ),
+  ranked as (
+    select
+      cumulative.ord,
+      cumulative.b_key,
+      cumulative.b_label,
+      cumulative.b_as_of,
+      cumulative.user_id,
+      cumulative.score,
+      rank() over (partition by cumulative.ord order by cumulative.score desc)::integer as rk
+    from cumulative
+  ),
+  mine as (
+    select
+      ranked.ord,
+      ranked.b_key,
+      ranked.b_label,
+      ranked.b_as_of,
+      ranked.rk,
+      ranked.score
+    from ranked
+    where ranked.user_id = uid
+  ),
+  max_ord as (
+    select max(mine.ord) as last_ord from mine
+  )
+  select
+    mine.b_key,
+    mine.b_label,
+    mine.b_as_of,
+    case
+      when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null
+        then frozen_rank
+      else mine.rk
+    end,
+    case
+      when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null
+        then coalesce(frozen_score, 0)
+      else mine.score
+    end
+  from mine
+  cross join max_ord
+  order by mine.ord;
 end;
 $$;
 
@@ -459,9 +625,9 @@ revoke all on function public.circle_trajectory(text, date, text) from public, a
 grant execute on function public.circle_trajectory(text, date, text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- Premium: as funções acima já chamam utime_require_premium quando existir.
--- Este bloco só garante o gate se alguém recriar as RPCs sem o check.
--- Não altera planos, allowlists de e-mail, vitalício nem profiles.plan.
+-- Premium: RPCs acima já chamam utime_require_premium quando existir.
+-- Bloco defensivo se alguém recriar as funções sem o check.
+-- Não altera planos, allowlists, vitalício nem profiles.plan.
 -- ---------------------------------------------------------------------------
 do $premium_gate$
 declare
@@ -508,3 +674,20 @@ end;
 $premium_gate$;
 
 commit;
+
+-- ---------------------------------------------------------------------------
+-- Índices opcionais (FORA da transação). Idempotentes.
+-- Justificativa: membership window (joined_at/left_at) e lookups de results por período.
+-- Em bases muito grandes, preferir CONCURRENTLY (descomente o bloco abaixo e
+-- comente o CREATE INDEX comum). Nunca rodar CONCURRENTLY dentro de BEGIN/COMMIT.
+-- ---------------------------------------------------------------------------
+create index if not exists circle_memberships_user_cycle_idx
+  on public.circle_memberships (user_id, joined_at, left_at);
+
+create index if not exists circle_results_period_idx
+  on public.circle_results (period_kind, period_start);
+
+-- create index concurrently if not exists circle_memberships_user_cycle_idx
+--   on public.circle_memberships (user_id, joined_at, left_at);
+-- create index concurrently if not exists circle_results_period_idx
+--   on public.circle_results (period_kind, period_start);

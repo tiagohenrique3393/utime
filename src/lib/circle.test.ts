@@ -1,5 +1,5 @@
 import type { CircleEntry } from '@/lib/circle-api';
-import { ordinalPlace, podiumCardWidths, podiumColumnWidth, podiumSlots, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
+import { ordinalPlace, podiumCardWidths, podiumColumnWidth, podiumSlots, rankingSections, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
 import { periods } from '@/lib/tasks';
 import { todayKey } from '@/lib/habit-day';
 import { suggestedHabits } from '@/lib/suggested-habits';
@@ -185,13 +185,24 @@ assertEqual(showsPodiumTrophy(many[0].podiums), true);
 assertEqual(showsPodiumTrophy(many[19].podiums), false);
 
 const firstPage = visibleRanking(many, 20, 'eu');
-assertEqual(firstPage.map((entry) => entry.position).join(','), '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,30');
+assertEqual(
+  firstPage.map((entry) => entry.position).join(','),
+  '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,25,26,27,28,29,30',
+);
 assertEqual(firstPage.filter((entry) => entry.position <= 3).length, 3);
 assertEqual(firstPage.filter((entry) => entry.userId === 'eu').length, 1);
+assertEqual(firstPage.some((entry) => entry.position === 25), true);
+const deepOnly = visibleRanking(many, 3, 'eu', 2);
+assertEqual(deepOnly.map((entry) => entry.position).join(','), '1,2,3,28,29,30');
 const fullPage = visibleRanking(many, 30, 'eu');
 assertEqual(fullPage.length, 30);
 assertEqual(fullPage.filter((entry) => entry.userId === 'eu').length, 1);
 assertEqual(fullPage.find((entry) => entry.userId === 'eu')?.position, 30);
+const sections = rankingSections(many, 'eu', 5);
+assertEqual(sections.podium.length, 3);
+assertEqual(sections.mine?.userId, 'eu');
+assertEqual(sections.nearby.every((entry) => entry.position > 3), true);
+assertEqual(sections.nearby.some((entry) => entry.position === 25), true);
 
 for (const viewport of [320, 375, 390, 430, 768, 1024, 1280, 1440]) {
   const column = podiumColumnWidth(viewport);
