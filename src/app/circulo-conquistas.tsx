@@ -22,8 +22,11 @@ import { ordinalPlace } from '@/lib/circle-rank';
 import {
   alignTrajectoryToAxis,
   bestPodiumStreak,
+  closedPeriodsCountedPhrase,
+  closedPeriodsPhrase,
   currentPodiumStreak,
   deltaCardHint,
+  evolutionDeltaHint,
   evolutionPeriodTitle,
   intraPeriodEvolution,
   onPodium,
@@ -289,7 +292,7 @@ export default function CircleHistoryScreen() {
 
       {!loading && !notice && tab === 'podios' ? (
         <View style={styles.block}>
-          <Text style={styles.filterHint}>{`Filtro: ${kind === 'semana' ? 'semanas' : kind === 'mes' ? 'meses' : 'anos'} encerrados · pódios definitivos`}</Text>
+          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos`}</Text>
           <View style={styles.podiumTrophies}>
             <View style={[styles.placeCard, styles.placeSilver]}>
               <CircleMark name="trophy" size={28} color={metal.silver} />
@@ -358,8 +361,8 @@ export default function CircleHistoryScreen() {
           </View>
           <Text style={styles.filterHint}>
             {closedRows.length > 0
-              ? `Taxa real: ${periodsOnPodium} de ${closedRows.length} ${periodUnit.toLowerCase()} fechados no pódio. Período em andamento não entra.`
-              : `Constância competitiva — aparece após ${periodUnit.toLowerCase()} encerrados.`}
+              ? closedPeriodsCountedPhrase(kind, periodsOnPodium, closedRows.length)
+              : `Constância competitiva — aparece após ${closedPeriodsPhrase(kind)}.`}
           </Text>
         </View>
       ) : null}
@@ -387,7 +390,7 @@ export default function CircleHistoryScreen() {
                     ? 'MANTEVE'
                     : `${evoDelta.kind === 'up' ? '+' : ''}${evoDelta.amount} POSIÇÕES`}
               </Text>
-              <Text style={styles.evoDeltaHint}>No período atual · ≥2 pontos na trajetória</Text>
+              <Text style={styles.evoDeltaHint}>{evolutionDeltaHint(evoDelta)}</Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
