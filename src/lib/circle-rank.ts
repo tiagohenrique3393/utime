@@ -4,6 +4,12 @@ export function ordinalPlace(position: number) {
   return `${position}º`;
 }
 
+/**
+ * Pódio visual = top 3 na ordem oficial do board (rank, não dense_rank).
+ * Empates com score 0 seguem o backend e aparecem aqui e na lista — participação
+ * sem pontos ainda “ocupa” slot visual se estiver entre os 3 primeiros oficiais.
+ * Contagens de honors/pódios fechados continuam exigindo score > 0.
+ */
 export function podiumSlots(entries: CircleEntry[]) {
   const ordered = [...entries].sort((left, right) => left.position - right.position || left.name.localeCompare(right.name) || left.userId.localeCompare(right.userId));
   return {

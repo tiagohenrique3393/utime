@@ -5,11 +5,15 @@ import {
   bestRank,
   buildTrajectoryPoints,
   chartPadX,
+  closedPeriodsCountedPhrase,
+  closedPeriodsPhrase,
   currentPodiumStreak,
   deepestRank,
   deltaCardHint,
+  evolutionDeltaHint,
   evolutionPeriodTitle,
   intraPeriodEvolution,
+  lastContiguousValidRun,
   onPodium,
   placeCounts,
   previousPeriodStart,
@@ -71,6 +75,17 @@ assertEqual(evolutionPeriodTitle('ano'), 'EVOLUÇÃO NO ANO', 'título ano');
 assertEqual(deltaCardHint(rankDelta(null, 1)), 'Vs período anterior fechado', 'hint sem histórico');
 assertEqual(deltaCardHint(rankDelta(2, 2)), 'Posição estável vs anterior', 'hint manteve distinto');
 assertEqual(deltaCardHint(rankDelta(4, 1)), 'SUBIU +3 POSIÇÕES', 'hint up');
+assertEqual(evolutionDeltaHint(rankDelta(null, 1)), 'Ainda sem comparação neste período', 'hint evo none');
+assertEqual(evolutionDeltaHint(rankDelta(2, 2)), 'Estável na trajetória atual', 'hint evo same');
+assertEqual(evolutionDeltaHint(rankDelta(4, 1)), 'Comparado ao início do período', 'hint evo up');
+assertEqual(closedPeriodsPhrase('semana'), 'semanas encerradas', 'gramática semanas');
+assertEqual(closedPeriodsPhrase('mes'), 'meses encerrados', 'gramática meses');
+assertEqual(closedPeriodsPhrase('ano'), 'anos encerrados', 'gramática anos');
+assertEqual(
+  closedPeriodsCountedPhrase('semana', 5, 7),
+  'Taxa real: 5 de 7 semanas fechadas no pódio. Período em andamento não entra.',
+  'taxa semanas',
+);
 
 // --- Contagens de pódio (não confundir weeks-on-podium com ouro) ---
 const honors = [
@@ -182,6 +197,37 @@ assertEqual(
   'same',
   'dois pontos iguais = MANTEVE',
 );
+assertEqual(
+  intraPeriodEvolution(
+    [
+      { key: 'a', label: 'JAN', asOf: '2026-01-31', rank: 1 },
+      { key: 'b', label: 'FEV', asOf: '2026-02-28', rank: null },
+      { key: 'c', label: 'DEZ', asOf: '2026-12-02', rank: 1 },
+    ],
+    1,
+  ).kind,
+  'none',
+  'mesmo rank com buraco no meio ≠ MANTEVE',
+);
+assertEqual(lastContiguousValidRun([
+  { key: 'a', label: 'JAN', asOf: '2026-01-31', rank: 1 },
+  { key: 'b', label: 'FEV', asOf: '2026-02-28', rank: null },
+  { key: 'c', label: 'NOV', asOf: '2026-11-30', rank: 1 },
+  { key: 'd', label: 'DEZ', asOf: '2026-12-02', rank: 1 },
+]).length, 2, 'corrida final NOV–DEZ');
+assertEqual(
+  intraPeriodEvolution(
+    [
+      { key: 'a', label: 'JAN', asOf: '2026-01-31', rank: 1 },
+      { key: 'b', label: 'FEV', asOf: '2026-02-28', rank: null },
+      { key: 'c', label: 'NOV', asOf: '2026-11-30', rank: 1 },
+      { key: 'd', label: 'DEZ', asOf: '2026-12-02', rank: 1 },
+    ],
+    1,
+  ).kind,
+  'same',
+  'corrida contígua final ≥2 = MANTEVE',
+);
 
 // --- Sync último ponto (filosofia PR #20) ---
 const raw: TrajectoryPoint[] = [
@@ -266,9 +312,21 @@ const tipUp = trajectoryTipCopy(tipSeries, 2);
 assertEqual(tipUp?.delta.amount, 50, 'tip 150→100 = +50');
 assertEqual(tipUp?.when, '25/11', 'tip data');
 const tipSame = trajectoryTipCopy(tipSeries, 3);
-assertEqual(tipSame?.delta.kind, 'same', 'empate de posição = manteve');
+assertEqual(tipSame?.delta.kind, 'same', 'adjacente igual = manteve');
 assertEqual(trajectoryTipCopy(tipSeries, 1), null, 'buraco não gera tip');
 assertEqual(trajectoryTipCopy([{ key: 'x', label: 'SEG', asOf: '2026-11-23', rank: 7 }], 0)?.delta.kind, 'none', 'ponto único sem histórico');
+assertEqual(
+  trajectoryTipCopy(
+    [
+      { key: 'a', label: 'JAN', asOf: '2026-01-31', rank: 1 },
+      { key: 'b', label: 'FEV', asOf: '2026-02-28', rank: null },
+      { key: 'c', label: 'DEZ', asOf: '2026-12-02', rank: 1 },
+    ],
+    2,
+  )?.delta.kind,
+  'none',
+  'tip: mesmo rank após buraco ≠ MANTEVE',
+);
 assertEqual(trajectoryAxisLabel('semana', { label: 'SEG', asOf: '2026-11-23' }), 'SEG', 'semana mantém rótulo');
 assertEqual(trajectoryAxisLabel('ano', { label: 'NOV', asOf: '2026-11-30' }), 'NOV', 'ano mantém mês');
 

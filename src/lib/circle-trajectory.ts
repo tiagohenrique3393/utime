@@ -79,9 +79,34 @@ export function evolutionPeriodTitle(kind: CirclePeriod) {
   return 'EVOLUÇÃO NO ANO';
 }
 
+/** Última corrida contígua de ranks válidos (para no primeiro buraco ao andar para trás). */
+export function lastContiguousValidRun(points: readonly TrajectoryPoint[]): TrajectoryPoint[] {
+  let end = -1;
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const rank = points[index]?.rank;
+    if (rank != null && Number.isFinite(rank) && rank >= 1) {
+      end = index;
+      break;
+    }
+  }
+  if (end < 0) {
+    return [];
+  }
+  let start = end;
+  while (start > 0) {
+    const prev = points[start - 1]?.rank;
+    if (prev == null || !Number.isFinite(prev) || prev < 1) {
+      break;
+    }
+    start -= 1;
+  }
+  return points.slice(start, end + 1);
+}
+
 /**
  * Evolução intra-período (primeiro ponto válido → atual).
  * Exige ≥2 ranks reais — ponto único ou sync do board sozinho ≠ MANTEVE.
+ * MANTEVE só com corrida contígua ≥2 no fim (não “manteve” saltando buracos).
  * Distinto do delta vs período anterior fechado (`periodDeltas`).
  */
 export function intraPeriodEvolution(points: readonly TrajectoryPoint[], liveRank: number | null | undefined) {
@@ -94,7 +119,15 @@ export function intraPeriodEvolution(points: readonly TrajectoryPoint[], liveRan
     liveRank != null && Number.isFinite(liveRank) && liveRank >= 1
       ? Math.trunc(liveRank)
       : (valid[valid.length - 1]?.rank ?? null);
-  return rankDelta(initial, final);
+  const delta = rankDelta(initial, final);
+  if (delta.kind !== 'same') {
+    return delta;
+  }
+  const run = lastContiguousValidRun(points);
+  if (run.length < 2) {
+    return rankDelta(null, liveRank);
+  }
+  return rankDelta(run[0]?.rank ?? null, final);
 }
 
 /** Rank só conta com pontuação real — score 0 / ausente não vira 1º entre zeros. */
@@ -117,6 +150,39 @@ export function deltaCardHint(delta: PositionDelta) {
     return 'Posição estável vs anterior';
   }
   return delta.label;
+}
+
+/** Hint do header de evolução — copy clara, sem critério interno de debug. */
+export function evolutionDeltaHint(delta: PositionDelta) {
+  if (delta.kind === 'none') {
+    return 'Ainda sem comparação neste período';
+  }
+  if (delta.kind === 'same') {
+    return 'Estável na trajetória atual';
+  }
+  return 'Comparado ao início do período';
+}
+
+/** Concordância PT: semanas encerradas / meses|anos encerrados. */
+export function closedPeriodsPhrase(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'semanas encerradas';
+  }
+  if (kind === 'mes') {
+    return 'meses encerrados';
+  }
+  return 'anos encerrados';
+}
+
+/** Concordância PT: semanas fechadas / meses|anos fechados. */
+export function closedPeriodsCountedPhrase(kind: CirclePeriod, onPodium: number, closed: number) {
+  if (kind === 'semana') {
+    return `Taxa real: ${onPodium} de ${closed} semanas fechadas no pódio. Período em andamento não entra.`;
+  }
+  if (kind === 'mes') {
+    return `Taxa real: ${onPodium} de ${closed} meses fechados no pódio. Período em andamento não entra.`;
+  }
+  return `Taxa real: ${onPodium} de ${closed} anos fechados no pódio. Período em andamento não entra.`;
 }
 
 /** Contagens reais de pódio por lugar (score > 0). */
@@ -306,10 +372,26 @@ export function trajectoryTipCopy(
   const parts = point.asOf.split('-');
   const when =
     parts.length === 3 ? `${Number(parts[2])}/${Number(parts[1])}` : point.asOf;
+  const adjacent = points[index - 1];
+  const adjacentRank =
+    adjacent && adjacent.rank != null && Number.isFinite(adjacent.rank) && adjacent.rank >= 1
+      ? Math.trunc(adjacent.rank)
+      : null;
+  const skipped = previousValidRank(points, index);
+  let delta: PositionDelta;
+  if (adjacentRank != null) {
+    delta = rankDelta(adjacentRank, point.rank);
+  } else if (skipped != null) {
+    const across = rankDelta(skipped, point.rank);
+    // Sobe/desce através de buraco ok; MANTEVE saltando buraco ≠ claim válido.
+    delta = across.kind === 'same' ? rankDelta(null, point.rank) : across;
+  } else {
+    delta = rankDelta(null, point.rank);
+  }
   return {
     place: `${Math.trunc(point.rank)}º`,
     when,
-    delta: rankDelta(previousValidRank(points, index), point.rank),
+    delta,
   };
 }
 
