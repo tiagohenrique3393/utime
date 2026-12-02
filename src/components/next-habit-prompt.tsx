@@ -86,16 +86,21 @@ export function NextHabitPrompt() {
   const habitRef = useRef<DailyHabit | null>(null);
   const celebrationRef = useRef(celebration);
   const pathnameRef = useRef(pathname);
-  habitRef.current = habit;
-  celebrationRef.current = celebration;
-  pathnameRef.current = pathname;
+
+  if (!userId && habit !== null) {
+    setHabit(null);
+  }
 
   useEffect(() => {
-    if (!userId) {
-      setHabit(null);
-      return;
+    habitRef.current = habit;
+    celebrationRef.current = celebration;
+    pathnameRef.current = pathname;
+  }, [habit, celebration, pathname]);
+
+  useEffect(() => {
+    if (userId) {
+      void refreshDailyBoard(userId);
     }
-    void refreshDailyBoard(userId);
   }, [userId]);
 
   useEffect(() => {
@@ -141,7 +146,9 @@ export function NextHabitPrompt() {
     if (!userId || isAuthScreen(pathname) || !shouldShowNextHabit(userId)) {
       return;
     }
-    offer();
+    // Agenda fora do corpo síncrono do effect (mesmo padrão do idle timer abaixo).
+    const timer = setTimeout(offer, 0);
+    return () => clearTimeout(timer);
   }, [board, pathname, userId]);
 
   useEffect(() => {

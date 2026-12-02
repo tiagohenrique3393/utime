@@ -131,9 +131,11 @@ export default function CircleHistoryScreen() {
           const series = await fetchCircleTrajectory(kind, start, scope);
           const mapped: TrajectoryPoint[] = series.map((row) => ({
             key: row.key,
-            label: row.label,
+            // Mês: dia civil no eixo (cronológico); SQL pode ainda enviar "1ª SEM".
+            label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
             asOf: row.asOf,
-            rank: row.rank,
+            // Nunca inventar posição 0 — null permanece buraco na série.
+            rank: row.rank != null && row.rank >= 1 ? row.rank : null,
           }));
           const board = await fetchCircleBoard(kind, start, scope);
           const mine = board.find((entry) => entry.userId === uid);
@@ -358,7 +360,7 @@ export default function CircleHistoryScreen() {
 
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>SUA TRAJETÓRIA NO RANKING</Text>
-            <CircleTrajectoryChart points={points} building={building} />
+            <CircleTrajectoryChart points={points} building={building} period={kind} />
           </View>
 
           <View style={styles.deltaCards}>
