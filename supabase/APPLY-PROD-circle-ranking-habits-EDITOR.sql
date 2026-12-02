@@ -1,5 +1,9 @@
 -- UTime Circle | EDITOR apply (compact). Backup → paste → verify. No Cloudflare.
 -- Cria utime_require_premium; NÃO recria circle_close_elapsed. UNION paren fix.
+-- kept CTE MUST keep parentheses: (select … limit 200) UNION … (display-only 200).
+-- VERIFY: use APPLY-PROD-circle-ranking-habits-EDITOR-VERIFY.sql (single-backslash
+-- regex under standard_conforming_strings=on). If old VERIFY failed with
+-- "kept CTE sem (select … limit 200)", paste EDITOR-FIX-VERIFY.sql — no re-APPLY.
 
 begin;
 set local lock_timeout = '8s';

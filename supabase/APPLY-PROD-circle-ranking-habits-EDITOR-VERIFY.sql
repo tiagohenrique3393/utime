@@ -1,4 +1,6 @@
 -- UTime Circle | EDITOR VERIFY (read-only, catálogo)
+-- Note: with standard_conforming_strings=on, regex literals need a single
+-- backslash before '(' / ')' — '\\(' looks for a literal backslash and false-negatives.
 begin;
 set local statement_timeout = '20s';
 set local lock_timeout = '3s';
@@ -33,6 +35,19 @@ cdef as (
 ),
 pdef as (
   select case when oid is null then null else pg_get_functiondef(oid) end as d from prem
+),
+board_checks as (
+  select
+    coalesce((select d from bdef) ilike '%limit 200%', false) as has_limit_200,
+    coalesce((select d from bdef) ilike '%order by top.rank_position%', false) as has_top_order,
+    coalesce((select d from bdef) ilike '%my_rank - 5%', false) as has_nearby_window,
+    -- bare LIMIT 200 UNION (parentheses lost) — whitespace-only between LIMIT and UNION
+    coalesce((select d from bdef) ~* 'limit[[:space:]]+200[[:space:]]+union', false) as bare_limit_union_bad,
+    -- parenthesized display window: ( SELECT … LIMIT 200 ) allowing whitespace/newlines
+    coalesce(
+      (select d from bdef) ~* '\([[:space:]]*select[^)]*limit[[:space:]]+200[[:space:]]*\)',
+      false
+    ) as union_limit_paren_ok
 )
 select
   'EDITOR_VERIFY' as check_id,
@@ -48,9 +63,9 @@ select
   coalesce((select d from tdef) ilike '%utime.close_limit%', false) as traj_sets_close_limit,
   coalesce((select d from cdef) ilike '%utime.close_limit%', false) as close_elapsed_limit_aware,
   coalesce((select d from cdef) ilike '%closed_count%', false) as close_elapsed_batch_counter,
-  coalesce((select d from bdef) ilike '%my_rank - 5%', false) as has_nearby_window,
-  coalesce((select d from bdef) ~* '\\(select[^)]*limit 200\\)', false) as union_limit_paren_ok,
-  coalesce((select d from bdef) ~* 'limit 200[[:space:]]+union', false) as bare_limit_union_bad,
+  (select has_nearby_window from board_checks) as has_nearby_window,
+  (select union_limit_paren_ok from board_checks) as union_limit_paren_ok,
+  (select bare_limit_union_bad from board_checks) as bare_limit_union_bad,
   coalesce((select d from tdef) ilike '%day_scores%', false) as trajectory_single_pass,
   coalesce((select d from rdef) ilike '%use_frozen%', false) as has_frozen_path,
   coalesce((select d from bdef) ilike '%utime_require_premium%', false) as board_premium_gate,
@@ -81,14 +96,16 @@ select
     when not coalesce((select result_type from board) ilike '%second_count%'
       and (select result_type from board) ilike '%third_count%', false)
       then 'FAIL: podium columns'
-    when coalesce((select d from bdef) ~* 'limit 200[[:space:]]+union', false)
+    when (select bare_limit_union_bad from board_checks)
       then 'FAIL: bare LIMIT 200 UNION (precisa parênteses)'
-    when not coalesce((select d from bdef) ~* '\\(select[^)]*limit 200\\)', false)
+    when not (select union_limit_paren_ok from board_checks)
+      or not (select has_limit_200 from board_checks)
+      or not (select has_top_order from board_checks)
       then 'FAIL: kept CTE sem (select … limit 200)'
     when not coalesce((select d from bdef) ilike '%utime.close_limit%', false)
       or not coalesce((select d from tdef) ilike '%utime.close_limit%', false)
       then 'FAIL: board/trajectory sem close_limit'
-    when not coalesce((select d from bdef) ilike '%my_rank - 5%', false)
+    when not (select has_nearby_window from board_checks)
       or not coalesce((select d from tdef) ilike '%day_scores%', false)
       or not coalesce((select d from rdef) ilike '%use_frozen%', false)
       then 'FAIL: math/payload markers'
