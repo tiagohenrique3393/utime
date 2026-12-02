@@ -24,8 +24,8 @@ import {
   currentPodiumStreak,
   onPodium,
   placeCounts,
+  podiumRatePercent,
   rankDelta,
-  recentFromHistory,
   shortDeltaLabel,
   syncTrajectoryLastPoint,
   totalPodiumWeeks,
@@ -44,10 +44,9 @@ const metal = {
   down: '#E07A7A',
 } as const;
 
-type HistoryTab = 'recentes' | 'podios' | 'constancia' | 'evolucao';
+type HistoryTab = 'podios' | 'constancia' | 'evolucao';
 
 const tabs: { id: HistoryTab; label: string }[] = [
-  { id: 'recentes', label: 'RECENTES' },
   { id: 'podios', label: 'PÓDIOS' },
   { id: 'constancia', label: 'CONSTÂNCIA' },
   { id: 'evolucao', label: 'EVOLUÇÃO' },
@@ -59,38 +58,20 @@ const periods: { id: CirclePeriod; label: string }[] = [
   { id: 'ano', label: 'ANO' },
 ];
 
-function closedLabel(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso.slice(0, 10);
-  }
-  return new Intl.DateTimeFormat('pt-BR', {
-    timeZone: 'America/Sao_Paulo',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  })
-    .format(date)
-    .toUpperCase();
-}
-
 function titleForTab(tab: HistoryTab) {
-  if (tab === 'podios') {
-    return 'PÓDIOS';
-  }
   if (tab === 'constancia') {
     return 'CONSTÂNCIA';
   }
   if (tab === 'evolucao') {
     return 'EVOLUÇÃO';
   }
-  return 'CONQUISTAS';
+  return 'PÓDIOS';
 }
 
 export default function CircleHistoryScreen() {
   const signedIn = useRequireSession();
   const access = useAccountPlan();
-  const [tab, setTab] = useState<HistoryTab>('recentes');
+  const [tab, setTab] = useState<HistoryTab>('podios');
   const [kind, setKind] = useState<CirclePeriod>('semana');
   const [scope, setScope] = useState<'todos' | 'amigos'>('todos');
   const [history, setHistory] = useState<CircleHonor[]>([]);
@@ -204,9 +185,9 @@ export default function CircleHistoryScreen() {
   const streakBest = bestPodiumStreak(
     [...weekRows].reverse().map((row) => ({ position: row.position, score: row.score })),
   );
-  const weeksOnPodium = totalPodiumWeeks(weekRows.map((row) => ({ position: row.position, score: row.score })));
-  const live = liveRank != null ? { kind, start: periodStart(kind, todayKey()), position: liveRank, score: liveScore } : null;
-  const recent = recentFromHistory(history, live && onPodium(live.position, live.score) ? live : null);
+  const weekOutcomes = weekRows.map((row) => ({ position: row.position, score: row.score }));
+  const weeksOnPodium = totalPodiumWeeks(weekOutcomes);
+  const constancyRate = podiumRatePercent(weekOutcomes);
   const evoDelta = rankDelta(points.find((point) => point.rank != null)?.rank ?? null, liveRank);
 
   return (
@@ -242,23 +223,21 @@ export default function CircleHistoryScreen() {
         })}
       </View>
 
-      {tab !== 'recentes' ? (
-        <View style={styles.segments}>
-          {periods.map((item) => {
-            const selected = item.id === kind;
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                onPress={() => setKind(item.id)}
-                style={[styles.segment, selected && styles.segmentOn]}>
-                <Text style={[styles.segmentLabel, selected && styles.segmentLabelOn]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      ) : null}
+      <View style={styles.segments}>
+        {periods.map((item) => {
+          const selected = item.id === kind;
+          return (
+            <Pressable
+              key={item.id}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setKind(item.id)}
+              style={[styles.segment, selected && styles.segmentOn]}>
+              <Text style={[styles.segmentLabel, selected && styles.segmentLabelOn]}>{item.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {tab === 'evolucao' ? (
         <View style={styles.scopeRow}>
@@ -271,37 +250,13 @@ export default function CircleHistoryScreen() {
         </View>
       ) : null}
 
-      {loading ? <Text style={styles.notice}>Carregando conquistas.</Text> : null}
+      {loading ? <Text style={styles.notice}>Carregando histórico do ranking.</Text> : null}
       {notice ? (
         <View>
           <Text style={styles.notice}>{notice}</Text>
           <Pressable accessibilityRole="button" onPress={() => void load()} style={styles.retry}>
             <Text style={styles.retryLabel}>Tentar de novo</Text>
           </Pressable>
-        </View>
-      ) : null}
-
-      {!loading && !notice && tab === 'recentes' ? (
-        <View style={styles.block}>
-          {recent.length === 0 ? (
-            <Text style={styles.empty}>Suas conquistas competitivas aparecerão aqui após os primeiros períodos encerrados.</Text>
-          ) : (
-            recent.map((item) => (
-              <View key={item.id} style={styles.recentCard}>
-                <View style={styles.recentIcon}>
-                  <CircleMark name={item.kind === 'gain' ? 'star' : 'trophy'} size={18} />
-                </View>
-                <View style={styles.recentCopy}>
-                  <Text style={styles.recentTitle}>{item.title}</Text>
-                  <Text style={styles.recentSub}>{item.subtitle}</Text>
-                  <Text style={styles.recentDate}>{closedLabel(item.occurredOn)}</Text>
-                </View>
-                <View style={styles.recentMark}>
-                  {item.provisional ? <Text style={styles.provisional}>PROVISÓRIO</Text> : <CircleMark name="check" size={16} />}
-                </View>
-              </View>
-            ))
-          )}
         </View>
       ) : null}
 
@@ -360,6 +315,10 @@ export default function CircleHistoryScreen() {
           </View>
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
+              <Text style={styles.statValue}>{`${constancyRate}%`}</Text>
+              <Text style={styles.statLabel}>TAXA NO PÓDIO</Text>
+            </View>
+            <View style={styles.statCard}>
               <Text style={styles.statValue}>{String(streakBest)}</Text>
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
             </View>
@@ -368,7 +327,11 @@ export default function CircleHistoryScreen() {
               <Text style={styles.statLabel}>SEMANAS NO PÓDIO</Text>
             </View>
           </View>
-          <Text style={styles.filterHint}>Constância competitiva do ranking de hábitos — não é o calendário diário.</Text>
+          <Text style={styles.filterHint}>
+            {weekRows.length > 0
+              ? `Taxa real: ${weeksOnPodium} de ${weekRows.length} semanas fechadas no pódio. Não é o calendário diário.`
+              : 'Constância competitiva do ranking de hábitos — aparece após semanas encerradas.'}
+          </Text>
         </View>
       ) : null}
 
@@ -490,32 +453,6 @@ const styles = StyleSheet.create({
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
   empty: { marginTop: 18, color: palette.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 20 },
   block: { marginTop: 16, gap: 12 },
-  recentCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(214, 181, 122, 0.28)',
-    backgroundColor: '#09090B',
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  recentIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: palette.champagne,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  recentCopy: { flex: 1 },
-  recentTitle: { color: palette.text, fontFamily: fonts.display, fontSize: 14, letterSpacing: 0.4 },
-  recentSub: { marginTop: 2, color: palette.muted, fontFamily: fonts.text, fontSize: 12 },
-  recentDate: { marginTop: 2, color: palette.faint, fontFamily: fonts.text, fontSize: 11 },
-  recentMark: { alignItems: 'center', justifyContent: 'center' },
-  provisional: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 9, letterSpacing: 0.5 },
   filterHint: { color: palette.faint, fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
   podiumTrophies: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   placeCard: {

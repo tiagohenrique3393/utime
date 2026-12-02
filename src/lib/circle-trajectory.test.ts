@@ -12,6 +12,7 @@ import {
   rankToY,
   shortDeltaLabel,
   syncTrajectoryLastPoint,
+  podiumRatePercent,
   totalPodiumWeeks,
   trajectoryBuckets,
   trajectorySeriesAvailable,
@@ -59,6 +60,9 @@ const honors = [
 ];
 assertDeep(placeCounts(honors), { first: 2, second: 2, third: 1, total: 5 }, 'lugares 1/2/3');
 assertEqual(totalPodiumWeeks(honors), 5, 'total no pódio');
+assertEqual(podiumRatePercent(honors), 71, '5/7 ≈ 71%');
+assertEqual(podiumRatePercent([]), 0, 'sem períodos = 0%');
+assertEqual(podiumRatePercent([{ position: 1, score: 10 }, { position: 4, score: 10 }]), 50, '1/2 = 50%');
 assertEqual(onPodium(1, 10), true, 'no pódio');
 assertEqual(onPodium(4, 10), false, 'fora do pódio');
 assertEqual(onPodium(1, 0), false, 'zero não conta');

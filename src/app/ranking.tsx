@@ -255,7 +255,7 @@ export default function CircleScreen() {
       <CircleDialog
         visible={leaveOpen}
         title="Sair do UTime Circle"
-        body={'Tem certeza de que deseja sair do UTime Circle?\n\nAo confirmar, sua pontuação nas competições em andamento será zerada.\n\nSe voltar a participar, começará novamente com zero pontos.\n\nSeu histórico de conquistas continuará salvo.'}
+        body={'Tem certeza de que deseja sair do UTime Circle?\n\nAo confirmar, sua pontuação nas competições em andamento será zerada.\n\nSe voltar a participar, começará novamente com zero pontos.\n\nSeu histórico de pódios e evolução continuará salvo.'}
         cancelLabel="Cancelar"
         confirmLabel={leaving ? 'Saindo…' : 'Confirmar saída'}
         danger
@@ -269,7 +269,7 @@ export default function CircleScreen() {
       <CircleDialog
         visible={welcomeOpen}
         title="Bem-vindo de volta ao UTime Circle!"
-        body={'Você está participando novamente!\n\nSua pontuação começa do zero.\n\nSeu histórico de conquistas continua salvo.'}
+        body={'Você está participando novamente!\n\nSua pontuação começa do zero.\n\nSeu histórico de pódios e evolução continua salvo.'}
         confirmLabel="Ver ranking"
         onClose={() => setWelcomeOpen(false)}
         onConfirm={() => setWelcomeOpen(false)}
