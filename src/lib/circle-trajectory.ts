@@ -142,6 +142,18 @@ export function totalPodiumWeeks(results: readonly { position: number; score: nu
 }
 
 /**
+ * Taxa real de constância competitiva: semanas (ou períodos) no pódio ÷ períodos fechados.
+ * Sem inventar denominador — 0% quando ainda não há períodos encerrados.
+ */
+export function podiumRatePercent(results: readonly { position: number; score: number }[]) {
+  const closed = results.length;
+  if (closed <= 0) {
+    return 0;
+  }
+  return Math.round((100 * totalPodiumWeeks(results)) / closed);
+}
+
+/**
  * Escala Y invertida: 1º no topo.
  * Para ranks profundos (50º, 100º) o máximo cresce dinamicamente.
  */
