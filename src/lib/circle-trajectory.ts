@@ -26,7 +26,6 @@ export type PositionDelta = {
 
 /** Alinhado a `weekdayIndex` (UTC getUTCDay): 0=DOM … 6=SÁB. */
 const weekLabelsByUtc = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'] as const;
-const monthBucketLabels = ['1ª SEM', '2ª SEM', '3ª SEM', '4ª SEM'] as const;
 const yearLabels = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'] as const;
 
 /**
@@ -185,6 +184,50 @@ export function rankToY(rank: number, maxRank: number, height: number, padY: num
   return padY + t * (height - padY * 2);
 }
 
+/** Rank válido imediatamente anterior (ignora buracos / null). */
+export function previousValidRank(points: readonly TrajectoryPoint[], index: number) {
+  for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+    const rank = points[cursor]?.rank;
+    if (rank != null && Number.isFinite(rank) && rank >= 1) {
+      return Math.trunc(rank);
+    }
+  }
+  return null;
+}
+
+/**
+ * Rótulo do eixo X: semana SEG–DOM; mês dia civil (cronológico);
+ * ano JAN–DEZ abreviado. Sem inventar posição 0.
+ */
+export function trajectoryAxisLabel(kind: CirclePeriod, point: Pick<TrajectoryPoint, 'label' | 'asOf'>) {
+  if (kind === 'mes') {
+    const day = Number(point.asOf.slice(8, 10));
+    if (Number.isFinite(day) && day >= 1) {
+      return String(day);
+    }
+  }
+  return point.label;
+}
+
+/** Texto discreto do tip: posição · data · delta vs ponto válido anterior. */
+export function trajectoryTipCopy(
+  points: readonly TrajectoryPoint[],
+  index: number,
+): { place: string; when: string; delta: PositionDelta } | null {
+  const point = points[index];
+  if (!point || point.rank == null || point.rank < 1) {
+    return null;
+  }
+  const parts = point.asOf.split('-');
+  const when =
+    parts.length === 3 ? `${Number(parts[2])}/${Number(parts[1])}` : point.asOf;
+  return {
+    place: `${Math.trunc(point.rank)}º`,
+    when,
+    delta: rankDelta(previousValidRank(points, index), point.rank),
+  };
+}
+
 /**
  * Último ponto da trajetória = rank oficial do mesmo período/modo
  * (filosofia PR #20: último ponto sincronizado com o board).
@@ -236,11 +279,11 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
     const year = Number(start.slice(0, 4));
     const month = Number(start.slice(5, 7));
     const lastDay = Number(finish.slice(8, 10));
-    const ranges: { start: number; end: number; label: string }[] = [
-      { start: 1, end: 7, label: monthBucketLabels[0] },
-      { start: 8, end: 14, label: monthBucketLabels[1] },
-      { start: 15, end: 21, label: monthBucketLabels[2] },
-      { start: 22, end: lastDay, label: monthBucketLabels[3] },
+    const ranges: { start: number; end: number }[] = [
+      { start: 1, end: 7 },
+      { start: 8, end: 14 },
+      { start: 15, end: 21 },
+      { start: 22, end: lastDay },
     ];
     const buckets: TrajectoryBucket[] = [];
     for (const range of ranges) {
@@ -256,11 +299,19 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
         // Bucket started but not finished: use today if inside range.
         const todayDay = Number(today.slice(8, 10));
         if (today.slice(0, 7) === start.slice(0, 7) && todayDay >= range.start && todayDay <= endDay) {
-          buckets.push({ key: `${start.slice(0, 7)}-w${range.start}`, label: range.label, asOf: today });
+          buckets.push({
+            key: `${start.slice(0, 7)}-w${range.start}`,
+            label: String(todayDay),
+            asOf: today,
+          });
         }
         break;
       }
-      buckets.push({ key: `${start.slice(0, 7)}-w${range.start}`, label: range.label, asOf });
+      buckets.push({
+        key: `${start.slice(0, 7)}-w${range.start}`,
+        label: String(endDay),
+        asOf,
+      });
     }
     return buckets;
   }

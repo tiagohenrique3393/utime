@@ -158,11 +158,17 @@ export default function PersonalizeHabitsScreen() {
   const [ghost, setGhost] = useState<{ label: string; x: number; y: number } | null>(null);
   const [lift, setLift] = useState<{ id: string; period: HabitPeriod; index: number } | null>(null);
   const [hintOn, setHintOn] = useState(false);
-  const [learned, setLearned] = useState(false);
+  const [learned, setLearned] = useState(() => readDragLearned(getSessionUserId(), browserStorage()));
+  const [learnedForUser, setLearnedForUser] = useState(() => getSessionUserId());
   const openRef = useRef(open);
   const moveRef = useRef<(habitId: string, period: HabitPeriod, index: number) => Promise<boolean>>(async () => false);
-  openRef.current = open;
   useModalGate(confirmRemove !== null || confirmAll);
+
+  const sessionUserId = getSessionUserId();
+  if (sessionUserId !== learnedForUser) {
+    setLearnedForUser(sessionUserId);
+    setLearned(readDragLearned(sessionUserId, browserStorage()));
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -175,10 +181,6 @@ export default function PersonalizeHabitsScreen() {
 
   const active = habits.filter((habit) => habit.active);
   const shown = withLift(active, lift);
-
-  useEffect(() => {
-    setLearned(readDragLearned(getSessionUserId(), browserStorage()));
-  }, [signedIn]);
 
   async function moveHabit(habitId: string, period: HabitPeriod, index: number) {
     const current = getUserHabits().find((habit) => habit.id === habitId && habit.active);
@@ -198,7 +200,14 @@ export default function PersonalizeHabitsScreen() {
     }
     return true;
   }
-  moveRef.current = moveHabit;
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  useEffect(() => {
+    moveRef.current = moveHabit;
+  });
 
   function togglePeriod(period: HabitPeriod) {
     const willOpen = !open[period];

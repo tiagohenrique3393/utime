@@ -1,6 +1,6 @@
-import { Image } from 'expo-image';
+import { Image, type ImageStyle } from 'expo-image';
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
@@ -121,7 +121,7 @@ function figureFor(pillar: ChallengePillar, journey: JourneyId | null) {
 function Banner({ journey, badge = '' }: { journey: JourneyId | null; badge?: string }) {
   return (
     <View style={styles.banner}>
-      {journey ? <Image source={banners[journey]} contentFit="cover" style={styles.bannerImage} accessibilityLabel={journey === 'womantime' ? 'Woman Time' : 'Man Time'} /> : null}
+      {journey ? <Image source={banners[journey]} contentFit="cover" style={styles.bannerImage as ImageStyle} accessibilityLabel={journey === 'womantime' ? 'Woman Time' : 'Man Time'} /> : null}
       <View style={styles.bannerVeil} />
       {badge ? <View style={styles.dayBadge}><Text style={styles.dayBadgeText}>{badge}</Text></View> : null}
     </View>
@@ -215,7 +215,7 @@ function SignaturePad({ strokes, onChange }: { strokes: SignatureStroke[]; onCha
   return (
     <View
       accessibilityLabel="Área de assinatura"
-      style={[styles.pad, Platform.OS === 'web' ? styles.padWeb : null]}
+      style={[styles.pad, Platform.OS === 'web' ? padWebStyle : null]}
       onLayout={(event) => {
         size.current = { width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height };
       }}
@@ -569,7 +569,7 @@ function Figure({ pillar, journey }: { pillar: ChallengePillar; journey: Journey
   if (!source) {
     return <View style={styles.figure} />;
   }
-  return <Image source={source} contentFit="contain" style={styles.figure} accessibilityLabel={pillarName[pillar]} />;
+  return <Image source={source} contentFit="contain" style={styles.figure as ImageStyle} accessibilityLabel={pillarName[pillar]} />;
 }
 
 function FrequencyEditor({ commitment, onChange }: { commitment: ChallengeCommitment; onChange: (frequency: ChallengeCommitment['frequency']) => void }) {
@@ -643,6 +643,9 @@ function HistoryRow({ item, onPress }: { item: ChallengeHistoryItem; onPress: ()
   );
 }
 
+/** CSS touch-action is web-only; RN ViewStyle typings omit it. */
+const padWebStyle = { touchAction: 'none' } as ViewStyle;
+
 const styles = StyleSheet.create({
   header: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 },
   back: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
@@ -702,7 +705,6 @@ const styles = StyleSheet.create({
   modeLabel: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 12 },
   modeLabelOn: { color: ink },
   pad: { height: 96, marginTop: 8, borderRadius: 12, borderWidth: 1, borderColor: line, backgroundColor: '#080807', overflow: 'hidden' },
-  padWeb: { touchAction: 'none' },
   padNote: { color: '#8C8882', fontFamily: fonts.text, textAlign: 'center', marginTop: 48 },
   input: { minHeight: 42, borderRadius: 12, borderWidth: 1, borderColor: line, color: '#F3EFE8', fontFamily: fonts.text, paddingHorizontal: 12 },
   signatureText: { color: gold, fontFamily: fonts.text, fontSize: 20, lineHeight: 26 },

@@ -63,14 +63,16 @@ export function HabitFormModal({
   const [draft, setDraft] = useState(initial);
   const [minutesOpen, setMinutesOpen] = useState(false);
   const [viewport, setViewport] = useState(windowSize.height);
+  const [resetKey, setResetKey] = useState({ visible, initial });
   useModalGate(visible);
 
-  useEffect(() => {
+  if (visible !== resetKey.visible || initial !== resetKey.initial) {
+    setResetKey({ visible, initial });
     if (visible) {
       setDraft(initial);
       setMinutesOpen(false);
     }
-  }, [visible, initial]);
+  }
 
   useEffect(() => {
     if (!visible || Platform.OS !== 'web' || typeof globalThis.window === 'undefined') {

@@ -3,11 +3,21 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { circlePalette as palette } from '@/components/circle-palette';
 import { fonts } from '@/constants/theme';
+import type { CirclePeriod } from '@/lib/circle';
 import { ordinalPlace } from '@/lib/circle-rank';
-import { rankAxisMarks, rankToY, type TrajectoryPoint } from '@/lib/circle-trajectory';
+import {
+  rankAxisMarks,
+  rankToY,
+  shortDeltaLabel,
+  trajectoryAxisLabel,
+  trajectoryTipCopy,
+  type TrajectoryPoint,
+} from '@/lib/circle-trajectory';
 
 const gold = '#E8C88E';
 const goldHot = '#F2C56A';
+const upTone = '#3DDC84';
+const downTone = '#E07A7A';
 
 function node(type: string, props: Record<string, unknown> | null, ...children: ReactNode[]) {
   return createElement(type, props, ...children);
@@ -106,25 +116,18 @@ function smoothAreaPath(run: { x: number; y: number }[], height: number, padY: n
   return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} ${afterMove} L ${run[run.length - 1].x} ${base} Z`;
 }
 
-function formatAsOf(asOf: string) {
-  const parts = asOf.split('-');
-  if (parts.length !== 3) {
-    return asOf;
-  }
-  return `${Number(parts[2])}/${Number(parts[1])}`;
-}
-
 export function CircleTrajectoryChart({
   points,
   building,
+  period = 'semana',
 }: {
   points: readonly TrajectoryPoint[];
   building?: boolean;
+  period?: CirclePeriod;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
   const width = 320;
   const height = 200;
-  const padX = 36;
   const padY = 22;
 
   const deepest = Math.max(
@@ -133,6 +136,7 @@ export function CircleTrajectoryChart({
   );
   const axis = rankAxisMarks(deepest);
   const maxRank = axis[axis.length - 1] ?? 5;
+  const padX = maxRank >= 1000 ? 48 : maxRank >= 100 ? 42 : maxRank >= 10 ? 36 : 32;
 
   const plotted: (ChartPoint | null)[] = points.map((point, index) => {
     if (point.rank == null || point.rank < 1) {
@@ -141,7 +145,14 @@ export function CircleTrajectoryChart({
     const count = points.length;
     const x = count === 1 ? padX + (width - padX * 2) / 2 : padX + (index * (width - padX * 2)) / (count - 1);
     const y = rankToY(point.rank, maxRank, height, padY);
-    return { x, y, rank: point.rank, index, label: point.label, asOf: point.asOf };
+    return {
+      x,
+      y,
+      rank: point.rank,
+      index,
+      label: trajectoryAxisLabel(period, point),
+      asOf: point.asOf,
+    };
   });
 
   const runs = solidRuns(plotted);
@@ -154,7 +165,8 @@ export function CircleTrajectoryChart({
     return null;
   })();
 
-  const active = selected != null ? plotted[selected] : last;
+  const activeIndex = selected != null && plotted[selected] ? selected : last?.index ?? null;
+  const tip = activeIndex != null ? trajectoryTipCopy(points, activeIndex) : null;
 
   if (points.length === 0 || runs.length === 0) {
     return (
@@ -170,7 +182,13 @@ export function CircleTrajectoryChart({
     Platform.OS === 'web'
       ? node(
           'svg',
-          { width: '100%', height, viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: 'xMidYMid meet' },
+          {
+            width: '100%',
+            height,
+            viewBox: `0 0 ${width} ${height}`,
+            preserveAspectRatio: 'xMidYMid meet',
+            style: { overflow: 'visible' },
+          },
           ...axis.map((mark) => {
             const y = rankToY(mark, maxRank, height, padY);
             return node(
@@ -178,7 +196,7 @@ export function CircleTrajectoryChart({
               { key: `axis-${mark}` },
               node('line', {
                 x1: padX,
-                x2: width - 12,
+                x2: width - 10,
                 y1: y,
                 y2: y,
                 stroke: 'rgba(232, 200, 142, 0.12)',
@@ -188,11 +206,12 @@ export function CircleTrajectoryChart({
               node(
                 'text',
                 {
-                  x: 4,
+                  x: padX - 6,
                   y: y + 3,
                   fill: 'rgba(232, 200, 142, 0.55)',
                   fontSize: 9,
                   fontFamily: 'Barlow Semi Condensed, sans-serif',
+                  textAnchor: 'end',
                 },
                 ordinalPlace(mark),
               ),
@@ -207,17 +226,17 @@ export function CircleTrajectoryChart({
               area
                 ? node('path', {
                     d: area,
-                    fill: 'rgba(232, 200, 142, 0.12)',
+                    fill: 'rgba(232, 200, 142, 0.10)',
                   })
                 : null,
               node('path', {
                 d: line,
                 fill: 'none',
                 stroke: gold,
-                strokeWidth: 2.4,
+                strokeWidth: 2.35,
                 strokeLinecap: 'round',
                 strokeLinejoin: 'round',
-                style: { filter: 'drop-shadow(0 0 6px rgba(242, 197, 106, 0.55))' },
+                style: { filter: 'drop-shadow(0 0 5px rgba(242, 197, 106, 0.55))' },
               }),
             );
           }),
@@ -226,7 +245,8 @@ export function CircleTrajectoryChart({
               return null;
             }
             const isLast = point === last;
-            const isActive = active?.index === point.index;
+            const isActive = activeIndex === point.index;
+            const radius = isLast ? 5 : isActive ? 4.25 : 3.25;
             return node(
               'g',
               {
@@ -234,24 +254,31 @@ export function CircleTrajectoryChart({
                 onClick: () => setSelected(point.index),
                 style: { cursor: 'pointer' },
               },
-              isLast || isActive
+              // Hit area ampliada sem marcador quadrado
+              node('circle', {
+                cx: point.x,
+                cy: point.y,
+                r: 14,
+                fill: 'transparent',
+              }),
+              isActive
                 ? node('line', {
                     x1: point.x,
                     x2: point.x,
                     y1: point.y,
                     y2: height - padY,
-                    stroke: 'rgba(232, 200, 142, 0.35)',
+                    stroke: 'rgba(232, 200, 142, 0.28)',
                     strokeWidth: 1,
                   })
                 : null,
               node('circle', {
                 cx: point.x,
                 cy: point.y,
-                r: isLast ? 7 : isActive ? 5.5 : 4,
+                r: radius,
                 fill: isLast || isActive ? goldHot : gold,
                 stroke: '#050505',
-                strokeWidth: 1.5,
-                style: isLast ? { filter: 'drop-shadow(0 0 10px rgba(242, 197, 106, 0.9))' } : undefined,
+                strokeWidth: 1.35,
+                style: isLast ? { filter: 'drop-shadow(0 0 8px rgba(242, 197, 106, 0.85))' } : undefined,
               }),
             );
           }),
@@ -261,24 +288,38 @@ export function CircleTrajectoryChart({
             <Text style={styles.nativeText}>
               {points
                 .filter((point) => point.rank != null)
-                .map((point) => `${point.label} ${ordinalPlace(point.rank!)}`)
+                .map((point) => `${trajectoryAxisLabel(period, point)} ${ordinalPlace(point.rank!)}`)
                 .join(' · ')}
             </Text>
           </View>
         );
+
+  const deltaTone =
+    tip?.delta.kind === 'up' ? upTone : tip?.delta.kind === 'down' ? downTone : palette.textChampagne;
 
   return (
     <View style={styles.wrap}>
       <View style={styles.chart}>{chartBody}</View>
       <View style={styles.xLabels}>
         {points.map((point, index) => (
-          <Pressable key={point.key} onPress={() => setSelected(index)} style={styles.xHit}>
-            <Text style={[styles.xLabel, selected === index && styles.xLabelOn]}>{point.label}</Text>
+          <Pressable
+            key={point.key}
+            onPress={() => setSelected(point.rank != null && point.rank >= 1 ? index : selected)}
+            style={styles.xHit}
+            disabled={point.rank == null || point.rank < 1}>
+            <Text style={[styles.xLabel, activeIndex === index && styles.xLabelOn]} numberOfLines={1}>
+              {trajectoryAxisLabel(period, point)}
+            </Text>
           </Pressable>
         ))}
       </View>
-      {active ? (
-        <Text style={styles.tip}>{`${ordinalPlace(active.rank)} · ${formatAsOf(active.asOf)}`}</Text>
+      {tip ? (
+        <Text style={styles.tip}>
+          <Text style={styles.tipPlace}>{`${tip.place} · ${tip.when}`}</Text>
+          {tip.delta.kind !== 'none' ? (
+            <Text style={[styles.tipDelta, { color: deltaTone }]}>{`  ${shortDeltaLabel(tip.delta)}`}</Text>
+          ) : null}
+        </Text>
       ) : null}
       {building ? <Text style={styles.building}>Histórico sendo construído</Text> : null}
     </View>
@@ -287,19 +328,20 @@ export function CircleTrajectoryChart({
 
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
-  chart: { width: '100%', minHeight: 200 },
-  xLabels: { marginTop: 4, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8 },
-  xHit: { flex: 1, alignItems: 'center', minHeight: 22, justifyContent: 'center' },
-  xLabel: { color: palette.faint, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.4 },
+  chart: { width: '100%', minHeight: 200, overflow: 'visible' },
+  xLabels: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  xHit: { flex: 1, alignItems: 'center', minHeight: 22, justifyContent: 'center', paddingHorizontal: 1 },
+  xLabel: { color: palette.faint, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.3 },
   xLabelOn: { color: palette.textChampagne },
   tip: {
     marginTop: 8,
     alignSelf: 'center',
-    color: palette.textChampagne,
     fontFamily: fonts.display,
     fontSize: 12,
-    letterSpacing: 0.6,
+    letterSpacing: 0.5,
   },
+  tipPlace: { color: palette.textChampagne },
+  tipDelta: { fontFamily: fonts.display },
   building: {
     marginTop: 6,
     textAlign: 'center',

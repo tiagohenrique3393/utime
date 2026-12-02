@@ -7,6 +7,7 @@ import {
   onPodium,
   placeCounts,
   previousPeriodStart,
+  previousValidRank,
   rankAxisMarks,
   rankDelta,
   rankToY,
@@ -14,8 +15,10 @@ import {
   syncTrajectoryLastPoint,
   podiumRatePercent,
   totalPodiumWeeks,
+  trajectoryAxisLabel,
   trajectoryBuckets,
   trajectorySeriesAvailable,
+  trajectoryTipCopy,
   type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
 
@@ -47,6 +50,13 @@ assertEqual(rankDelta(null, 1).kind, 'none', 'sem histórico inicial');
 assertEqual(rankDelta(1, null).label, 'SEM HISTÓRICO', 'sem final');
 assertEqual(shortDeltaLabel(rankDelta(5, 2)), '+3', 'atalho positivo');
 assertEqual(shortDeltaLabel(rankDelta(1, 4)), '-3', 'atalho negativo');
+// Rank oficial: 150→100 = +50; 100→150 = −50; igual = neutro
+assertEqual(rankDelta(150, 100).amount, 50, '150→100 = +50');
+assertEqual(rankDelta(150, 100).kind, 'up', '150→100 sobe');
+assertEqual(rankDelta(100, 150).amount, -50, '100→150 = −50');
+assertEqual(rankDelta(100, 150).kind, 'down', '100→150 desce');
+assertEqual(rankDelta(42, 42).kind, 'same', '42→42 neutro');
+assertEqual(rankDelta(0, 1).kind, 'none', 'posição 0 inválida');
 
 // --- Contagens de pódio (não confundir weeks-on-podium com ouro) ---
 const honors = [
@@ -92,14 +102,17 @@ const fullWeek = trajectoryBuckets('semana', '2026-11-23', '2026-11-29');
 assertEqual(fullWeek.length, 7, 'semana completa');
 assertEqual(fullWeek[6]?.label, 'DOM', 'domingo');
 
-// --- Buckets mês (1ª–4ª SEM cobrindo 29–31) ---
+// --- Buckets mês (eixo cronológico = dia civil do asOf) ---
 const novBuckets = trajectoryBuckets('mes', '2026-11-01', '2026-11-29');
 assertEqual(novBuckets.length, 4, 'novembro com 4 buckets');
-assertEqual(novBuckets[3]?.label, '4ª SEM', 'quarta semana');
-assertEqual(novBuckets[3]?.asOf, '2026-11-29', '4ª SEM até 29');
+assertEqual(novBuckets[0]?.label, '7', '1º bucket termina dia 7');
+assertEqual(novBuckets[3]?.label, '29', '4º bucket = dia 29');
+assertEqual(novBuckets[3]?.asOf, '2026-11-29', '4º bucket até 29');
+assertEqual(trajectoryAxisLabel('mes', { label: '1ª SEM', asOf: '2026-11-14' }), '14', 'mês ignora label SQL');
 
 const febBuckets = trajectoryBuckets('mes', '2026-02-01', '2026-02-28');
 assertEqual(febBuckets[3]?.asOf, '2026-02-28', 'fevereiro 28');
+assertEqual(febBuckets[3]?.label, '28', 'fevereiro rótulo dia');
 
 // --- Buckets ano (sem meses futuros) ---
 const yearBuckets = trajectoryBuckets('ano', '2026-01-01', '2026-11-29');
@@ -170,5 +183,24 @@ assertEqual(liveSynced[1]?.rank, 9, 'aberto: último = board live');
 assertEqual(rankAxisMarks(1000)[0], 1, 'eixo profundo começa em 1');
 assertEqual(rankAxisMarks(1000)[4] >= 1000, true, 'eixo acomoda 1k+');
 assertEqual(rankAxisMarks(1_000_000)[0], 1, 'eixo 1M');
+
+// --- Tip / previousValidRank (buracos, ponto único, empates) ---
+const tipSeries: TrajectoryPoint[] = [
+  { key: 'a', label: 'SEG', asOf: '2026-11-23', rank: 150 },
+  { key: 'b', label: 'TER', asOf: '2026-11-24', rank: null },
+  { key: 'c', label: 'QUA', asOf: '2026-11-25', rank: 100 },
+  { key: 'd', label: 'QUI', asOf: '2026-11-26', rank: 100 },
+];
+assertEqual(previousValidRank(tipSeries, 2), 150, 'pula buraco null');
+assertEqual(previousValidRank(tipSeries, 0), null, 'primeiro sem anterior');
+const tipUp = trajectoryTipCopy(tipSeries, 2);
+assertEqual(tipUp?.delta.amount, 50, 'tip 150→100 = +50');
+assertEqual(tipUp?.when, '25/11', 'tip data');
+const tipSame = trajectoryTipCopy(tipSeries, 3);
+assertEqual(tipSame?.delta.kind, 'same', 'empate de posição = manteve');
+assertEqual(trajectoryTipCopy(tipSeries, 1), null, 'buraco não gera tip');
+assertEqual(trajectoryTipCopy([{ key: 'x', label: 'SEG', asOf: '2026-11-23', rank: 7 }], 0)?.delta.kind, 'none', 'ponto único sem histórico');
+assertEqual(trajectoryAxisLabel('semana', { label: 'SEG', asOf: '2026-11-23' }), 'SEG', 'semana mantém rótulo');
+assertEqual(trajectoryAxisLabel('ano', { label: 'NOV', asOf: '2026-11-30' }), 'NOV', 'ano mantém mês');
 
 console.log('circle-trajectory-ok');
