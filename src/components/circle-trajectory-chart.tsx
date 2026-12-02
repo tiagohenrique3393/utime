@@ -21,8 +21,10 @@ const goldHot = '#F2C56A';
 const upTone = '#3DDC84';
 const downTone = '#E07A7A';
 const chartWidth = 320;
-const chartHeight = 200;
-const padY = 22;
+/** Altura enxuta — ocupa largura; evita card vertical vazio. */
+const chartHeight = 108;
+const padY = 14;
+const labelBand = 18;
 
 function node(type: string, props: Record<string, unknown> | null, ...children: ReactNode[]) {
   return createElement(type, props, ...children);
@@ -108,19 +110,6 @@ function monotoneCubicPath(run: { x: number; y: number }[]) {
   return d;
 }
 
-function smoothAreaPath(run: { x: number; y: number }[], height: number, pad: number) {
-  if (run.length === 0) {
-    return null;
-  }
-  const base = height - pad;
-  if (run.length === 1) {
-    return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} L ${run[0].x} ${base} Z`;
-  }
-  const full = monotoneCubicPath(run);
-  const afterMove = full.replace(/^M\s+[-\d.]+ [-\d.]+/, '').trim();
-  return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} ${afterMove} L ${run[run.length - 1].x} ${base} Z`;
-}
-
 function pointX(index: number, count: number, padX: number) {
   if (count <= 1) {
     return padX + (chartWidth - padX * 2) / 2;
@@ -140,10 +129,11 @@ export function CircleTrajectoryChart({
   const [selected, setSelected] = useState<number | null>(null);
 
   const deepest = deepestRank(points);
-  const axis = rankAxisMarks(deepest);
-  const maxRank = axis[axis.length - 1] ?? deepest;
+  // Piso visual 3º: 1º no topo com guias discretas — não é teto artificial (milhares ainda expandem).
+  const axisDeepest = Math.max(deepest, 3);
+  const axis = rankAxisMarks(axisDeepest);
+  const maxRank = axis[axis.length - 1] ?? axisDeepest;
   const padX = chartPadX(maxRank);
-  const padRatio = padX / chartWidth;
 
   const plotted: (ChartPoint | null)[] = points.map((point, index) => {
     if (point.rank == null || point.rank < 1) {
@@ -171,8 +161,10 @@ export function CircleTrajectoryChart({
     return null;
   })();
 
+  // Tip no último ponto por padrão; seleção explícita sob toque (sem linha vertical permanente).
   const activeIndex = selected != null && plotted[selected] ? selected : last?.index ?? null;
   const tip = activeIndex != null ? trajectoryTipCopy(points, activeIndex) : null;
+  const tapped = selected != null && plotted[selected] ? selected : null;
 
   if (points.length === 0 || runs.length === 0) {
     return (
@@ -184,16 +176,25 @@ export function CircleTrajectoryChart({
     );
   }
 
+  const svgHeight = chartHeight + labelBand;
+  const axisLabels = points.map((point, index) => ({
+    key: point.key,
+    index,
+    label: trajectoryAxisLabel(period, point),
+    x: pointX(index, points.length, padX),
+    selectable: point.rank != null && point.rank >= 1,
+  }));
+
   const chartBody =
     Platform.OS === 'web'
       ? node(
           'svg',
           {
             width: '100%',
-            height: chartHeight,
-            viewBox: `0 0 ${chartWidth} ${chartHeight}`,
+            height: svgHeight,
+            viewBox: `0 0 ${chartWidth} ${svgHeight}`,
             preserveAspectRatio: 'xMidYMid meet',
-            style: { overflow: 'visible' },
+            style: { display: 'block', overflow: 'visible' },
           },
           ...axis.map((mark) => {
             const y = rankToY(mark, maxRank, chartHeight, padY);
@@ -205,18 +206,18 @@ export function CircleTrajectoryChart({
                 x2: chartWidth - 10,
                 y1: y,
                 y2: y,
-                stroke: 'rgba(232, 200, 142, 0.12)',
+                stroke: 'rgba(232, 200, 142, 0.10)',
                 strokeWidth: 1,
-                strokeDasharray: '4 6',
+                strokeDasharray: '3 7',
               }),
               node(
                 'text',
                 {
                   x: padX - 6,
                   y: y + 3,
-                  fill: 'rgba(232, 200, 142, 0.55)',
+                  fill: 'rgba(232, 200, 142, 0.58)',
                   fontSize: 9,
-                  fontFamily: 'Barlow Semi Condensed, sans-serif',
+                  fontFamily: 'Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif',
                   textAnchor: 'end',
                 },
                 ordinalPlace(mark),
@@ -224,25 +225,26 @@ export function CircleTrajectoryChart({
             );
           }),
           ...runs.map((run, runIndex) => {
-            const area = smoothAreaPath(run, chartHeight, padY);
             const line = monotoneCubicPath(run);
             return node(
               'g',
               { key: `run-${runIndex}` },
-              area
-                ? node('path', {
-                    d: area,
-                    fill: 'rgba(232, 200, 142, 0.04)',
-                  })
-                : null,
+              // Glow sutil sob a linha (sem fill retangular até a base).
+              node('path', {
+                d: line,
+                fill: 'none',
+                stroke: 'rgba(242, 197, 106, 0.28)',
+                strokeWidth: 4.5,
+                strokeLinecap: 'round',
+                strokeLinejoin: 'round',
+              }),
               node('path', {
                 d: line,
                 fill: 'none',
                 stroke: gold,
-                strokeWidth: 2.35,
+                strokeWidth: 1.75,
                 strokeLinecap: 'round',
                 strokeLinejoin: 'round',
-                style: { filter: 'drop-shadow(0 0 5px rgba(242, 197, 106, 0.55))' },
               }),
             );
           }),
@@ -252,7 +254,6 @@ export function CircleTrajectoryChart({
             }
             const isLast = point === last;
             const isActive = activeIndex === point.index;
-            // Marcadores fixos só no último; ativos sob toque; demais = hit area invisível.
             const showDot = isLast || isActive;
             return node(
               'g',
@@ -264,32 +265,39 @@ export function CircleTrajectoryChart({
               node('circle', {
                 cx: point.x,
                 cy: point.y,
-                r: 14,
+                r: 12,
                 fill: 'transparent',
               }),
-              isActive
-                ? node('line', {
-                    x1: point.x,
-                    x2: point.x,
-                    y1: point.y,
-                    y2: chartHeight - padY,
-                    stroke: 'rgba(232, 200, 142, 0.28)',
-                    strokeWidth: 1,
-                  })
-                : null,
               showDot
                 ? node('circle', {
                     cx: point.x,
                     cy: point.y,
-                    r: isLast ? 5 : 4.25,
+                    r: isLast ? 4.25 : 3.75,
                     fill: isLast || isActive ? goldHot : gold,
                     stroke: '#050505',
-                    strokeWidth: 1.35,
-                    style: isLast ? { filter: 'drop-shadow(0 0 8px rgba(242, 197, 106, 0.85))' } : undefined,
+                    strokeWidth: 1.2,
                   })
                 : null,
             );
           }),
+          // Rótulos X no SVG — alinhados aos pontos; evita clip do width:0 no RN Web.
+          ...axisLabels.map((item) =>
+            node(
+              'text',
+              {
+                key: `xlabel-${item.key}`,
+                x: item.x,
+                y: chartHeight + 14,
+                fill: activeIndex === item.index ? '#E8C88E' : '#C4BEB6',
+                fontSize: period === 'ano' ? 8.5 : 9.5,
+                fontFamily: 'Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif',
+                textAnchor: 'middle',
+                onClick: item.selectable ? () => setSelected(item.index) : undefined,
+                style: item.selectable ? { cursor: 'pointer' } : undefined,
+              },
+              item.label,
+            ),
+          ),
         )
       : (
           <View style={[styles.nativeFallback, { height: chartHeight }]}>
@@ -308,19 +316,24 @@ export function CircleTrajectoryChart({
   return (
     <View style={styles.wrap}>
       <View style={styles.chart}>{chartBody}</View>
-      <View style={[styles.xLabels, { paddingLeft: `${padRatio * 100}%`, paddingRight: `${padRatio * 100}%` }]}>
-        {points.map((point, index) => (
-          <Pressable
-            key={point.key}
-            onPress={() => setSelected(point.rank != null && point.rank >= 1 ? index : selected)}
-            style={styles.xHit}
-            disabled={point.rank == null || point.rank < 1}>
-            <Text style={[styles.xLabel, activeIndex === index && styles.xLabelOn]} numberOfLines={1}>
-              {trajectoryAxisLabel(period, point)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      {Platform.OS !== 'web' ? (
+        <View style={styles.xLabels}>
+          {axisLabels.map((item) => {
+            const leftPct = (item.x / chartWidth) * 100;
+            return (
+              <Pressable
+                key={item.key}
+                onPress={() => (item.selectable ? setSelected(item.index) : undefined)}
+                style={[styles.xHit, { left: `${leftPct}%` }]}
+                disabled={!item.selectable}>
+                <Text style={[styles.xLabel, (tapped === item.index || activeIndex === item.index) && styles.xLabelOn]} numberOfLines={1}>
+                  {item.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
       {tip ? (
         <Text style={styles.tip}>
           <Text style={styles.tipPlace}>{`${tip.place} · ${tip.when}`}</Text>
@@ -336,22 +349,28 @@ export function CircleTrajectoryChart({
 
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
-  chart: { width: '100%', minHeight: 200, overflow: 'visible' },
-  // width:0 + textAlign center + space-between → centros no mesmo i/(n-1) dos pontos SVG
-  xLabels: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
-  xHit: { width: 0, alignItems: 'center', minHeight: 22, justifyContent: 'center', overflow: 'visible' },
+  chart: { width: '100%', minHeight: chartHeight, overflow: 'visible' },
+  // Posicionamento absoluto pelo mesmo x% dos pontos SVG (nativo).
+  xLabels: { position: 'relative', height: 22, marginTop: 2, width: '100%' },
+  xHit: {
+    position: 'absolute',
+    top: 0,
+    width: 40,
+    marginLeft: -20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 22,
+  },
   xLabel: {
     color: '#C4BEB6',
     fontFamily: fonts.display,
     fontSize: 10,
     letterSpacing: 0.3,
-    width: 36,
-    marginLeft: -18,
     textAlign: 'center',
   },
   xLabelOn: { color: palette.textChampagne },
   tip: {
-    marginTop: 8,
+    marginTop: 6,
     alignSelf: 'center',
     fontFamily: fonts.display,
     fontSize: 12,
@@ -366,7 +385,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.text,
     fontSize: 11,
   },
-  emptyWrap: { minHeight: 120, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  emptyWrap: { minHeight: 96, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   empty: { color: palette.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18, textAlign: 'center' },
   nativeFallback: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   nativeText: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 12, lineHeight: 18, textAlign: 'center' },

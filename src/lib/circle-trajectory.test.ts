@@ -132,22 +132,31 @@ const fullWeek = trajectoryBuckets('semana', '2026-11-23', '2026-11-29');
 assertEqual(fullWeek.length, 7, 'semana completa');
 assertEqual(fullWeek[6]?.label, 'DOM', 'domingo');
 
-// --- Buckets mês (eixo cronológico = dia civil do asOf) ---
+// --- Buckets mês: SEM 1–4 cobrindo todos os dias (incl. 29–31) ---
 const novBuckets = trajectoryBuckets('mes', '2026-11-01', '2026-11-29');
 assertEqual(novBuckets.length, 4, 'novembro com 4 buckets');
-assertEqual(novBuckets[0]?.label, '7', '1º bucket termina dia 7');
-assertEqual(novBuckets[3]?.label, '29', '4º bucket = dia 29');
+assertEqual(novBuckets[0]?.label, 'SEM 1', '1º bucket = SEM 1');
+assertEqual(novBuckets[1]?.label, 'SEM 2', '2º bucket = SEM 2');
+assertEqual(novBuckets[2]?.label, 'SEM 3', '3º bucket = SEM 3');
+assertEqual(novBuckets[3]?.label, 'SEM 4', '4º bucket = SEM 4');
 assertEqual(novBuckets[3]?.asOf, '2026-11-29', '4º bucket até 29');
-assertEqual(trajectoryAxisLabel('mes', { label: '1ª SEM', asOf: '2026-11-14' }), '14', 'mês ignora label SQL');
+assertEqual(trajectoryAxisLabel('mes', { label: 'SEM 2', asOf: '2026-11-14' }), 'SEM 2', 'mês mantém SEM N');
+assertEqual(trajectoryAxisLabel('mes', { label: '14', asOf: '2026-11-14' }), 'SEM 2', 'fallback dia → SEM');
 
 const earlyMonth = trajectoryBuckets('mes', '2026-11-01', '2026-11-05');
 assertEqual(earlyMonth.length, 4, 'mês parcial ainda mostra 4 buckets no eixo');
 assertEqual(earlyMonth[0]?.asOf, '2026-11-05', '1º bucket em andamento = hoje');
+assertEqual(earlyMonth[0]?.label, 'SEM 1', 'rótulo SEM mesmo em andamento');
 assertEqual(earlyMonth[1]?.asOf > '2026-11-05', true, '2º bucket futuro no eixo');
 
 const febBuckets = trajectoryBuckets('mes', '2026-02-01', '2026-02-28');
 assertEqual(febBuckets[3]?.asOf, '2026-02-28', 'fevereiro 28');
-assertEqual(febBuckets[3]?.label, '28', 'fevereiro rótulo dia');
+assertEqual(febBuckets[3]?.label, 'SEM 4', 'fevereiro SEM 4');
+
+const decBuckets = trajectoryBuckets('mes', '2026-12-01', '2026-12-02');
+assertEqual(decBuckets.length, 4, 'dezembro com 31 dias → 4 SEM no eixo');
+assertEqual(decBuckets[3]?.asOf.endsWith('-31'), true, 'SEM 4 cobre dia 31');
+assertEqual(decBuckets[3]?.label, 'SEM 4', 'dezembro SEM 4');
 
 // --- Buckets ano: sempre 12 meses ---
 const yearBuckets = trajectoryBuckets('ano', '2026-01-01', '2026-11-29');

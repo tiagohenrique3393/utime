@@ -347,14 +347,28 @@ export function previousValidRank(points: readonly TrajectoryPoint[], index: num
 }
 
 /**
- * Rótulo do eixo X: semana SEG–DOM; mês dia civil (cronológico);
- * ano JAN–DEZ abreviado. Sem inventar posição 0.
+ * Rótulo do eixo X: semana SEG–DOM; mês SEM 1–4; ano JAN–DEZ.
+ * Sem inventar posição 0.
  */
 export function trajectoryAxisLabel(kind: CirclePeriod, point: Pick<TrajectoryPoint, 'label' | 'asOf'>) {
   if (kind === 'mes') {
+    const match = /^SEM\s*(\d+)$/i.exec(point.label.trim());
+    if (match) {
+      return `SEM ${match[1]}`;
+    }
+    // Fallback se a série vier só com dia civil no label.
     const day = Number(point.asOf.slice(8, 10));
     if (Number.isFinite(day) && day >= 1) {
-      return String(day);
+      if (day <= 7) {
+        return 'SEM 1';
+      }
+      if (day <= 14) {
+        return 'SEM 2';
+      }
+      if (day <= 21) {
+        return 'SEM 3';
+      }
+      return 'SEM 4';
     }
   }
   return point.label;
@@ -451,7 +465,8 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
       { start: 22, end: lastDay },
     ];
     const buckets: TrajectoryBucket[] = [];
-    for (const range of ranges) {
+    for (let index = 0; index < ranges.length; index += 1) {
+      const range = ranges[index]!;
       if (range.start > lastDay) {
         continue;
       }
@@ -461,21 +476,18 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
         continue;
       }
       let asOf = plannedAsOf;
-      let label = String(endDay);
       if (plannedAsOf > today) {
         const todayDay = Number(today.slice(8, 10));
         if (today.slice(0, 7) === start.slice(0, 7) && todayDay >= range.start && todayDay <= endDay) {
           asOf = today;
-          label = String(todayDay);
         } else {
           // Bucket futuro: mantém no eixo com asOf planejado (rank fica null).
           asOf = plannedAsOf;
-          label = String(endDay);
         }
       }
       buckets.push({
         key: `${start.slice(0, 7)}-w${range.start}`,
-        label,
+        label: `SEM ${index + 1}`,
         asOf,
       });
     }

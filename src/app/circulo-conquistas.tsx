@@ -347,22 +347,22 @@ export default function CircleHistoryScreen() {
           </View>
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{`${constancyRate}%`}</Text>
+              <Text style={styles.statValue}>{closedRows.length > 0 ? `${constancyRate}%` : '—'}</Text>
               <Text style={styles.statLabel}>TAXA NO PÓDIO</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{String(streakBest)}</Text>
+              <Text style={styles.statValue}>{closedRows.length > 0 ? String(streakBest) : '—'}</Text>
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{String(periodsOnPodium)}</Text>
+              <Text style={styles.statValue}>{closedRows.length > 0 ? String(periodsOnPodium) : '—'}</Text>
               <Text style={styles.statLabel}>{`${periodUnit} NO PÓDIO`}</Text>
             </View>
           </View>
           <Text style={styles.filterHint}>
             {closedRows.length > 0
               ? closedPeriodsCountedPhrase(kind, periodsOnPodium, closedRows.length)
-              : `Constância competitiva — aparece após ${closedPeriodsPhrase(kind)}.`}
+              : `Sem histórico — taxa real aparece após ${closedPeriodsPhrase(kind)}.`}
           </Text>
         </View>
       ) : null}
