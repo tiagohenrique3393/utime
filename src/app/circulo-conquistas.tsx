@@ -20,8 +20,12 @@ import {
 } from '@/lib/circle-api';
 import { ordinalPlace } from '@/lib/circle-rank';
 import {
+  alignTrajectoryToAxis,
   bestPodiumStreak,
   currentPodiumStreak,
+  deltaCardHint,
+  evolutionPeriodTitle,
+  intraPeriodEvolution,
   onPodium,
   placeCounts,
   podiumRatePercent,
@@ -129,18 +133,38 @@ export default function CircleHistoryScreen() {
         const buckets = trajectoryBuckets(kind, start, today);
         try {
           const series = await fetchCircleTrajectory(kind, start, scope);
-          const mapped: TrajectoryPoint[] = series.map((row) => ({
-            key: row.key,
-            // Mês: dia civil no eixo (cronológico); SQL pode ainda enviar "1ª SEM".
-            label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
-            asOf: row.asOf,
-            // Nunca inventar posição 0 — null permanece buraco na série.
-            rank: row.rank != null && row.rank >= 1 ? row.rank : null,
-          }));
+          // Eixo completo + só ranks verificáveis (score>0); buracos/futuro = null.
+          const aligned = alignTrajectoryToAxis(
+            buckets,
+            series.map((row) => ({
+              key: row.key,
+              label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
+              asOf: row.asOf,
+              rank: row.rank,
+              score: row.score,
+            })),
+            today,
+          );
           const board = await fetchCircleBoard(kind, start, scope);
           const mine = board.find((entry) => entry.userId === uid);
-          const synced = syncTrajectoryLastPoint(mapped, mine?.position ?? null);
-          setPoints(synced.length > 0 ? synced : buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null })));
+          // Só sincroniza o último bucket ≤ hoje — não espalha a posição atual para meses/dias anteriores.
+          const lastLiveIndex = (() => {
+            for (let index = aligned.length - 1; index >= 0; index -= 1) {
+              if (aligned[index] && aligned[index]!.asOf <= today) {
+                return index;
+              }
+            }
+            return -1;
+          })();
+          const synced =
+            lastLiveIndex >= 0
+              ? aligned.map((point, index) =>
+                  index === lastLiveIndex
+                    ? syncTrajectoryLastPoint([point], mine?.score && mine.score > 0 ? mine.position : null)[0]!
+                    : point,
+                )
+              : aligned;
+          setPoints(synced);
           setBuilding(synced.every((point) => point.rank == null));
           setLiveRank(mine?.position ?? null);
           setLiveScore(mine?.score ?? 0);
@@ -180,17 +204,18 @@ export default function CircleHistoryScreen() {
 
   const byKind = history.filter((row) => row.kind === kind);
   const counts = placeCounts(byKind.map((row) => ({ position: row.position, score: row.score })));
-  const weekRows = history
-    .filter((row) => row.kind === 'semana')
-    .sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
-  const streakNow = currentPodiumStreak(weekRows.map((row) => ({ position: row.position, score: row.score })));
+  const closedRows = [...byKind].sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
+  const streakNow = currentPodiumStreak(closedRows.map((row) => ({ position: row.position, score: row.score })));
   const streakBest = bestPodiumStreak(
-    [...weekRows].reverse().map((row) => ({ position: row.position, score: row.score })),
+    [...closedRows].reverse().map((row) => ({ position: row.position, score: row.score })),
   );
-  const weekOutcomes = weekRows.map((row) => ({ position: row.position, score: row.score }));
-  const weeksOnPodium = totalPodiumWeeks(weekOutcomes);
-  const constancyRate = podiumRatePercent(weekOutcomes);
-  const evoDelta = rankDelta(points.find((point) => point.rank != null)?.rank ?? null, liveRank);
+  const closedOutcomes = closedRows.map((row) => ({ position: row.position, score: row.score }));
+  const periodsOnPodium = totalPodiumWeeks(closedOutcomes);
+  const constancyRate = podiumRatePercent(closedOutcomes);
+  const periodUnit = kind === 'semana' ? 'SEMANAS' : kind === 'mes' ? 'MESES' : 'ANOS';
+  const periodUnitSingular = kind === 'semana' ? 'SEMANA' : kind === 'mes' ? 'MÊS' : 'ANO';
+  // Intra-período (trajetória) ≠ cards vs período anterior fechado.
+  const evoDelta = intraPeriodEvolution(points, liveRank);
 
   return (
     <AppScreen width="narrow" backgroundColor={page} backdrop={<CirclePlanet />}>
@@ -312,7 +337,9 @@ export default function CircleHistoryScreen() {
             <View style={styles.constancyDivider} />
             <View style={styles.constancyHalf}>
               <Text style={styles.constancyLabel}>SEQUÊNCIA NO PÓDIO</Text>
-              <Text style={styles.constancyValue}>{streakNow === 1 ? '1 SEMANA' : `${streakNow} SEMANAS`}</Text>
+              <Text style={styles.constancyValue}>
+                {streakNow === 1 ? `1 ${periodUnitSingular}` : `${streakNow} ${periodUnit}`}
+              </Text>
             </View>
           </View>
           <View style={styles.statGrid}>
@@ -325,14 +352,14 @@ export default function CircleHistoryScreen() {
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{String(weeksOnPodium)}</Text>
-              <Text style={styles.statLabel}>SEMANAS NO PÓDIO</Text>
+              <Text style={styles.statValue}>{String(periodsOnPodium)}</Text>
+              <Text style={styles.statLabel}>{`${periodUnit} NO PÓDIO`}</Text>
             </View>
           </View>
           <Text style={styles.filterHint}>
-            {weekRows.length > 0
-              ? `Taxa real: ${weeksOnPodium} de ${weekRows.length} semanas fechadas no pódio. Não é o calendário diário.`
-              : 'Constância competitiva do ranking de hábitos — aparece após semanas encerradas.'}
+            {closedRows.length > 0
+              ? `Taxa real: ${periodsOnPodium} de ${closedRows.length} ${periodUnit.toLowerCase()} fechados no pódio. Período em andamento não entra.`
+              : `Constância competitiva — aparece após ${periodUnit.toLowerCase()} encerrados.`}
           </Text>
         </View>
       ) : null}
@@ -345,10 +372,22 @@ export default function CircleHistoryScreen() {
               <Text style={styles.evoRankValue}>{liveRank != null ? ordinalPlace(liveRank) : '—'}</Text>
             </View>
             <View style={styles.evoDelta}>
-              <Text style={styles.mineEyebrow}>{`EVOLUÇÃO NA ${kind === 'semana' ? 'SEMANA' : kind === 'mes' ? 'MÊS' : 'ANO'}`}</Text>
-              <Text style={[styles.evoDeltaValue, { color: evoDelta.kind === 'up' ? metal.up : evoDelta.kind === 'down' ? metal.down : palette.textChampagne }]}>
-                {evoDelta.kind === 'none' ? 'SEM HISTÓRICO' : evoDelta.kind === 'same' ? 'MANTEVE' : `${evoDelta.kind === 'up' ? '+' : ''}${evoDelta.amount} POSIÇÕES`}
+              <Text style={styles.mineEyebrow}>{evolutionPeriodTitle(kind)}</Text>
+              <Text
+                style={[
+                  styles.evoDeltaValue,
+                  {
+                    color:
+                      evoDelta.kind === 'up' ? metal.up : evoDelta.kind === 'down' ? metal.down : palette.textChampagne,
+                  },
+                ]}>
+                {evoDelta.kind === 'none'
+                  ? 'SEM HISTÓRICO'
+                  : evoDelta.kind === 'same'
+                    ? 'MANTEVE'
+                    : `${evoDelta.kind === 'up' ? '+' : ''}${evoDelta.amount} POSIÇÕES`}
               </Text>
+              <Text style={styles.evoDeltaHint}>No período atual · ≥2 pontos na trajetória</Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
@@ -363,6 +402,7 @@ export default function CircleHistoryScreen() {
             <CircleTrajectoryChart points={points} building={building} period={kind} />
           </View>
 
+          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR FECHADO</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
               const delta = periodDeltas[item.id];
@@ -371,7 +411,7 @@ export default function CircleHistoryScreen() {
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
                   <Text style={[styles.deltaCardValue, { color: tone }]}>{shortDeltaLabel(delta)}</Text>
-                  <Text style={styles.deltaCardHint}>{delta.label}</Text>
+                  <Text style={styles.deltaCardHint}>{deltaCardHint(delta)}</Text>
                 </View>
               );
             })}
@@ -455,7 +495,15 @@ const styles = StyleSheet.create({
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
   empty: { marginTop: 18, color: palette.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 20 },
   block: { marginTop: 16, gap: 12 },
-  filterHint: { color: palette.faint, fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  filterHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  deltaSectionLabel: {
+    color: '#C4BEB6',
+    fontFamily: fonts.display,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
+  evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 10, lineHeight: 13 },
   podiumTrophies: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   placeCard: {
     flex: 1,
@@ -488,7 +536,7 @@ const styles = StyleSheet.create({
   totalCopy: { flex: 1 },
   totalLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
   totalValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
-  provisionalNote: { color: palette.faint, fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  provisionalNote: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
   constancyCard: {
     flexDirection: 'row',
     borderRadius: 16,
@@ -571,5 +619,5 @@ const styles = StyleSheet.create({
   },
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   deltaCardValue: { fontFamily: fonts.display, fontSize: 18 },
-  deltaCardHint: { color: palette.faint, fontFamily: fonts.text, fontSize: 9, textAlign: 'center' },
+  deltaCardHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 9, textAlign: 'center' },
 });

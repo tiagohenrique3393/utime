@@ -315,7 +315,6 @@ export function CircleBoard({
                 <CircleMark name="crown" size={12} />
                 <Text style={styles.statusPillLabel}>{`VOCÊ ESTÁ EM ${ordinalPlace(mine.position)}`}</Text>
               </View>
-              <DeltaBadge delta={delta} />
             </View>
           ) : null}
 
@@ -452,7 +451,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infoCopy: { marginTop: 8, color: palette.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 17 },
+  infoCopy: { marginTop: 8, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 17 },
   filters: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   scopeTabs: {
     flex: 1,
@@ -515,7 +514,7 @@ const styles = StyleSheet.create({
   mineCopy: { flex: 1, gap: 2 },
   mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   mineRank: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.6 },
-  mineMeta: { color: palette.faint, fontFamily: fonts.text, fontSize: 11 },
+  mineMeta: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11 },
   podiumPill: {
     marginTop: 4,
     alignSelf: 'flex-start',
