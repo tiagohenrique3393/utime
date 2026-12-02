@@ -115,23 +115,60 @@ assert(friends.includes("set_config('utime.close_limit', '2', true)"), 'friends-
 assert(friends.includes('utime.close_limit'), 'close_elapsed friends-fix lê close_limit');
 assert(circle.includes("timezone('America/Sao_Paulo'"), 'circle_today usa America/Sao_Paulo');
 
-assert(verify.includes('has_close_limit'), 'VERIFY checa close_limit no corpo');
+assert(
+  verify.includes('close_elapsed_limit_aware') || verify.includes('has_close_limit'),
+  'VERIFY checa close_limit / close_elapsed',
+);
 assert(verify.includes('has_nearby_window') || verify.includes('my_rank - 5'), 'VERIFY checa nearby');
 assert(verify.includes('trajectory_single_pass') || verify.includes('day_scores'), 'VERIFY checa single-pass');
+assert(verify.includes('VERIFY_FINAL') || verify.includes('VERIFY_FAST'), 'VERIFY final consolidado');
+assert(verify.includes('circle_close_elapsed'), 'VERIFY final inclui close_elapsed');
 assert(!/count\(\*\)\s+from\s+public\.circle_events/i.test(verify), 'VERIFY rápido sem count(*) events');
 
 assert(rollback.includes('drop function if exists public.circle_rank_as_of'), 'ROLLBACK remove rank_as_of');
 assert(rollback.includes('drop function if exists public.circle_trajectory'), 'ROLLBACK remove trajectory');
 assert(rollback.includes("set_config('utime.close_limit', '2', true)"), 'ROLLBACK board preserva close_limit');
 assert(rollback.includes('set local lock_timeout'), 'ROLLBACK tem lock_timeout');
+assert(
+  /NÃO desfaz o close_limit FIX|não toca|NÃO recria/i.test(rollback),
+  'ROLLBACK documenta que não desfaz close_limit FIX',
+);
 const rollbackCode = rollback
   .split('\n')
   .filter((line) => !/^\s*--/.test(line))
   .join('\n');
 assert(!/second_count|third_count/.test(rollbackCode), 'ROLLBACK volta assinatura sem second/third');
 assert(!/delete\s+from\s+public\.circle_results/i.test(rollbackCode), 'ROLLBACK não apaga results');
+assert(
+  !/create\s+or\s+replace\s+function\s+public\.circle_close_elapsed/i.test(rollbackCode),
+  'ROLLBACK não recria circle_close_elapsed',
+);
+
+// UNIFIED NÃO deve recriar close_elapsed (evita overwrite do FIX / friends-fix).
+const safeCode = safe
+  .split('\n')
+  .filter((line) => !/^\s*--/.test(line))
+  .join('\n');
+assert(
+  !/create\s+or\s+replace\s+function\s+public\.circle_close_elapsed/i.test(safeCode),
+  'UNIFIED-SAFE omite recreate de circle_close_elapsed',
+);
+assert(safe.includes('UNIFIED-SAFE BLOCKED'), 'UNIFIED-SAFE tem precheck fail-loud');
+assert(safe.includes('closed_count'), 'UNIFIED-SAFE precheck exige batch counter');
+assert(existsSync(resolve('supabase/APPLY-PROD-circle-ranking-habits-APPLY.md')), 'APPLY guide existe');
+assert(existsSync(resolve('supabase/APPLY-PROD-circle-close-limit-FIX.sql')), 'close-limit FIX existe');
+const applyGuide = readFileSync(resolve('supabase/APPLY-PROD-circle-ranking-habits-APPLY.md'), 'utf8');
+assert(/Nunca|NUNCA|Proibido/i.test(applyGuide) && applyGuide.includes('circle.sql'), 'APPLY proíbe circle.sql');
+assert(/circle-2\.sql/.test(applyGuide), 'APPLY proíbe circle-2.sql');
 
 // Path congelado: em período fechado no fim, usa circle_results — não só events
 assert(/use_frozen[\s\S]*circle_results[\s\S]*return;/m.test(ranking) || ranking.includes('use_frozen := period_closed'), 'frozen path explícito');
+
+// circle.sql legado NÃO é close_limit-aware (motivo do ban em prod).
+const circleCloseIdx = circle.indexOf('create or replace function public.circle_close_elapsed');
+assert(circleCloseIdx > 0, 'circle.sql define close_elapsed');
+const circleCloseBody = circle.slice(circleCloseIdx, circleCloseIdx + 2500);
+assert(!circleCloseBody.includes('utime.close_limit'), 'circle.sql legado SEM close_limit (ban prod)');
+assert(friends.includes('utime.close_limit'), 'friends-fix é a fonte close_limit');
 
 console.log('circle-ranking-habits-sql-ok');

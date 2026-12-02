@@ -1,7 +1,8 @@
--- UTime | INDEXES — Círculo ranking/habits (pós UNIFIED-SAFE)
+-- UTime | INDEXES — passo B2 (pós UNIFIED-SAFE FINAL)
 -- Rodar APÓS COMMIT bem-sucedido de UNIFIED-SAFE.
 -- FORA de transação se usar CONCURRENTLY.
 -- Idempotente (IF NOT EXISTS). Não altera dados. Não desliga RLS.
+-- Não toca circle_close_elapsed / close_limit.
 --
 -- Padrão (rápido, pode lockar writes brevemente em tabelas grandes):
 --   rode este arquivo inteiro no SQL Editor.

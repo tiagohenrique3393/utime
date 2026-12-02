@@ -1,17 +1,26 @@
--- UTime Circle — UNIFIED-SAFE (funções apenas)
+-- UTime Circle — UNIFIED-SAFE FINAL (funções apenas) — conclusão definitiva
+-- =====================================================================
 -- DEFINITIVO anti-hang: trajetória single-pass, pódios 1º/2º/3º, ranks congelados,
--- close_limit, nearby±5, topo 200, gates premium. SEM criação de índices aqui.
+-- close_limit batch-only, nearby±5, topo 200, gates premium. SEM índices aqui.
 --
--- Baseline: PR #23 / UNIFIED + anti-hang:
---   * SET LOCAL lock_timeout / statement_timeout → FALHA ALTO em vez de hang infinito
---   * Índices em APPLY-PROD-circle-ranking-habits-INDEXES.sql (pós-COMMIT)
---   * DROP FUNCTION circle_board só para mudar RETURNS (assinatura); sem CASCADE
--- Idempotente. Não DELETE/TRUNCATE. Não desliga RLS. Não publica Cloudflare.
+-- GUARDAS OBRIGATÓRIAS (leia antes de colar em prod):
+--   1) Este script NÃO recria public.circle_close_elapsed().
+--      A versão close_limit-aware (friends-fix / close-limit-FIX) deve JÁ existir.
+--      Reaplicar circle.sql ou circle-2.sql em prod é PROIBIDO — sobrescreve o
+--      batch limit e reintroduz close ilimitado na abertura do board.
+--   2) Pré-check interno RAISE EXCEPTION se close_elapsed ausente ou sem
+--      utime.close_limit (fail loud; txn aborta; nada half-applied de board).
+--   3) Índices: APPLY-PROD-circle-ranking-habits-INDEXES.sql (pós-COMMIT).
+--   4) Sem teto artificial de usuários; payload = top200 ∪ nearby±5 ∪ self.
+--
+-- Baseline consolidada: PR #23 + #24 antihang + #25 close_limit (pré-requisito).
+-- Idempotente. Não DELETE/TRUNCATE. Não desliga RLS. Não Cloudflare.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
+-- Math: circle_day_points (2 alta / 4 média / 4 baixa essenciais; DAY_CAP 110).
 --
--- PRÉ-REQUISITOS: DIAGNOSE limpo + PREFLIGHT-01 (C) PASS + PREFLIGHT-02 (E) PASS.
--- NÃO aplicar em produção sem autorização explícita do owner.
--- Executar o script INTEIRO de uma vez (BEGIN…COMMIT).
+-- PRÉ-REQUISITOS owner: DIAGNOSE limpo + close-limit FIX VERIFICADO (PASS) +
+-- PREFLIGHT-01 (C) PASS + PREFLIGHT-02 (E) PASS.
+-- NÃO aplicar sem autorização explícita. Cole o script INTEIRO (BEGIN…COMMIT).
 
 begin;
 
@@ -19,6 +28,45 @@ begin;
 -- statement_timeout cobre DDL das funções (corpos grandes) sem esperar para sempre.
 set local lock_timeout = '8s';
 set local statement_timeout = '120s';
+
+-- ---------------------------------------------------------------------------
+-- Pré-check de dependências (fail loud). NÃO recria circle_close_elapsed.
+-- ---------------------------------------------------------------------------
+do $unified_precheck$
+declare
+  close_oid oid;
+  close_def text;
+begin
+  close_oid := to_regprocedure('public.circle_close_elapsed()');
+  if close_oid is null then
+    raise exception
+      'UNIFIED-SAFE BLOCKED: circle_close_elapsed ausente — aplique APPLY-PROD-circle-close-limit-FIX.sql (NÃO circle.sql/circle-2.sql)';
+  end if;
+  close_def := pg_get_functiondef(close_oid);
+  if close_def not ilike '%utime.close_limit%' then
+    raise exception
+      'UNIFIED-SAFE BLOCKED: circle_close_elapsed sem close_limit — aplique APPLY-PROD-circle-close-limit-FIX.sql; NUNCA reexecute circle.sql/circle-2.sql';
+  end if;
+  if close_def not ilike '%closed_count%' then
+    raise exception
+      'UNIFIED-SAFE BLOCKED: circle_close_elapsed sem batch counter (closed_count) — reaplicar close-limit FIX';
+  end if;
+  if to_regprocedure('public.circle_today()') is null
+     or to_regprocedure('public.circle_period_start(text, date)') is null
+     or to_regprocedure('public.circle_period_end(text, date)') is null
+     or to_regprocedure('public.circle_day_points(integer, integer, integer)') is null then
+    raise exception
+      'UNIFIED-SAFE BLOCKED: helpers circle_today/period_*/day_points ausentes';
+  end if;
+  if to_regclass('public.circle_memberships') is null
+     or to_regclass('public.circle_events') is null
+     or to_regclass('public.circle_results') is null then
+    raise exception
+      'UNIFIED-SAFE BLOCKED: tabelas circle_memberships/events/results ausentes';
+  end if;
+  raise notice 'UNIFIED-SAFE precheck OK: close_limit_aware + helpers + tables';
+end;
+$unified_precheck$;
 
 
 -- ---------------------------------------------------------------------------

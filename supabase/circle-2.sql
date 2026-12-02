@@ -1,3 +1,8 @@
+-- ⛔ BAN PROD (pós close_limit FIX / friends-fix): NÃO re-executar este arquivo
+-- em produção. Ele recria circle_close_elapsed() SEM utime.close_limit e destrói
+-- o batch limit do board. Use APPLY-PROD-circle-close-limit-FIX.sql /
+-- circle-friends-fix.sql / UNIFIED-SAFE. Ver APPLY-PROD-circle-ranking-habits-APPLY.md.
+--
 -- UTime Circle 2.0. Cole este arquivo inteiro no SQL Editor e execute uma vez.
 -- Não execute supabase/circle.sql de novo: ele também tenta a carga inicial dos eventos.
 -- Não apaga circle_events, circle_results, circle_memberships, circle_closures,

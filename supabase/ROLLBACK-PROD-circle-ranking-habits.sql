@@ -3,7 +3,10 @@
 -- e remove circle_rank_as_of / circle_trajectory.
 -- NÃO apaga circle_results, memberships, events, friends, closures, profiles.
 -- NÃO recalcula scores. NÃO mexe em planos Premium. Sem CASCADE. Sem RLS off.
--- Requer: circle_close_elapsed com utime.close_limit (friends-fix) já em prod.
+-- NÃO desfaz o close_limit FIX: este script NÃO recria / NÃO altera
+--   public.circle_close_elapsed() (preserva batch utime.close_limit).
+-- Requer: circle_close_elapsed close_limit-aware já em prod.
+-- NUNCA use circle.sql / circle-2.sql como “rollback” — isso remove close_limit.
 -- Executar o script inteiro (BEGIN/COMMIT). Índices do INDEXES.sql ficam
 -- (seguros); drope-os manualmente se quiser (comentários no fim).
 -- Anti-hang: lock_timeout / statement_timeout — falha alto em vez de hang.
