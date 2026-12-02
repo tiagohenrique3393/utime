@@ -219,7 +219,7 @@ export function CircleBoard({
             <Text style={styles.joinButtonLabel}>PARTICIPAR DO RANKING</Text>
           </Pressable>
           <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyLink}>
-            <Text style={styles.historyLabel}>HISTÓRICO DE CONQUISTAS</Text>
+            <Text style={styles.historyLabel}>HISTÓRICO DO RANKING</Text>
           </Pressable>
         </View>
       ) : (
@@ -389,8 +389,8 @@ export function CircleBoard({
           <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCard}>
             <CircleMark name="trophy" size={28} />
             <View style={styles.historyCopy}>
-              <Text style={styles.historyTitle}>HISTÓRICO DE CONQUISTAS</Text>
-              <Text style={styles.historySub}>Veja suas vitórias, pódios e evolução no ranking.</Text>
+              <Text style={styles.historyTitle}>HISTÓRICO DO RANKING</Text>
+              <Text style={styles.historySub}>Veja pódios, constância e evolução no ranking.</Text>
             </View>
             <CircleMark name="chevron" size={18} />
           </Pressable>
