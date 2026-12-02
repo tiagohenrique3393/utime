@@ -2,12 +2,18 @@
 -- Restaura circle_board à assinatura friends-fix (sem second_count/third_count)
 -- e remove circle_rank_as_of / circle_trajectory.
 -- NÃO apaga circle_results, memberships, events, friends, closures, profiles.
--- NÃO recalcula scores. NÃO mexe em planos Premium.
+-- NÃO recalcula scores. NÃO mexe em planos Premium. Sem CASCADE. Sem RLS off.
 -- Requer: circle_close_elapsed com utime.close_limit (friends-fix) já em prod.
--- Executar o script inteiro (BEGIN/COMMIT). Índices criados pelo UNIFIED ficam
--- (são seguros / só leitura acelerada); drope-os manualmente se quiser.
+-- Executar o script inteiro (BEGIN/COMMIT). Índices do INDEXES.sql ficam
+-- (seguros); drope-os manualmente se quiser (comentários no fim).
+-- Anti-hang: lock_timeout / statement_timeout — falha alto em vez de hang.
+-- NÃO aplicar sem autorização explícita.
 
 begin;
+
+set local lock_timeout = '8s';
+set local statement_timeout = '120s';
+
 
 drop function if exists public.circle_rank_as_of(text, date, date, text);
 drop function if exists public.circle_trajectory(text, date, text);

@@ -1,116 +1,109 @@
--- UTime | VERIFY READ-ONLY pós UNIFIED definitivo (Círculo)
--- Rodar no SQL Editor após APPLY-PROD-circle-ranking-habits-UNIFIED.sql.
--- Não altera dados.
+-- UTime | VERIFY rápido (catálogo-only) — pós UNIFIED-SAFE + INDEXES
+-- Preferível: VERIFY-01 … VERIFY-07 um a um (SQL Editor mostra só o último result set).
+-- Este arquivo é um único SELECT leve (sem count(*) em events / honors).
+-- Read-only. Timeout 20s.
 
--- 1) Funções / assinaturas / security definer / search_path config
-select
-  '1_functions' as check_id,
-  p.proname as function_name,
-  pg_get_function_identity_arguments(p.oid) as args,
-  pg_get_function_result(p.oid) as result_type,
-  p.prosecdef as security_definer,
-  coalesce(p.proconfig::text, '{}') as config
-from pg_proc p
-join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'public'
-  and p.proname in ('circle_board', 'circle_rank_as_of', 'circle_trajectory', 'circle_close_elapsed', 'utime_require_premium')
-order by p.proname, args;
+begin;
+set local statement_timeout = '20s';
+set local lock_timeout = '3s';
 
--- 2) PASS se board retorna second_count e third_count
+with fn as (
+  select
+    p.proname,
+    p.oid,
+    pg_get_function_result(p.oid) as result_type,
+    p.prosecdef
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname in ('circle_board', 'circle_rank_as_of', 'circle_trajectory')
+),
+board as (
+  select * from fn where proname = 'circle_board' limit 1
+),
+traj as (
+  select * from fn where proname = 'circle_trajectory' limit 1
+),
+rank_fn as (
+  select * from fn where proname = 'circle_rank_as_of' limit 1
+),
+defs as (
+  select
+    (select result_type from board) as board_result,
+    case when (select oid from board) is null then false
+         else pg_get_functiondef((select oid from board)) ilike '%utime.close_limit%' end as board_close_limit,
+    case when (select oid from board) is null then false
+         else pg_get_functiondef((select oid from board)) ilike '%limit 200%' end as has_top200,
+    case when (select oid from board) is null then false
+         else pg_get_functiondef((select oid from board)) ilike '%my_rank - 5%' end as has_nearby_window,
+    case when (select oid from traj) is null then false
+         else pg_get_functiondef((select oid from traj)) ilike '%utime.close_limit%' end as traj_close_limit,
+    case when (select oid from traj) is null then false
+         else pg_get_functiondef((select oid from traj)) ilike '%day_scores%' end as trajectory_single_pass,
+    case when (select oid from rank_fn) is null then false
+         else pg_get_functiondef((select oid from rank_fn)) ilike '%use_frozen%' end as has_frozen,
+    case when (select oid from board) is null then false
+         else pg_get_functiondef((select oid from board)) ilike '%utime_require_premium%' end as has_premium_gate
+),
+grants as (
+  select
+    bool_and(
+      case
+        when r.rolname = 'authenticated' then has_function_privilege(r.oid, b.oid, 'EXECUTE')
+        when r.rolname in ('anon', 'public') then not has_function_privilege(r.oid, b.oid, 'EXECUTE')
+        else true
+      end
+    ) as board_grants_ok
+  from board b
+  cross join pg_roles r
+  where r.rolname in ('anon', 'authenticated', 'public')
+),
+idx as (
+  select
+    exists (
+      select 1 from pg_indexes
+      where schemaname = 'public' and indexname = 'circle_memberships_user_cycle_idx'
+    ) as has_memberships_cycle_idx,
+    exists (
+      select 1 from pg_indexes
+      where schemaname = 'public' and indexname = 'circle_results_period_idx'
+    ) as has_results_period_idx
+)
 select
-  '2_board_columns' as check_id,
-  pg_get_function_result('public.circle_board(text, date, text)'::regprocedure) as result_type,
-  (pg_get_function_result('public.circle_board(text, date, text)'::regprocedure) ilike '%second_count%'
-    and pg_get_function_result('public.circle_board(text, date, text)'::regprocedure) ilike '%third_count%') as pass_podium_counts;
-
--- 3) Grants: authenticated sim; anon/public não
-select
-  '3_grants' as check_id,
-  p.proname,
-  r.rolname,
-  has_function_privilege(r.oid, p.oid, 'EXECUTE') as can_execute,
+  'VERIFY_FAST' as check_id,
+  (select oid is not null from board) as has_board,
+  (select oid is not null from traj) as has_trajectory,
+  (select oid is not null from rank_fn) as has_rank_as_of,
+  coalesce((select board_result from defs) ilike '%second_count%'
+    and (select board_result from defs) ilike '%third_count%', false) as pass_podium_counts,
+  (select board_close_limit from defs) as has_close_limit,
+  (select has_nearby_window from defs) as has_nearby_window,
+  (select trajectory_single_pass from defs) as trajectory_single_pass,
+  (select has_frozen from defs) as has_frozen_path,
+  (select has_premium_gate from defs) as has_premium_gate,
+  coalesce((select board_grants_ok from grants), false) as board_grants_ok,
+  (select has_memberships_cycle_idx from idx) as has_memberships_cycle_idx,
+  (select has_results_period_idx from idx) as has_results_period_idx,
   case
-    when r.rolname = 'authenticated' and has_function_privilege(r.oid, p.oid, 'EXECUTE') then 'PASS'
-    when r.rolname in ('anon', 'public') and not has_function_privilege(r.oid, p.oid, 'EXECUTE') then 'PASS'
-    when r.rolname = 'service_role' then 'INFO'
-    else 'FAIL'
-  end as verdict
-from pg_proc p
-join pg_namespace n on n.oid = p.pronamespace
-cross join pg_roles r
-where n.nspname = 'public'
-  and p.proname in ('circle_board', 'circle_rank_as_of', 'circle_trajectory')
-  and r.rolname in ('anon', 'authenticated', 'public', 'service_role')
-order by p.proname, r.rolname;
-
--- 4) Corpo: premium gate + close_limit + frozen path + single-pass markers
-select
-  '4_body_guards' as check_id,
-  p.proname,
-  (pg_get_functiondef(p.oid) ilike '%utime_require_premium%') as has_premium_gate,
-  (pg_get_functiondef(p.oid) ilike '%utime.close_limit%') as has_close_limit,
-  (pg_get_functiondef(p.oid) ilike '%circle_results%') as touches_results,
-  (pg_get_functiondef(p.oid) ilike '%day_scores%'
-    or pg_get_functiondef(p.oid) ilike '%use_frozen%') as has_definitive_math,
-  case
-    when p.proname in ('circle_board', 'circle_trajectory')
-      and pg_get_functiondef(p.oid) not ilike '%utime.close_limit%'
-      then 'FAIL: close_limit ausente — NÃO usar em produção'
-    when p.proname = 'circle_rank_as_of'
-      and pg_get_functiondef(p.oid) not ilike '%use_frozen%'
-      and pg_get_functiondef(p.oid) not ilike '%period_closed%'
-      then 'FAIL: path congelado ausente'
+    when (select oid from board) is null
+      or (select oid from traj) is null
+      or (select oid from rank_fn) is null
+      then 'FAIL: RPCs ausentes'
+    when not (
+      (select board_result from defs) ilike '%second_count%'
+      and (select board_result from defs) ilike '%third_count%'
+    ) then 'FAIL: podium columns'
+    when not (select board_close_limit from defs)
+      or not (select traj_close_limit from defs)
+      then 'FAIL: close_limit'
+    when not (select has_nearby_window from defs)
+      or not (select has_top200 from defs)
+      or not (select trajectory_single_pass from defs)
+      or not (select has_frozen from defs)
+      then 'FAIL: math/payload markers'
+    when not coalesce((select board_grants_ok from grants), false)
+      then 'FAIL: grants'
     else 'PASS'
-  end as verdict
-from pg_proc p
-join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'public'
-  and p.proname in ('circle_board', 'circle_trajectory', 'circle_rank_as_of');
+  end as verdict;
 
--- 5) Helpers
-select
-  '5_helpers' as check_id,
-  to_regprocedure('public.circle_today()') is not null as has_today,
-  to_regprocedure('public.circle_period_start(text, date)') is not null as has_period_start,
-  to_regprocedure('public.circle_period_end(text, date)') is not null as has_period_end,
-  to_regprocedure('public.circle_day_points(integer, integer, integer)') is not null as has_day_points,
-  to_regprocedure('public.circle_close_elapsed()') is not null as has_close,
-  to_regprocedure('public.utime_require_premium()') is not null as has_premium;
-
--- 6) Índices (esperados: events_day + memberships cycle + results period/owner)
-select '6_indexes' as check_id, indexname, indexdef
-from pg_indexes
-where schemaname = 'public'
-  and tablename in ('circle_events', 'circle_memberships', 'circle_results', 'circle_friends', 'circle_closures')
-order by tablename, indexname;
-
--- 7) Contagens (saúde, sem PII)
-select '7_counts' as check_id, 'circle_memberships' as rel, count(*) from public.circle_memberships
-union all select '7_counts', 'circle_events', count(*) from public.circle_events
-union all select '7_counts', 'circle_results', count(*) from public.circle_results
-union all select '7_counts', 'circle_friends', count(*) from public.circle_friends
-union all select '7_counts', 'circle_closures', count(*) from public.circle_closures;
-
--- 8) Honors agregados 1º/2º/3º
-select
-  '8_honors' as check_id,
-  period_kind,
-  count(*) filter (where rank_position = 1 and score > 0) as firsts,
-  count(*) filter (where rank_position = 2 and score > 0) as seconds,
-  count(*) filter (where rank_position = 3 and score > 0) as thirds,
-  count(*) filter (where rank_position <= 3 and score > 0) as podium
-from public.circle_results
-group by period_kind
-order by period_kind;
-
--- 9) Board payload markers (nearby + limit 200) no corpo
-select
-  '9_board_payload' as check_id,
-  (pg_get_functiondef('public.circle_board(text, date, text)'::regprocedure) ilike '%limit 200%') as has_top200,
-  (pg_get_functiondef('public.circle_board(text, date, text)'::regprocedure) ilike '%my_rank - 5%') as has_nearby_window,
-  (pg_get_functiondef('public.circle_trajectory(text, date, text)'::regprocedure) ilike '%day_scores%') as trajectory_single_pass;
-
--- 10) Smoke auth-bound (JWT premium no SQL Editor; role postgres → 'auth required' esperado)
--- select * from public.circle_board('semana', null, 'todos') limit 5;
--- select * from public.circle_trajectory('semana', public.circle_period_start('semana', public.circle_today()), 'todos');
--- select * from public.circle_rank_as_of('semana', public.circle_period_start('semana', public.circle_today()), public.circle_today(), 'todos');
+commit;

@@ -1,15 +1,25 @@
--- UTime Circle — DEFINITIVO: trajetória, pódios 1º/2º/3º, math fechada, close_limit.
--- Baseline: PR #22 / audit UNIFIED (close_limit) + melhorias:
---   * Períodos FECHADOS: fonte oficial = circle_results (stored_score / rank congelado)
---     quando as_of cobre o fim do período; períodos ATIVOS continuam por events.
---   * Trajetória: uma agregação de day_points (não N× scan completo via rank_as_of).
---   * Board: ordem completa no backend; payload = topo 200 + janela ~10 ao redor do eu + eu.
---   * set_config('utime.close_limit','2') antes de circle_close_elapsed (nunca omitir).
--- Idempotente. Não DELETE/TRUNCATE de dados. Não recalcula em massa históricos.
+-- UTime Circle — UNIFIED-SAFE (funções apenas)
+-- DEFINITIVO anti-hang: trajetória single-pass, pódios 1º/2º/3º, ranks congelados,
+-- close_limit, nearby±5, topo 200, gates premium. SEM criação de índices aqui.
+--
+-- Baseline: PR #23 / UNIFIED + anti-hang:
+--   * SET LOCAL lock_timeout / statement_timeout → FALHA ALTO em vez de hang infinito
+--   * Índices em APPLY-PROD-circle-ranking-habits-INDEXES.sql (pós-COMMIT)
+--   * DROP FUNCTION circle_board só para mudar RETURNS (assinatura); sem CASCADE
+-- Idempotente. Não DELETE/TRUNCATE. Não desliga RLS. Não publica Cloudflare.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
--- Executar o script inteiro de uma vez (SQL Editor = uma transação até o COMMIT).
+--
+-- PRÉ-REQUISITOS: DIAGNOSE limpo + PREFLIGHT-01 (C) PASS + PREFLIGHT-02 (E) PASS.
+-- NÃO aplicar em produção sem autorização explícita do owner.
+-- Executar o script INTEIRO de uma vez (BEGIN…COMMIT).
 
 begin;
+
+-- Anti-hang: se outro backend segurar lock em circle_board / catalogs, falha em 8s.
+-- statement_timeout cobre DDL das funções (corpos grandes) sem esperar para sempre.
+set local lock_timeout = '8s';
+set local statement_timeout = '120s';
+
 
 -- ---------------------------------------------------------------------------
 -- Helper: rank oficial do caller até as_of.
@@ -674,20 +684,3 @@ end;
 $premium_gate$;
 
 commit;
-
--- ---------------------------------------------------------------------------
--- Índices opcionais (FORA da transação). Idempotentes.
--- Justificativa: membership window (joined_at/left_at) e lookups de results por período.
--- Em bases muito grandes, preferir CONCURRENTLY (descomente o bloco abaixo e
--- comente o CREATE INDEX comum). Nunca rodar CONCURRENTLY dentro de BEGIN/COMMIT.
--- ---------------------------------------------------------------------------
-create index if not exists circle_memberships_user_cycle_idx
-  on public.circle_memberships (user_id, joined_at, left_at);
-
-create index if not exists circle_results_period_idx
-  on public.circle_results (period_kind, period_start);
-
--- create index concurrently if not exists circle_memberships_user_cycle_idx
---   on public.circle_memberships (user_id, joined_at, left_at);
--- create index concurrently if not exists circle_results_period_idx
---   on public.circle_results (period_kind, period_start);
