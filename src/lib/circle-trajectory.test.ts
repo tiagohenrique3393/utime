@@ -1,9 +1,15 @@
 import { periodStart } from '@/lib/circle';
 import {
+  alignTrajectoryToAxis,
   bestPodiumStreak,
   bestRank,
   buildTrajectoryPoints,
+  chartPadX,
   currentPodiumStreak,
+  deepestRank,
+  deltaCardHint,
+  evolutionPeriodTitle,
+  intraPeriodEvolution,
   onPodium,
   placeCounts,
   previousPeriodStart,
@@ -19,6 +25,7 @@ import {
   trajectoryBuckets,
   trajectorySeriesAvailable,
   trajectoryTipCopy,
+  verifiedRank,
   type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
 
@@ -58,6 +65,13 @@ assertEqual(rankDelta(100, 150).kind, 'down', '100→150 desce');
 assertEqual(rankDelta(42, 42).kind, 'same', '42→42 neutro');
 assertEqual(rankDelta(0, 1).kind, 'none', 'posição 0 inválida');
 
+assertEqual(evolutionPeriodTitle('semana'), 'EVOLUÇÃO NA SEMANA', 'título semana');
+assertEqual(evolutionPeriodTitle('mes'), 'EVOLUÇÃO NO MÊS', 'título mês');
+assertEqual(evolutionPeriodTitle('ano'), 'EVOLUÇÃO NO ANO', 'título ano');
+assertEqual(deltaCardHint(rankDelta(null, 1)), 'Vs período anterior fechado', 'hint sem histórico');
+assertEqual(deltaCardHint(rankDelta(2, 2)), 'Posição estável vs anterior', 'hint manteve distinto');
+assertEqual(deltaCardHint(rankDelta(4, 1)), 'SUBIU +3 POSIÇÕES', 'hint up');
+
 // --- Contagens de pódio (não confundir weeks-on-podium com ouro) ---
 const honors = [
   { position: 1, score: 100 },
@@ -89,14 +103,15 @@ assertEqual(currentPodiumStreak(streakRows), 3, 'sequência atual');
 assertEqual(bestPodiumStreak(streakRows), 3, 'melhor sequência');
 assertEqual(bestPodiumStreak([{ position: 2, score: 1 }, { position: 4, score: 1 }, { position: 1, score: 1 }, { position: 3, score: 1 }]), 2, 'melhor após quebra');
 
-// --- Buckets semana (SEG–DOM acumulado) ---
+// --- Buckets semana: sempre SEG–DOM (futuro = eixo vazio) ---
 const weekStart = periodStart('semana', '2026-11-25'); // quarta
 assertEqual(weekStart, '2026-11-23', 'segunda da semana');
 const weekBuckets = trajectoryBuckets('semana', '2026-11-23', '2026-11-26');
-assertEqual(weekBuckets.length, 4, 'SEG–QUI até hoje');
+assertEqual(weekBuckets.length, 7, 'SEG–DOM completo mesmo no meio da semana');
 assertEqual(weekBuckets[0]?.label, 'SEG', 'primeiro rótulo');
 assertEqual(weekBuckets[0]?.asOf, '2026-11-23', 'asOf SEG');
-assertEqual(weekBuckets[3]?.label, 'QUI', 'último rótulo parcial');
+assertEqual(weekBuckets[3]?.label, 'QUI', 'QUI presente');
+assertEqual(weekBuckets[6]?.label, 'DOM', 'DOM no eixo antecipado');
 
 const fullWeek = trajectoryBuckets('semana', '2026-11-23', '2026-11-29');
 assertEqual(fullWeek.length, 7, 'semana completa');
@@ -110,16 +125,63 @@ assertEqual(novBuckets[3]?.label, '29', '4º bucket = dia 29');
 assertEqual(novBuckets[3]?.asOf, '2026-11-29', '4º bucket até 29');
 assertEqual(trajectoryAxisLabel('mes', { label: '1ª SEM', asOf: '2026-11-14' }), '14', 'mês ignora label SQL');
 
+const earlyMonth = trajectoryBuckets('mes', '2026-11-01', '2026-11-05');
+assertEqual(earlyMonth.length, 4, 'mês parcial ainda mostra 4 buckets no eixo');
+assertEqual(earlyMonth[0]?.asOf, '2026-11-05', '1º bucket em andamento = hoje');
+assertEqual(earlyMonth[1]?.asOf > '2026-11-05', true, '2º bucket futuro no eixo');
+
 const febBuckets = trajectoryBuckets('mes', '2026-02-01', '2026-02-28');
 assertEqual(febBuckets[3]?.asOf, '2026-02-28', 'fevereiro 28');
 assertEqual(febBuckets[3]?.label, '28', 'fevereiro rótulo dia');
 
-// --- Buckets ano (sem meses futuros) ---
+// --- Buckets ano: sempre 12 meses ---
 const yearBuckets = trajectoryBuckets('ano', '2026-01-01', '2026-11-29');
-assertEqual(yearBuckets.length, 11, 'JAN–NOV sem dezembro futuro');
+assertEqual(yearBuckets.length, 12, 'JAN–DEZ no eixo');
 assertEqual(yearBuckets[0]?.label, 'JAN', 'janeiro');
 assertEqual(yearBuckets[10]?.label, 'NOV', 'novembro');
 assertEqual(yearBuckets[10]?.asOf, '2026-11-29', 'mês corrente corta em hoje');
+assertEqual(yearBuckets[11]?.label, 'DEZ', 'dezembro futuro no eixo');
+assertEqual(yearBuckets[11]?.asOf > '2026-11-29', true, 'dezembro asOf futuro');
+
+// --- Align: futuro + score 0 → null (causa dos muitos 1º no ano) ---
+const alignedYear = alignTrajectoryToAxis(
+  yearBuckets,
+  [
+    { key: '2026-01-01', label: 'JAN', asOf: '2026-01-31', rank: 1, score: 0 },
+    { key: '2026-02-01', label: 'FEV', asOf: '2026-02-28', rank: 1, score: 0 },
+    { key: '2026-11-01', label: 'NOV', asOf: '2026-11-29', rank: 1, score: 40 },
+  ],
+  '2026-11-29',
+);
+assertEqual(alignedYear[0]?.rank, null, 'JAN score 0 ≠ 1º');
+assertEqual(alignedYear[1]?.rank, null, 'FEV score 0 ≠ 1º');
+assertEqual(alignedYear[10]?.rank, 1, 'NOV com score real');
+assertEqual(alignedYear[11]?.rank, null, 'DEZ futuro null');
+assertEqual(verifiedRank(1, 0), null, 'verifiedRank score 0');
+assertEqual(verifiedRank(2, 10), 2, 'verifiedRank ok');
+assertEqual(verifiedRank(0, 10), null, 'verifiedRank pos 0');
+
+// Intra-período: ponto único / sem histórico ≠ MANTEVE
+assertEqual(intraPeriodEvolution(alignedYear, 1).kind, 'none', 'um só ponto real = SEM HISTÓRICO');
+const multi: TrajectoryPoint[] = [
+  { key: 'a', label: 'SEG', asOf: '2026-11-23', rank: 4 },
+  { key: 'b', label: 'TER', asOf: '2026-11-24', rank: 2 },
+  { key: 'c', label: 'QUA', asOf: '2026-11-25', rank: 1 },
+];
+assertEqual(intraPeriodEvolution(multi, 1).kind, 'up', '4→1 sobe no período');
+assertEqual(intraPeriodEvolution(multi, 1).amount, 3, 'intra +3');
+assertEqual(intraPeriodEvolution([{ key: 'x', label: 'SEG', asOf: '2026-11-23', rank: 1 }], 1).kind, 'none', 'único ponto');
+assertEqual(
+  intraPeriodEvolution(
+    [
+      { key: 'a', label: 'SEG', asOf: '2026-11-23', rank: 2 },
+      { key: 'b', label: 'TER', asOf: '2026-11-24', rank: 2 },
+    ],
+    2,
+  ).kind,
+  'same',
+  'dois pontos iguais = MANTEVE',
+);
 
 // --- Sync último ponto (filosofia PR #20) ---
 const raw: TrajectoryPoint[] = [
@@ -143,11 +205,18 @@ assertEqual(built[2]?.rank, null, 'mapa sem dado');
 assertEqual(trajectorySeriesAvailable(built), true, 'série parcial disponível');
 assertEqual(trajectorySeriesAvailable([{ key: 'x', label: 'X', asOf: '2026-01-01', rank: null }]), false, 'só nulos');
 
-// --- Escala Y ---
-assertDeep(rankAxisMarks(5), [1, 2, 3, 4, 5], 'escala rasa');
+// --- Escala Y: não força 5 ---
+assertDeep(rankAxisMarks(1), [1], 'escala só 1º');
+assertDeep(rankAxisMarks(2), [1, 2], 'escala 2');
+assertDeep(rankAxisMarks(3), [1, 2, 3], 'escala 3');
+assertDeep(rankAxisMarks(5), [1, 2, 3, 4, 5], 'escala 5');
 assertEqual(rankAxisMarks(50)[0], 1, 'escala 50 começa em 1');
 assertEqual(rankAxisMarks(100)[4], 100, 'escala 100');
 assertEqual(rankToY(1, 5, 100, 10) < rankToY(5, 5, 100, 10), true, '1º acima de 5º');
+assertEqual(deepestRank([{ rank: null }, { rank: 2 }, { rank: 7 }]), 7, 'deepest');
+assertEqual(deepestRank([{ rank: null }]), 1, 'deepest vazio');
+assertEqual(chartPadX(5), 32, 'pad raso');
+assertEqual(chartPadX(100), 42, 'pad 100');
 
 assertEqual(previousPeriodStart('semana', '2026-11-23'), '2026-11-16', 'semana anterior');
 assertEqual(previousPeriodStart('mes', '2026-11-01'), '2026-10-01', 'mês anterior');
@@ -202,5 +271,21 @@ assertEqual(trajectoryTipCopy(tipSeries, 1), null, 'buraco não gera tip');
 assertEqual(trajectoryTipCopy([{ key: 'x', label: 'SEG', asOf: '2026-11-23', rank: 7 }], 0)?.delta.kind, 'none', 'ponto único sem histórico');
 assertEqual(trajectoryAxisLabel('semana', { label: 'SEG', asOf: '2026-11-23' }), 'SEG', 'semana mantém rótulo');
 assertEqual(trajectoryAxisLabel('ano', { label: 'NOV', asOf: '2026-11-30' }), 'NOV', 'ano mantém mês');
+
+// Missing dates / future dates alignment
+const weekAligned = alignTrajectoryToAxis(
+  weekBuckets,
+  [
+    { key: '2026-11-23', label: 'SEG', asOf: '2026-11-23', rank: 3, score: 20 },
+    { key: '2026-11-25', label: 'QUA', asOf: '2026-11-25', rank: 2, score: 30 },
+  ],
+  '2026-11-26',
+);
+assertEqual(weekAligned.length, 7, 'eixo semana 7');
+assertEqual(weekAligned[0]?.rank, 3, 'SEG ok');
+assertEqual(weekAligned[1]?.rank, null, 'TER missing');
+assertEqual(weekAligned[2]?.rank, 2, 'QUA ok');
+assertEqual(weekAligned[4]?.rank, null, 'SEX futuro null');
+assertEqual(weekAligned[6]?.rank, null, 'DOM futuro null');
 
 console.log('circle-trajectory-ok');

@@ -1,0 +1,35 @@
+-- =============================================================================
+-- DIAGNÓSTICO + PATCH OPCIONAL — circle_trajectory score 0 → rank NULL
+-- NÃO aplicar automaticamente. Entregar ao owner só se confirmar o bug em prod.
+-- =============================================================================
+-- Causa: cumulative cross-join de membros com buckets atribui score 0 a quem
+-- ainda não pontuou; rank() entre zeros vira 1º para todos → gráfico anual com
+-- muitos 1º enquanto o card (vs ano anterior fechado) mostra SEM HISTÓRICO.
+-- Frontend já filtra score<=0 → null; este SQL alinha o backend.
+-- NÃO altera matemática de empates (continua rank(), não dense_rank).
+-- NÃO apaga dados / contas / history.
+-- =============================================================================
+
+-- 1) DIAGNÓSTICO (somente leitura)
+-- Substitua o UUID do caller se testar via service role + set_config.
+-- select * from public.circle_trajectory('ano', date_trunc('year', public.circle_today())::date, 'todos');
+-- Esperado problemático: buckets com score = 0 e rank_position = 1.
+
+-- 2) PATCH (só a expressão de retorno do rank em circle_trajectory)
+-- Localizar no corpo da função o SELECT final de `mine` e trocar o rank por:
+--
+--   case
+--     when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null
+--       then frozen_rank
+--     when coalesce(mine.score, 0) <= 0
+--       then null
+--     else mine.rk
+--   end
+--
+-- Mantém frozen_rank oficial em períodos fechados; em aberto, score 0 = buraco.
+
+-- Verificação pós-apply:
+-- select bucket_label, as_of, rank_position, score
+-- from public.circle_trajectory('ano', date_trunc('year', public.circle_today())::date, 'todos')
+-- where coalesce(score, 0) <= 0;
+-- Esperado: rank_position IS NULL em todas as linhas.

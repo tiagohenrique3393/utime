@@ -97,4 +97,17 @@ assertEqual(slots.first?.position, 1, 'centro do empate continua em primeiro');
 assertEqual(slots.second?.position, 1, 'empate não vira segundo lugar');
 assertEqual(slots.third?.position, 3, 'o seguinte permanece na posição real');
 
+// rank() oficial: 100 / 50 / 50 → 1º, 2º, 2º (pula 3º). Não inventar 3º artificial.
+const twoSeconds: CircleEntry[] = [
+  { userId: 'lider', name: 'Líder', handle: '', score: 100, position: 1, podiums: 1, firsts: 1, seconds: 0, thirds: 0 },
+  { userId: 'a', name: 'Ana', handle: '', score: 50, position: 2, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
+  { userId: 'b', name: 'Bruno', handle: '', score: 50, position: 2, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
+  { userId: 'c', name: 'Caio', handle: '', score: 10, position: 4, podiums: 0, firsts: 0, seconds: 0, thirds: 0 },
+];
+const twoSecSlots = podiumSlots(twoSeconds);
+assertEqual(twoSecSlots.first?.position, 1, 'dois 2º: ouro');
+assertEqual(twoSecSlots.second?.position, 2, 'dois 2º: prata');
+assertEqual(twoSecSlots.third?.position, 2, 'dois 2º: terceiro slot também 2º (rank, não dense)');
+assertEqual(twoSecSlots.third?.userId === twoSecSlots.second?.userId, false, 'dois user_ids distintos no empate');
+
 console.log('circle-cycle-ok');

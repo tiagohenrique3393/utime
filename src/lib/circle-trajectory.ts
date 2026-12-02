@@ -68,6 +68,57 @@ export function shortDeltaLabel(delta: PositionDelta) {
   return String(delta.amount);
 }
 
+/** Título gramatical: NA SEMANA / NO MÊS / NO ANO. */
+export function evolutionPeriodTitle(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'EVOLUÇÃO NA SEMANA';
+  }
+  if (kind === 'mes') {
+    return 'EVOLUÇÃO NO MÊS';
+  }
+  return 'EVOLUÇÃO NO ANO';
+}
+
+/**
+ * Evolução intra-período (primeiro ponto válido → atual).
+ * Exige ≥2 ranks reais — ponto único ou sync do board sozinho ≠ MANTEVE.
+ * Distinto do delta vs período anterior fechado (`periodDeltas`).
+ */
+export function intraPeriodEvolution(points: readonly TrajectoryPoint[], liveRank: number | null | undefined) {
+  const valid = points.filter((point) => point.rank != null && Number.isFinite(point.rank) && point.rank >= 1);
+  if (valid.length < 2) {
+    return rankDelta(null, liveRank);
+  }
+  const initial = valid[0]?.rank ?? null;
+  const final =
+    liveRank != null && Number.isFinite(liveRank) && liveRank >= 1
+      ? Math.trunc(liveRank)
+      : (valid[valid.length - 1]?.rank ?? null);
+  return rankDelta(initial, final);
+}
+
+/** Rank só conta com pontuação real — score 0 / ausente não vira 1º entre zeros. */
+export function verifiedRank(rank: number | null | undefined, score?: number | null) {
+  if (rank == null || !Number.isFinite(rank) || rank < 1) {
+    return null;
+  }
+  if (score != null && !(score > 0)) {
+    return null;
+  }
+  return Math.trunc(rank);
+}
+
+/** Hint do card de delta: evita repetir o mesmo texto do valor curto. */
+export function deltaCardHint(delta: PositionDelta) {
+  if (delta.kind === 'none') {
+    return 'Vs período anterior fechado';
+  }
+  if (delta.kind === 'same') {
+    return 'Posição estável vs anterior';
+  }
+  return delta.label;
+}
+
 /** Contagens reais de pódio por lugar (score > 0). */
 export function placeCounts(results: readonly { position: number; score: number }[]): PlaceCounts {
   let first = 0;
@@ -154,10 +205,16 @@ export function podiumRatePercent(results: readonly { position: number; score: n
 
 /**
  * Escala Y invertida: 1º no topo.
- * Para ranks profundos (50º, 100º) o máximo cresce dinamicamente.
+ * Adapta aos ranks reais — não força eixo até 5 quando o pior é 2º/3º.
  */
 export function rankAxisMarks(deepest: number) {
   const floor = Math.max(1, Math.ceil(deepest));
+  if (floor <= 1) {
+    return [1];
+  }
+  if (floor <= 3) {
+    return Array.from({ length: floor }, (_, index) => index + 1);
+  }
   if (floor <= 5) {
     return [1, 2, 3, 4, 5];
   }
@@ -175,6 +232,34 @@ export function rankAxisMarks(deepest: number) {
   }
   const top = Math.ceil(floor / 10) * 10;
   return [1, Math.round(top / 4), Math.round(top / 2), Math.round((top * 3) / 4), top];
+}
+
+/** Padding X do gráfico conforme profundidade do eixo (compartilhado com rótulos). */
+export function chartPadX(maxRank: number) {
+  if (maxRank >= 1000) {
+    return 48;
+  }
+  if (maxRank >= 100) {
+    return 42;
+  }
+  if (maxRank >= 10) {
+    return 36;
+  }
+  return 32;
+}
+
+/** Pior (maior) rank válido da série — base da escala Y. */
+export function deepestRank(points: readonly Pick<TrajectoryPoint, 'rank'>[]) {
+  let deepest = 1;
+  let found = false;
+  for (const point of points) {
+    if (point.rank == null || !Number.isFinite(point.rank) || point.rank < 1) {
+      continue;
+    }
+    found = true;
+    deepest = Math.max(deepest, Math.trunc(point.rank));
+  }
+  return found ? deepest : 1;
 }
 
 /** Y pixel: rank 1 → topo; rank max → base. */
@@ -260,12 +345,10 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
   const finish = shiftDateKey(periodEnd(kind, start), -1);
 
   if (kind === 'semana') {
+    // Sempre SEG–DOM no eixo (futuro = buraco vazio, sem ponto inventado).
     const buckets: TrajectoryBucket[] = [];
     for (let offset = 0; offset < 7; offset += 1) {
       const day = shiftDateKey(start, offset);
-      if (day > today) {
-        break;
-      }
       buckets.push({
         key: day,
         label: weekLabelsByUtc[weekdayIndex(day)] ?? `D${offset + 1}`,
@@ -291,41 +374,39 @@ export function trajectoryBuckets(kind: CirclePeriod, periodStartDay: string, to
         continue;
       }
       const endDay = Math.min(range.end, lastDay);
-      const asOf = `${year}-${String(month).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
-      if (asOf < start || shiftDateKey(start, 0) > today) {
+      const plannedAsOf = `${year}-${String(month).padStart(2, '0')}-${String(endDay).padStart(2, '0')}`;
+      if (plannedAsOf < start) {
         continue;
       }
-      if (asOf > today) {
-        // Bucket started but not finished: use today if inside range.
+      let asOf = plannedAsOf;
+      let label = String(endDay);
+      if (plannedAsOf > today) {
         const todayDay = Number(today.slice(8, 10));
         if (today.slice(0, 7) === start.slice(0, 7) && todayDay >= range.start && todayDay <= endDay) {
-          buckets.push({
-            key: `${start.slice(0, 7)}-w${range.start}`,
-            label: String(todayDay),
-            asOf: today,
-          });
+          asOf = today;
+          label = String(todayDay);
+        } else {
+          // Bucket futuro: mantém no eixo com asOf planejado (rank fica null).
+          asOf = plannedAsOf;
+          label = String(endDay);
         }
-        break;
       }
       buckets.push({
         key: `${start.slice(0, 7)}-w${range.start}`,
-        label: String(endDay),
+        label,
         asOf,
       });
     }
     return buckets;
   }
 
-  // ANO: JAN–DEZ, rank anual acumulado até o fim do mês (sem meses futuros).
+  // ANO: sempre JAN–DEZ no eixo (meses futuros = buracos vazios).
   const year = Number(start.slice(0, 4));
   const buckets: TrajectoryBucket[] = [];
   for (let month = 1; month <= 12; month += 1) {
     const monthStart = `${year}-${String(month).padStart(2, '0')}-01`;
-    if (monthStart > today) {
-      break;
-    }
     const monthFinish = shiftDateKey(periodEnd('mes', monthStart), -1);
-    const asOf = monthFinish > today ? today : monthFinish;
+    const asOf = monthStart > today ? monthFinish : monthFinish > today ? today : monthFinish;
     buckets.push({
       key: monthStart,
       label: yearLabels[month - 1] ?? String(month),
@@ -346,6 +427,39 @@ export function buildTrajectoryPoints(
     asOf: bucket.asOf,
     rank: ranksByAsOf.has(bucket.asOf) ? (ranksByAsOf.get(bucket.asOf) ?? null) : null,
   }));
+}
+
+export type TrajectorySeriesInput = {
+  key: string;
+  label: string;
+  asOf: string;
+  rank: number | null;
+  score?: number | null;
+};
+
+/**
+ * Alinha série RPC ao eixo completo (7 dias / buckets mês / 12 meses).
+ * Datas futuras e score≤0 → rank null (sem inventar 1º entre zeros).
+ */
+export function alignTrajectoryToAxis(
+  buckets: readonly TrajectoryBucket[],
+  series: readonly TrajectorySeriesInput[],
+  today: string,
+): TrajectoryPoint[] {
+  const byKey = new Map(series.map((row) => [row.key, row]));
+  const byAsOf = new Map(series.map((row) => [row.asOf, row]));
+  return buckets.map((bucket) => {
+    if (bucket.asOf > today) {
+      return { key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null };
+    }
+    const row = byKey.get(bucket.key) ?? byAsOf.get(bucket.asOf);
+    return {
+      key: bucket.key,
+      label: bucket.label,
+      asOf: bucket.asOf,
+      rank: verifiedRank(row?.rank, row?.score),
+    };
+  });
 }
 
 export function trajectorySeriesAvailable(points: readonly TrajectoryPoint[]) {

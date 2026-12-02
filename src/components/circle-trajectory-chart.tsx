@@ -6,6 +6,8 @@ import { fonts } from '@/constants/theme';
 import type { CirclePeriod } from '@/lib/circle';
 import { ordinalPlace } from '@/lib/circle-rank';
 import {
+  chartPadX,
+  deepestRank,
   rankAxisMarks,
   rankToY,
   shortDeltaLabel,
@@ -18,6 +20,9 @@ const gold = '#E8C88E';
 const goldHot = '#F2C56A';
 const upTone = '#3DDC84';
 const downTone = '#E07A7A';
+const chartWidth = 320;
+const chartHeight = 200;
+const padY = 22;
 
 function node(type: string, props: Record<string, unknown> | null, ...children: ReactNode[]) {
   return createElement(type, props, ...children);
@@ -103,17 +108,24 @@ function monotoneCubicPath(run: { x: number; y: number }[]) {
   return d;
 }
 
-function smoothAreaPath(run: { x: number; y: number }[], height: number, padY: number) {
+function smoothAreaPath(run: { x: number; y: number }[], height: number, pad: number) {
   if (run.length === 0) {
     return null;
   }
-  const base = height - padY;
+  const base = height - pad;
   if (run.length === 1) {
     return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} L ${run[0].x} ${base} Z`;
   }
   const full = monotoneCubicPath(run);
   const afterMove = full.replace(/^M\s+[-\d.]+ [-\d.]+/, '').trim();
   return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} ${afterMove} L ${run[run.length - 1].x} ${base} Z`;
+}
+
+function pointX(index: number, count: number, padX: number) {
+  if (count <= 1) {
+    return padX + (chartWidth - padX * 2) / 2;
+  }
+  return padX + (index * (chartWidth - padX * 2)) / (count - 1);
 }
 
 export function CircleTrajectoryChart({
@@ -126,25 +138,19 @@ export function CircleTrajectoryChart({
   period?: CirclePeriod;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const width = 320;
-  const height = 200;
-  const padY = 22;
 
-  const deepest = Math.max(
-    5,
-    ...points.map((point) => (point.rank != null && point.rank >= 1 ? point.rank : 1)),
-  );
+  const deepest = deepestRank(points);
   const axis = rankAxisMarks(deepest);
-  const maxRank = axis[axis.length - 1] ?? 5;
-  const padX = maxRank >= 1000 ? 48 : maxRank >= 100 ? 42 : maxRank >= 10 ? 36 : 32;
+  const maxRank = axis[axis.length - 1] ?? deepest;
+  const padX = chartPadX(maxRank);
+  const padRatio = padX / chartWidth;
 
   const plotted: (ChartPoint | null)[] = points.map((point, index) => {
     if (point.rank == null || point.rank < 1) {
       return null;
     }
-    const count = points.length;
-    const x = count === 1 ? padX + (width - padX * 2) / 2 : padX + (index * (width - padX * 2)) / (count - 1);
-    const y = rankToY(point.rank, maxRank, height, padY);
+    const x = pointX(index, points.length, padX);
+    const y = rankToY(point.rank, maxRank, chartHeight, padY);
     return {
       x,
       y,
@@ -184,19 +190,19 @@ export function CircleTrajectoryChart({
           'svg',
           {
             width: '100%',
-            height,
-            viewBox: `0 0 ${width} ${height}`,
+            height: chartHeight,
+            viewBox: `0 0 ${chartWidth} ${chartHeight}`,
             preserveAspectRatio: 'xMidYMid meet',
             style: { overflow: 'visible' },
           },
           ...axis.map((mark) => {
-            const y = rankToY(mark, maxRank, height, padY);
+            const y = rankToY(mark, maxRank, chartHeight, padY);
             return node(
               'g',
               { key: `axis-${mark}` },
               node('line', {
                 x1: padX,
-                x2: width - 10,
+                x2: chartWidth - 10,
                 y1: y,
                 y2: y,
                 stroke: 'rgba(232, 200, 142, 0.12)',
@@ -218,7 +224,7 @@ export function CircleTrajectoryChart({
             );
           }),
           ...runs.map((run, runIndex) => {
-            const area = smoothAreaPath(run, height, padY);
+            const area = smoothAreaPath(run, chartHeight, padY);
             const line = monotoneCubicPath(run);
             return node(
               'g',
@@ -226,7 +232,7 @@ export function CircleTrajectoryChart({
               area
                 ? node('path', {
                     d: area,
-                    fill: 'rgba(232, 200, 142, 0.10)',
+                    fill: 'rgba(232, 200, 142, 0.04)',
                   })
                 : null,
               node('path', {
@@ -246,7 +252,8 @@ export function CircleTrajectoryChart({
             }
             const isLast = point === last;
             const isActive = activeIndex === point.index;
-            const radius = isLast ? 5 : isActive ? 4.25 : 3.25;
+            // Marcadores fixos só no último; ativos sob toque; demais = hit area invisível.
+            const showDot = isLast || isActive;
             return node(
               'g',
               {
@@ -254,7 +261,6 @@ export function CircleTrajectoryChart({
                 onClick: () => setSelected(point.index),
                 style: { cursor: 'pointer' },
               },
-              // Hit area ampliada sem marcador quadrado
               node('circle', {
                 cx: point.x,
                 cy: point.y,
@@ -266,25 +272,27 @@ export function CircleTrajectoryChart({
                     x1: point.x,
                     x2: point.x,
                     y1: point.y,
-                    y2: height - padY,
+                    y2: chartHeight - padY,
                     stroke: 'rgba(232, 200, 142, 0.28)',
                     strokeWidth: 1,
                   })
                 : null,
-              node('circle', {
-                cx: point.x,
-                cy: point.y,
-                r: radius,
-                fill: isLast || isActive ? goldHot : gold,
-                stroke: '#050505',
-                strokeWidth: 1.35,
-                style: isLast ? { filter: 'drop-shadow(0 0 8px rgba(242, 197, 106, 0.85))' } : undefined,
-              }),
+              showDot
+                ? node('circle', {
+                    cx: point.x,
+                    cy: point.y,
+                    r: isLast ? 5 : 4.25,
+                    fill: isLast || isActive ? goldHot : gold,
+                    stroke: '#050505',
+                    strokeWidth: 1.35,
+                    style: isLast ? { filter: 'drop-shadow(0 0 8px rgba(242, 197, 106, 0.85))' } : undefined,
+                  })
+                : null,
             );
           }),
         )
       : (
-          <View style={[styles.nativeFallback, { height }]}>
+          <View style={[styles.nativeFallback, { height: chartHeight }]}>
             <Text style={styles.nativeText}>
               {points
                 .filter((point) => point.rank != null)
@@ -300,7 +308,7 @@ export function CircleTrajectoryChart({
   return (
     <View style={styles.wrap}>
       <View style={styles.chart}>{chartBody}</View>
-      <View style={styles.xLabels}>
+      <View style={[styles.xLabels, { paddingLeft: `${padRatio * 100}%`, paddingRight: `${padRatio * 100}%` }]}>
         {points.map((point, index) => (
           <Pressable
             key={point.key}
@@ -329,9 +337,18 @@ export function CircleTrajectoryChart({
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
   chart: { width: '100%', minHeight: 200, overflow: 'visible' },
-  xLabels: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
-  xHit: { flex: 1, alignItems: 'center', minHeight: 22, justifyContent: 'center', paddingHorizontal: 1 },
-  xLabel: { color: palette.faint, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.3 },
+  // width:0 + textAlign center + space-between → centros no mesmo i/(n-1) dos pontos SVG
+  xLabels: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
+  xHit: { width: 0, alignItems: 'center', minHeight: 22, justifyContent: 'center', overflow: 'visible' },
+  xLabel: {
+    color: '#C4BEB6',
+    fontFamily: fonts.display,
+    fontSize: 10,
+    letterSpacing: 0.3,
+    width: 36,
+    marginLeft: -18,
+    textAlign: 'center',
+  },
   xLabelOn: { color: palette.textChampagne },
   tip: {
     marginTop: 8,
@@ -345,7 +362,7 @@ const styles = StyleSheet.create({
   building: {
     marginTop: 6,
     textAlign: 'center',
-    color: palette.faint,
+    color: '#C4BEB6',
     fontFamily: fonts.text,
     fontSize: 11,
   },
