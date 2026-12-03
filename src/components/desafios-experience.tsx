@@ -99,6 +99,13 @@ function Mark({ name, size = 18, color = gold }: { name: string; size?: number; 
   if (name === 'torn') {
     return svg(size, createElement('path', { d: 'M7 3.5h8l2 2.2V20l-2-1.2-2 1.2-2-1.2-2 1.2-2-1.2V3.5Z', ...pen }), createElement('path', { d: 'M9 9h6M9 12.5h6', ...pen }));
   }
+  if (name === 'briefcase') {
+    return svg(
+      size,
+      createElement('rect', { x: 3.5, y: 8, width: 17, height: 12, rx: 2, ...pen }),
+      createElement('path', { d: 'M9 8V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V8M3.5 12.5h17', ...pen }),
+    );
+  }
   return svg(size, createElement('path', { d: 'M5 12.5 9.2 17 19 7', ...stroke(color) }));
 }
 
@@ -120,39 +127,96 @@ function figureFor(pillar: ChallengePillar, journey: JourneyId | null) {
 
 function Banner({ journey, badge = '' }: { journey: JourneyId | null; badge?: string }) {
   return (
-    <View style={styles.banner}>
-      {journey ? <Image source={banners[journey]} contentFit="cover" style={styles.bannerImage as ImageStyle} accessibilityLabel={journey === 'womantime' ? 'Woman Time' : 'Man Time'} /> : null}
-      <View style={styles.bannerVeil} />
-      {badge ? <View style={styles.dayBadge}><Text style={styles.dayBadgeText}>{badge}</Text></View> : null}
+    <View style={styles.bannerShell}>
+      <View style={styles.banner}>
+        {journey ? (
+          <Image
+            source={banners[journey]}
+            contentFit="cover"
+            contentPosition="center"
+            style={styles.bannerImage as ImageStyle}
+            accessibilityLabel={journey === 'womantime' ? 'Woman Time' : 'Man Time'}
+          />
+        ) : null}
+        <View style={styles.bannerVeil} />
+        {badge ? (
+          <View style={styles.dayBadge}>
+            <Text style={styles.dayBadgeText}>{badge}</Text>
+          </View>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 function GoldButton({ label, onPress, disabled = false }: { label: string; onPress: () => void; disabled?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.goldButton, (pressed || disabled) && styles.pressed]}>
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.goldButton, (pressed || disabled) && styles.pressed]}>
       <Text style={styles.goldLabel}>{label}</Text>
     </Pressable>
   );
 }
 
-function DurationRow({ value, onChange, disabled = false }: { value: ChallengeDuration | null; onChange?: (value: ChallengeDuration) => void; disabled?: boolean }) {
+const DURATION_OPTIONS = [7, 14, 21, 30] as const;
+
+function DurationRow({
+  value,
+  onChange,
+  disabled = false,
+  showHint = false,
+}: {
+  value: ChallengeDuration | null;
+  onChange?: (value: ChallengeDuration) => void;
+  disabled?: boolean;
+  showHint?: boolean;
+}) {
   return (
-    <View style={styles.durationRow}>
-      {([7, 14, 21, 30] as const).map((item) => {
-        const selected = value === item;
-        return (
-          <Pressable
-            key={item}
-            accessibilityRole="button"
-            accessibilityState={{ selected, disabled }}
-            disabled={disabled}
-            onPress={() => onChange?.(item)}
-            style={[styles.duration, selected && styles.durationOn]}>
-            <Text style={[styles.durationLabel, selected && styles.durationLabelOn]}>{item} dias</Text>
-          </Pressable>
-        );
-      })}
+    <View style={styles.durationBlock}>
+      {showHint ? (
+        <View style={styles.durationHintRow}>
+          <View style={styles.durationHintLine} />
+          <Text style={styles.durationHint}>Escolha quantos dias do seu desafio</Text>
+          <View style={styles.durationHintLine} />
+        </View>
+      ) : null}
+      <View style={styles.durationRow}>
+        {DURATION_OPTIONS.map((item) => {
+          const selected = value === item;
+          return (
+            <Pressable
+              key={item}
+              accessibilityRole="button"
+              accessibilityState={{ selected, disabled }}
+              disabled={disabled}
+              onPress={() => onChange?.(item)}
+              style={[styles.duration, selected && styles.durationOn]}>
+              <Text style={[styles.durationLabel, selected && styles.durationLabelOn]}>{item} dias</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.durationTrack} accessibilityRole="adjustable" accessibilityLabel="Barra de duração do desafio">
+        <View style={styles.durationTrackLine} />
+        {DURATION_OPTIONS.map((item) => {
+          const selected = value === item;
+          return (
+            <Pressable
+              key={`dot-${item}`}
+              accessibilityRole="button"
+              accessibilityLabel={`${item} dias`}
+              accessibilityState={{ selected, disabled }}
+              disabled={disabled}
+              onPress={() => onChange?.(item)}
+              style={styles.durationDotHit}>
+              <View style={[styles.durationDot, selected && styles.durationDotOn]} />
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -272,7 +336,6 @@ export function DesafiosExperience({
 }) {
   const draft = snapshot.draft;
   const active = snapshot.active;
-  const source = active && view !== 'edit' && view !== 'contract' ? active.commitments : draft.commitments;
   const duration = active && (view === 'home' || view === 'track') ? active.durationDays : draft.durationDays;
   const [editor, setEditor] = useState<ChallengePillar | null>(null);
   const [draftText, setDraftText] = useState('');
@@ -466,36 +529,51 @@ export function DesafiosExperience({
     return (
       <>
         <Banner journey={journey} />
-        <View style={styles.sectionRow}><Mark name="layers" size={16} /><Text style={styles.section}>SEUS DESAFIOS</Text></View>
-        <View style={styles.homeRow}>
-          {PILLARS.map((pillar) => {
-            const text = source.find((item) => item.pillar === pillar)?.text ?? '';
-            return (
-              <View key={pillar} style={styles.homeCard}>
-                <Figure pillar={pillar} journey={journey} />
-                <Text style={styles.homeName}>{pillarName[pillar].toUpperCase()}</Text>
-                {text ? <Text style={styles.homeText}>{text}</Text> : null}
-              </View>
-            );
-          })}
+        <View style={styles.sectionRow}>
+          <Mark name="briefcase" size={16} />
+          <Text style={styles.section}>SEUS DESAFIOS</Text>
         </View>
-        <View style={styles.sectionRow}><Mark name="calendar" size={16} /><Text style={styles.section}>DURAÇÃO DO DESAFIO</Text></View>
-        <DurationRow value={duration} disabled={Boolean(active)} onChange={(value) => onDraft({ ...draft, durationDays: value })} />
-        <View style={styles.rule}><Mark name="flag" size={14} /><Text style={styles.ruleText}>REGRA DO DESAFIO | 3 pilares, 3 metas, até o fim do prazo.</Text></View>
-        <Pressable accessibilityRole="button" onPress={() => {
-          if (active) {
-            onView('track');
-            return;
-          }
-          const problem = missingSetup();
-          if (problem) {
-            setFormNotice(problem);
-            onView('edit');
-            return;
-          }
-          setFormNotice('');
-          onView('contract');
-        }} style={({ pressed }) => [styles.goldButton, pressed && styles.pressed]}>
+        <View style={styles.homeRow}>
+          {PILLARS.map((pillar) => (
+            <View key={pillar} style={styles.homeCard}>
+              <View style={styles.homeCardGlowTop} />
+              <Figure pillar={pillar} journey={journey} />
+              <Text style={styles.homeName}>{pillarName[pillar].toUpperCase()}</Text>
+              <View style={styles.homeCardGlowBottom} />
+            </View>
+          ))}
+        </View>
+        <View style={styles.sectionRow}>
+          <Mark name="calendar" size={16} />
+          <Text style={styles.section}>DURAÇÃO DO DESAFIO</Text>
+        </View>
+        <DurationRow
+          value={duration}
+          disabled={Boolean(active)}
+          showHint
+          onChange={(value) => onDraft({ ...draft, durationDays: value })}
+        />
+        <View style={styles.rule}>
+          <Mark name="flag" size={14} />
+          <Text style={styles.ruleText}>REGRA DO DESAFIO | 3 pilares, 3 metas, até o fim do prazo.</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            if (active) {
+              onView('track');
+              return;
+            }
+            const problem = missingSetup();
+            if (problem) {
+              setFormNotice(problem);
+              onView('edit');
+              return;
+            }
+            setFormNotice('');
+            onView('contract');
+          }}
+          style={({ pressed }) => [styles.goldButton, styles.ctaButton, pressed && styles.pressed]}>
           <Text style={styles.goldLabel}>INICIAR / ACOMPANHAR DESAFIOS</Text>
         </Pressable>
         {formNotice && !active ? <Text style={styles.warning}>{formNotice}</Text> : null}
@@ -655,29 +733,182 @@ const styles = StyleSheet.create({
   headerSpace: { flex: 1 },
   titleRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 34, letterSpacing: 0.5 },
-  banner: { marginTop: 12, height: 132, borderRadius: 16, overflow: 'hidden', backgroundColor: '#14110E' },
+  bannerShell: {
+    marginTop: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.72)',
+    boxShadow: '0 0 18px rgba(230,210,174,0.28)',
+    overflow: 'hidden',
+  },
+  banner: {
+    width: '100%',
+    aspectRatio: 1400 / 269,
+    minHeight: 108,
+    maxHeight: 168,
+    backgroundColor: '#14110E',
+    overflow: 'hidden',
+  },
   bannerImage: { width: '100%', height: '100%' },
-  bannerVeil: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.12)' },
-  dayBadge: { position: 'absolute', right: 10, bottom: 10, borderRadius: 999, backgroundColor: 'rgba(12,11,10,0.72)', borderWidth: 1, borderColor: line, paddingHorizontal: 10, paddingVertical: 4 },
+  bannerVeil: {
+    ...StyleSheet.absoluteFill,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.18)',
+    backgroundColor: 'rgba(0,0,0,0.04)',
+  },
+  dayBadge: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(12,11,10,0.72)',
+    borderWidth: 1,
+    borderColor: line,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
   dayBadgeText: { color: '#F3EFE8', fontFamily: fonts.text, fontSize: 12 },
   trackLead: { marginTop: -2, color: '#B7B1A8', fontFamily: fonts.text, fontSize: 13 },
   sectionRow: { marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 8 },
   section: { color: gold, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.8 },
   homeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
-  homeCard: { flex: 1, minHeight: 148, borderRadius: 16, borderWidth: 1, borderColor: line, backgroundColor: card, alignItems: 'center', padding: 8, gap: 6 },
-  figure: { width: 72, height: 78 },
-  homeName: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.6 },
+  homeCard: {
+    flex: 1,
+    minHeight: 150,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.55)',
+    backgroundColor: 'rgba(8,7,6,0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 12,
+    paddingBottom: 12,
+    paddingHorizontal: 6,
+    gap: 8,
+    overflow: 'hidden',
+    boxShadow: '0 0 14px rgba(230,210,174,0.16)',
+  },
+  homeCardGlowTop: {
+    position: 'absolute',
+    top: 0,
+    left: 8,
+    right: 8,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: 'rgba(230,210,174,0.55)',
+  },
+  homeCardGlowBottom: {
+    position: 'absolute',
+    bottom: 0,
+    left: 8,
+    right: 8,
+    height: 2,
+    borderRadius: 2,
+    backgroundColor: 'rgba(230,210,174,0.35)',
+  },
+  figure: { width: 78, height: 86 },
+  homeName: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8, textAlign: 'center' },
   homeText: { color: '#C8C2B8', fontFamily: fonts.text, fontSize: 11, lineHeight: 14, textAlign: 'center' },
-  durationRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
-  duration: { flex: 1, minHeight: 34, borderRadius: 999, borderWidth: 1, borderColor: line, alignItems: 'center', justifyContent: 'center' },
-  durationOn: { backgroundColor: gold, borderColor: gold },
-  durationLabel: { color: gold, fontFamily: fonts.display, fontSize: 12 },
+  durationBlock: { marginTop: 10, gap: 10 },
+  durationHintRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  durationHintLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(230,210,174,0.55)' },
+  durationHint: {
+    color: '#C8C2B8',
+    fontFamily: fonts.text,
+    fontSize: 12,
+    fontStyle: 'italic',
+    textAlign: 'center',
+  },
+  durationRow: { flexDirection: 'row', gap: 8 },
+  duration: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.7)',
+    backgroundColor: 'rgba(8,7,6,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  durationOn: {
+    backgroundColor: gold,
+    borderColor: gold,
+    boxShadow: '0 0 14px rgba(230,210,174,0.45)',
+  },
+  durationLabel: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.2 },
   durationLabelOn: { color: ink },
-  rule: { marginTop: 12, minHeight: 36, borderRadius: 12, borderWidth: 1, borderColor: line, backgroundColor: card, paddingHorizontal: 10, paddingVertical: 6, flexDirection: 'row', gap: 8, alignItems: 'center' },
-  ruleText: { flex: 1, color: '#F3EFE8', fontFamily: fonts.text, fontSize: 11, lineHeight: 14 },
-  goldButton: { marginTop: 14, minHeight: 52, borderRadius: 999, backgroundColor: gold, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  durationTrack: {
+    marginTop: 2,
+    marginHorizontal: 10,
+    height: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    position: 'relative',
+  },
+  durationTrackLine: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    height: 1.5,
+    borderRadius: 2,
+    backgroundColor: 'rgba(230,210,174,0.7)',
+  },
+  durationDotHit: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  durationDot: {
+    width: 11,
+    height: 11,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    borderColor: gold,
+    backgroundColor: '#050505',
+  },
+  durationDotOn: {
+    backgroundColor: gold,
+    boxShadow: '0 0 10px rgba(230,210,174,0.75)',
+  },
+  rule: {
+    marginTop: 14,
+    minHeight: 40,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.55)',
+    backgroundColor: 'rgba(10,9,8,0.94)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  ruleText: { flex: 1, color: '#F3EFE8', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  goldButton: {
+    marginTop: 14,
+    minHeight: 52,
+    borderRadius: 999,
+    backgroundColor: gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  ctaButton: {
+    backgroundColor: '#E8C88E',
+    boxShadow: '0 0 22px rgba(230,210,174,0.42)',
+  },
   playButton: { flexDirection: 'row', gap: 8 },
-  goldLabel: { color: ink, fontFamily: fonts.display, fontSize: 14, letterSpacing: 0.6 },
+  goldLabel: {
+    color: ink,
+    fontFamily: fonts.display,
+    fontSize: 14,
+    letterSpacing: 0.6,
+    textAlign: 'center',
+  },
   pressed: { opacity: 0.74 },
   note: { marginTop: 14, color: '#C8C2B8', fontFamily: fonts.text, fontSize: 14, lineHeight: 20 },
   warning: { marginTop: 10, color: red, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
