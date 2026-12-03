@@ -1,11 +1,17 @@
 -- =============================================================================
--- READ-ONLY · leve — pré-diagnose permanência do escopo Amigos (grafo temporal)
--- Cole no SQL Editor. Sem DDL/DML. Sem scans pesados em events/results.
+-- READ-ONLY · leve — pré/pós-diagnose permanência do escopo Amigos (grafo temporal)
+-- Cole no SQL Editor. Sem DDL/DML (só SELECT + DO com SQL dinâmico).
+-- Sem scans pesados em events/results.
+--
+-- IMPORTANTE (Postgres): referências estáticas a colunas (ex.: revoked_at) são
+-- resolvidas no parse/plan mesmo dentro de ramos CASE/EXISTS que não executariam.
+-- Por isso contagens condicionais usam EXECUTE só quando o catálogo confirma a coluna.
+-- Roda ANTES e DEPOIS do APPLY sem ERROR 42703.
 -- =============================================================================
 select set_config('statement_timeout', '8s', true);
 select set_config('lock_timeout', '2s', true);
 
--- 1) circle_friends: colunas + soft-delete?
+-- 1) circle_friends: colunas + soft-delete? (só information_schema)
 select
   'friends_columns' as check_id,
   column_name,
@@ -40,7 +46,7 @@ select
     else 'WARN — sem edge_id; re-friend pode colidir com PK antiga'
   end as verdict;
 
--- 2) Policies / grants (catálogo)
+-- 2) Policies / grants (catálogo) — gate table + role
 select
   'friends_policies' as check_id,
   pol.polname as policy_name,
@@ -54,12 +60,21 @@ order by 2, 3;
 
 select
   'friends_grants_authenticated' as check_id,
-  has_table_privilege('authenticated', 'public.circle_friends', 'SELECT') as can_select,
-  has_table_privilege('authenticated', 'public.circle_friends', 'DELETE') as can_delete,
-  has_table_privilege('authenticated', 'public.circle_friends', 'UPDATE') as can_update,
-  has_table_privilege('authenticated', 'public.circle_friends', 'INSERT') as can_insert;
+  case
+    when to_regclass('public.circle_friends') is null then 'N/A — circle_friends ausente'
+    when not exists (select 1 from pg_roles where rolname = 'authenticated')
+      then 'N/A — role authenticated ausente'
+    else format(
+      'select=%s delete=%s update=%s insert=%s',
+      has_table_privilege('authenticated', 'public.circle_friends', 'SELECT'),
+      has_table_privilege('authenticated', 'public.circle_friends', 'DELETE'),
+      has_table_privilege('authenticated', 'public.circle_friends', 'UPDATE'),
+      has_table_privilege('authenticated', 'public.circle_friends', 'INSERT')
+    )
+  end as summary;
 
 -- 3) RPCs com filtro amigos vivo vs as_of
+-- (ilike '%revoked_at%' é match em TEXTO da definição — não referencia a coluna)
 select
   'rpc_friends_filter' as check_id,
   p.proname,
@@ -101,24 +116,63 @@ select
     else 'INFO — tabela existe'
   end as verdict;
 
--- 6) Volume leve (sem agregar events)
-select
-  'friends_row_exists' as check_id,
-  exists (select 1 from public.circle_friends limit 1) as has_any_friend_edge;
+-- 6) Volume leve — SEM referências estáticas a revoked_at/edge_id
+-- Contagens só via EXECUTE depois de confirmar a coluna no catálogo.
+do $vol$
+declare
+  has_cf boolean := to_regclass('public.circle_friends') is not null;
+  has_revoked boolean := false;
+  has_any boolean := false;
+  active_n bigint := 0;
+  revoked_n bigint := 0;
+begin
+  create temporary table if not exists _diag_friends_as_of_vol (
+    check_id text primary key,
+    summary text not null
+  ) on commit preserve rows;
 
-select
-  'friends_active_vs_revoked' as check_id,
-  case
-    when not exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = 'circle_friends' and column_name = 'revoked_at'
-    ) then 'N/A — sem revoked_at'
-    else format(
-      'active=%s revoked=%s',
-      (select count(*) from public.circle_friends where revoked_at is null),
-      (select count(*) from public.circle_friends where revoked_at is not null)
-    )
-  end as summary;
+  delete from _diag_friends_as_of_vol;
+
+  if not has_cf then
+    insert into _diag_friends_as_of_vol (check_id, summary) values
+      ('friends_row_exists', 'N/A — circle_friends ausente'),
+      ('friends_active_vs_revoked', 'N/A — circle_friends ausente');
+    return;
+  end if;
+
+  execute 'select exists (select 1 from public.circle_friends limit 1)' into has_any;
+  insert into _diag_friends_as_of_vol (check_id, summary)
+  values ('friends_row_exists', format('has_any_friend_edge=%s', has_any));
+
+  select exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'circle_friends'
+      and column_name = 'revoked_at'
+  ) into has_revoked;
+
+  if not has_revoked then
+    insert into _diag_friends_as_of_vol (check_id, summary)
+    values ('friends_active_vs_revoked', 'N/A — sem revoked_at');
+  else
+    -- SQL text with revoked_at is built only in this branch (column exists).
+    execute 'select count(*) from public.circle_friends where revoked_at is null'
+      into active_n;
+    execute 'select count(*) from public.circle_friends where revoked_at is not null'
+      into revoked_n;
+    insert into _diag_friends_as_of_vol (check_id, summary)
+    values (
+      'friends_active_vs_revoked',
+      format('active=%s revoked=%s', active_n, revoked_n)
+    );
+  end if;
+end;
+$vol$;
+
+select check_id, summary
+from _diag_friends_as_of_vol
+order by check_id;
 
 -- 7) Backfill honesty
 select

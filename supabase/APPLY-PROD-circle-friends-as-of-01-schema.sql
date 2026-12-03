@@ -37,7 +37,7 @@ begin
 end;
 $pre$;
 
--- Soft-delete temporal
+-- Soft-delete temporal (coluna antes de qualquer índice/função que a cite)
 alter table public.circle_friends
   add column if not exists revoked_at timestamptz null;
 
@@ -46,6 +46,7 @@ alter table public.circle_friends
 alter table public.circle_friends
   add column if not exists edge_id uuid;
 
+-- Backfill + NOT NULL só depois do ADD (catálogo já vê edge_id neste TX)
 update public.circle_friends
 set edge_id = gen_random_uuid()
 where edge_id is null;

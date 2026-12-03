@@ -65,6 +65,9 @@ select 'ATENÇÃO: reaplicar APPLY-PROD-circle-ranking-habits-EDITOR.sql (ou hab
 -- ---------------------------------------------------------------------------
 -- OPCIONAL (comentado): colapsar multi-edge → PK (owner_id, friend_id)
 -- CUIDADO: descarta intervalos históricos revogados.
+-- As linhas abaixo citam edge_id/revoked_at de propósito e SÓ devem ser
+-- descomentadas DEPOIS de confirmar as colunas no catálogo (pós-APPLY).
+-- Nunca cole este bloco em DIAGNOSE / VERIFY pré-migração.
 -- ---------------------------------------------------------------------------
 -- begin;
 -- delete from public.circle_friends a
