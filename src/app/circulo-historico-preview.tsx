@@ -21,6 +21,7 @@ import {
   comparativeDeltaLabel,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancyRingTone,
   constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
@@ -192,6 +193,7 @@ export default function CircleHistoryPreview() {
   const points = useMemo(() => fixtureTrajectory(kind, today, evoScenario), [kind, evoScenario]);
   const units = useMemo(() => fixtureConstancy(kind, scenario, today), [kind, scenario]);
   const rate = constancyRateFromUnits(units);
+  const ringTone = constancyRingTone(rate.percent);
   const liveRank = evoScenario === 'down' ? 4 : evoScenario === 'neutral' ? 2 : 1;
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const deltas = {
@@ -303,6 +305,7 @@ export default function CircleHistoryPreview() {
               subtitle={rate.percent == null ? 'SEM HISTÓRICO' : constancyRatePhrase(kind, rate)}
               showSubtitle={false}
               size={148}
+              tone={ringTone}
             />
             <View style={styles.constancyCopy}>
               <Text style={styles.constancyTitle}>SUA CONSTÂNCIA NO RANKING</Text>
@@ -403,13 +406,14 @@ export default function CircleHistoryPreview() {
                 {comparativeDeltaLabel(evoDelta)}
               </Text>
               <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
+              <Text style={styles.evoDeltaHint}>Variação dentro deste período (não é o comparativo abaixo).</Text>
             </View>
           </View>
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>SUA TRAJETÓRIA NO RANKING</Text>
             <CircleTrajectoryChart points={points} period={kind} fillArea />
           </View>
-          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR FECHADO</Text>
+          <Text style={styles.deltaSectionLabel}>COMPARATIVO COM O PERÍODO ANTERIOR ENCERRADO</Text>
           <View style={styles.deltaCards}>
             {(
               [
@@ -486,9 +490,18 @@ const styles = StyleSheet.create({
   tabOn: { borderColor: palette.champagne, backgroundColor: '#14120F', boxShadow: '0 0 16px rgba(232,200,142,0.42)' },
   tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
   tabLabelOn: { color: palette.textChampagne },
-  segments: { marginTop: 12, flexDirection: 'row', borderRadius: 14, borderWidth: 1, borderColor: palette.lineStrong, padding: 4, gap: 4 },
-  segment: { flex: 1, minHeight: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { borderWidth: 1, borderColor: palette.champagne, backgroundColor: '#14120F' },
+  segments: { marginTop: 12, flexDirection: 'row', gap: 8 },
+  segment: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(164,161,154,0.28)',
+    backgroundColor: 'rgba(8,8,10,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOn: { borderColor: palette.champagne, backgroundColor: '#14120F' },
   segmentLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 13, letterSpacing: 1 },
   segmentLabelOn: { color: palette.textChampagne },
   scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
@@ -535,7 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     backgroundColor: 'rgba(10,10,12,0.92)',
     gap: 14,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   constancyCopy: { flex: 1, gap: 8 },
   constancyTitle: { color: palette.text, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.9, lineHeight: 20 },

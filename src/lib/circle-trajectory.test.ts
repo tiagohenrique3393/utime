@@ -25,6 +25,10 @@ import {
   evolutionPeriodTitle,
   evolutionRelationHint,
   evolutionStoryHint,
+  earliestHonorStart,
+  effectiveParticipationStart,
+  circleTenureCopy,
+  constancyRingTone,
   intraPeriodEvolution,
   lastContiguousValidRun,
   onPodium,
@@ -103,9 +107,9 @@ assertEqual(evolutionRelationHint('semana'), 'EM RELAÇÃO À SEMANA ANTERIOR', 
 assertEqual(evolutionRelationHint('mes'), 'EM RELAÇÃO AO MÊS ANTERIOR', 'hint mês');
 assertEqual(evolutionRelationHint('ano'), 'EM RELAÇÃO AO ANO ANTERIOR', 'hint ano');
 
-assertEqual(evolutionPeriodTitle('semana'), 'EVOLUÇÃO NA SEMANA', 'título semana');
-assertEqual(evolutionPeriodTitle('mes'), 'EVOLUÇÃO NO MÊS', 'título mês');
-assertEqual(evolutionPeriodTitle('ano'), 'EVOLUÇÃO NO ANO', 'título ano');
+assertEqual(evolutionPeriodTitle('semana'), 'NESTA SEMANA', 'título semana');
+assertEqual(evolutionPeriodTitle('mes'), 'NESTE MÊS', 'título mês');
+assertEqual(evolutionPeriodTitle('ano'), 'NESTE ANO', 'título ano');
 assertEqual(deltaCardHint(rankDelta(null, 1)), 'Vs período anterior fechado', 'hint sem histórico');
 assertEqual(deltaCardHint(rankDelta(2, 2)), 'Posição estável vs anterior', 'hint manteve distinto');
 assertEqual(deltaCardHint(rankDelta(4, 1)), 'SUBIU +3 POSIÇÕES', 'hint up');
@@ -481,19 +485,30 @@ const weekConstancy = buildConstancyUnits({
   kind: 'semana',
   buckets: weekBuckets,
   series: [
-    { key: '2026-11-23', label: 'SEG', asOf: '2026-11-23', rank: 1, score: 20 },
+    // SEG sem série + asOf < joinedAt → pré-entrada (não inventar pódio).
     { key: '2026-11-24', label: 'TER', asOf: '2026-11-24', rank: 5, score: 10 },
   ],
   today: '2026-11-26',
   joinedAt: '2026-11-24',
   periodStartDay: '2026-11-23',
 });
-assertEqual(weekConstancy[0]?.state, 'prejoin', 'SEG antes da entrada');
+assertEqual(weekConstancy[0]?.state, 'prejoin', 'SEG antes da entrada sem série');
 assertEqual(weekConstancy[1]?.state, 'miss', 'TER fora do pódio');
 assertEqual(weekConstancy[2]?.state, 'unknown', 'QUA sem dado ≠ vermelho');
 assertEqual(weekConstancy[3]?.state, 'provisional', 'QUI = hoje provisório');
 assertEqual(weekConstancy[6]?.state, 'future', 'DOM futuro');
 assertEqual(constancyUnitSummary(weekConstancy[1]!).includes('fora do pódio'), true, 'tap summary miss');
+
+// Se a trajetória trouxer rank real antes do ciclo aberto, não mascarar como pré-entrada.
+const weekPriorCycle = buildConstancyUnits({
+  kind: 'semana',
+  buckets: weekBuckets,
+  series: [{ key: '2026-11-23', label: 'SEG', asOf: '2026-11-23', rank: 1, score: 20 }],
+  today: '2026-11-26',
+  joinedAt: '2026-11-24',
+  periodStartDay: '2026-11-23',
+});
+assertEqual(weekPriorCycle[0]?.state, 'podium', 'série pré-ciclo com rank válido conta');
 
 // S4 cobre fim do mês (31)
 const decConstancyBuckets = trajectoryBuckets('mes', '2026-12-01', '2026-12-31');
@@ -573,5 +588,54 @@ assertDeep(
   { first: 2, second: 0, third: 1, total: 3 },
   'empate 1º conta 2 honors',
 );
+
+// --- Cenário 03/12/2026: ciclo aberto 30/10 vs 8 honors semanais anteriores ---
+const eightFirsts = [
+  { start: '2026-09-01', position: 1, score: 100 },
+  { start: '2026-09-08', position: 1, score: 100 },
+  { start: '2026-09-15', position: 1, score: 100 },
+  { start: '2026-09-22', position: 1, score: 100 },
+  { start: '2026-09-29', position: 1, score: 100 },
+  { start: '2026-10-06', position: 1, score: 100 },
+  { start: '2026-10-13', position: 1, score: 100 },
+  { start: '2026-10-20', position: 1, score: 100 },
+];
+assertEqual(earliestHonorStart(eightFirsts), '2026-09-01', 'carreira começa no 1º honor');
+assertEqual(effectiveParticipationStart('2026-10-30', '2026-09-01'), '2026-09-01', 'participação efetiva = honor');
+assertEqual(effectiveParticipationStart('2026-10-30', null), '2026-10-30', 'só ciclo aberto');
+assertDeep(placeCounts(eightFirsts), { first: 8, second: 0, third: 0, total: 8 }, '8 primeiros válidos');
+assertEqual(currentPodiumStreak([...eightFirsts].reverse()), 8, 'sequência atual 8');
+assertEqual(bestPodiumStreak(eightFirsts), 8, 'melhor sequência 8');
+assertEqual(totalPodiumWeeks(eightFirsts), 8, 'tempo no pódio 8');
+const tenure = circleTenureCopy('2026-10-30', '2026-09-01');
+assertEqual(tenure.primary, 'Participação desde 2026-09-01', 'copy carreira');
+assertEqual(
+  tenure.detail?.includes('Ciclo atual desde 2026-10-30') === true,
+  true,
+  'copy distingue ciclo atual',
+);
+
+// Anel: faixas oficiais
+assertEqual(constancyRingTone(null), 'neutral', 'anel sem histórico');
+assertEqual(constancyRingTone(0), 'red', 'anel 0% vermelho');
+assertEqual(constancyRingTone(69), 'red', 'anel 69% vermelho');
+assertEqual(constancyRingTone(70), 'green', 'anel 70% verde');
+assertEqual(constancyRingTone(99), 'green', 'anel 99% verde');
+assertEqual(constancyRingTone(100), 'gold', 'anel 100% ouro');
+
+// Pré-entrada: série com rank real antes do ciclo aberto não vira prejoin
+const prejoinUnits = buildConstancyUnits({
+  kind: 'semana',
+  buckets: [
+    { key: '2026-10-26', label: 'SEG', asOf: '2026-10-26' },
+    { key: '2026-10-27', label: 'TER', asOf: '2026-10-27' },
+  ],
+  series: [{ key: '2026-10-26', label: 'SEG', asOf: '2026-10-26', rank: 1, score: 80 }],
+  today: '2026-12-03',
+  joinedAt: '2026-10-30',
+  periodStartDay: '2026-10-26',
+});
+assertEqual(prejoinUnits[0]?.state, 'podium', 'honor/trajetória pré-ciclo conta');
+assertEqual(prejoinUnits[1]?.state, 'prejoin', 'sem dado antes do join = pré-entrada');
 
 console.log('circle-trajectory-ok');
