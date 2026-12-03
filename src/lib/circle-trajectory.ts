@@ -125,15 +125,15 @@ export function shortDeltaLabel(delta: PositionDelta) {
   return String(delta.amount);
 }
 
-/** Título gramatical: NA SEMANA / NO MÊS / NO ANO. */
+/** Título gramatical: evolução DENTRO do período selecionado (não vs anterior). */
 export function evolutionPeriodTitle(kind: CirclePeriod) {
   if (kind === 'semana') {
-    return 'EVOLUÇÃO NA SEMANA';
+    return 'NESTA SEMANA';
   }
   if (kind === 'mes') {
-    return 'EVOLUÇÃO NO MÊS';
+    return 'NESTE MÊS';
   }
-  return 'EVOLUÇÃO NO ANO';
+  return 'NESTE ANO';
 }
 
 /** Última corrida contígua de ranks válidos (para no primeiro buraco ao andar para trás). */
@@ -743,6 +743,7 @@ function joinDay(joinedAt: string | null | undefined) {
 /**
  * Sequência no pódio a partir da trajetória do período (SEG–DOM / S1–S4 / JAN–DEZ).
  * Nunca marca vermelho por falta de dado — só miss com participação real fora do pódio.
+ * `joinedAt` deve ser o início efetivo da participação (ciclo + honors), não só o ciclo aberto.
  */
 export function buildConstancyUnits(input: {
   kind: CirclePeriod;
@@ -761,13 +762,14 @@ export function buildConstancyUnits(input: {
     if (bucket.asOf > input.today) {
       return { key: bucket.key, label, asOf: bucket.asOf, state: 'future' as const, rank: null, score: null };
     }
-    if (joined && bucket.asOf < joined) {
-      return { key: bucket.key, label, asOf: bucket.asOf, state: 'prejoin' as const, rank: null, score: null };
-    }
     const provisional = isConstancyBucketInProgress(input.kind, bucket, input.periodStartDay, input.today);
     const row = byKey.get(bucket.key) ?? byAsOf.get(bucket.asOf);
     const rank = verifiedRank(row?.rank, row?.score);
     const score = row?.score == null ? null : Number(row.score);
+    // Pré-entrada só quando não há rank/score real (honors/trajetória de ciclos anteriores contam).
+    if (joined && bucket.asOf < joined && rank == null && (score == null || score <= 0)) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'prejoin' as const, rank: null, score: null };
+    }
     if (provisional) {
       return { key: bucket.key, label, asOf: bucket.asOf, state: 'provisional' as const, rank, score };
     }
@@ -904,6 +906,81 @@ export function evolutionStoryHint(delta: PositionDelta) {
   }
   const n = Math.abs(delta.amount ?? 0);
   return n === 1 ? 'Você desceu 1 posição no ranking.' : `Você desceu ${n} posições no ranking.`;
+}
+
+/**
+ * Menor period_start entre honors (carreira). null se vazio.
+ * Distinto de joinedAt do ciclo aberto — honors podem preceder o ciclo atual.
+ */
+export function earliestHonorStart(rows: readonly { start: string }[]) {
+  let earliest: string | null = null;
+  for (const row of rows) {
+    if (!row.start) {
+      continue;
+    }
+    const day = row.start.slice(0, 10);
+    if (earliest == null || day < earliest) {
+      earliest = day;
+    }
+  }
+  return earliest;
+}
+
+/**
+ * Início efetivo da participação competitiva: o mais antigo entre o ciclo aberto
+ * e o primeiro honor. Evita tratar conquistas de ciclos anteriores como “pré-entrada”.
+ */
+export function effectiveParticipationStart(
+  joinedAt: string | null | undefined,
+  earliestHonor: string | null | undefined,
+) {
+  const join = joinedAt ? joinedAt.slice(0, 10) : null;
+  const honor = earliestHonor ? earliestHonor.slice(0, 10) : null;
+  if (join && honor) {
+    return join < honor ? join : honor;
+  }
+  return join ?? honor;
+}
+
+/** Interpretação honestas: ciclo atual vs carreira com honors anteriores. */
+export function circleTenureCopy(joinedAt: string | null | undefined, earliestHonor: string | null) {
+  const joinDay = joinedAt ? joinedAt.slice(0, 10) : null;
+  if (!joinDay && !earliestHonor) {
+    return { primary: null as string | null, detail: null as string | null };
+  }
+  if (earliestHonor && joinDay && earliestHonor < joinDay) {
+    return {
+      primary: `Participação desde ${earliestHonor}`,
+      detail: `Ciclo atual desde ${joinDay} · conquistas anteriores ao retorno continuam válidas`,
+    };
+  }
+  if (joinDay) {
+    return {
+      primary: `Participação desde ${joinDay}`,
+      detail: 'Indicadores de sequência e tempo no pódio acumulam toda a participação',
+    };
+  }
+  return {
+    primary: earliestHonor ? `Participação desde ${earliestHonor}` : null,
+    detail: 'Indicadores de sequência e tempo no pódio acumulam toda a participação',
+  };
+}
+
+/** Tom do anel de constância: vermelho / verde / ouro / neutro. */
+export function constancyRingTone(percent: number | null): 'neutral' | 'red' | 'green' | 'gold' {
+  if (percent == null || !Number.isFinite(percent)) {
+    return 'neutral';
+  }
+  if (percent >= 100) {
+    return 'gold';
+  }
+  if (percent >= 70) {
+    return 'green';
+  }
+  if (percent >= 0) {
+    return 'red';
+  }
+  return 'neutral';
 }
 
 /** Resumo ao tocar um círculo da sequência. */

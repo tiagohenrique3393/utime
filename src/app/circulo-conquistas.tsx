@@ -32,16 +32,19 @@ import {
   alignTrajectoryToAxis,
   bestPodiumStreak,
   buildConstancyUnits,
-  closedPeriodsPhrase,
+  circleTenureCopy,
   comparativeDeltaHint,
   comparativeDeltaLabel,
   constancyHistoryKind,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancyRingTone,
   constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
   currentPodiumStreak,
+  earliestHonorStart,
+  effectiveParticipationStart,
   evolutionPeriodTitle,
   evolutionStoryHint,
   intraPeriodEvolution,
@@ -179,6 +182,7 @@ export default function CircleHistoryScreen() {
       setHistory(all);
       setJoinedAt(state.joinedAt);
       setNotice('');
+      const participationSince = effectiveParticipationStart(state.joinedAt, earliestHonorStart(all));
 
       const deltas: Record<CirclePeriod, ReturnType<typeof rankDelta>> = {
         semana: rankDelta(null, null),
@@ -270,7 +274,7 @@ export default function CircleHistoryScreen() {
               buckets,
               series: seriesMapped,
               today,
-              joinedAt: state.joinedAt,
+              joinedAt: participationSince,
               periodStartDay: selectedStart,
             }),
           );
@@ -305,7 +309,7 @@ export default function CircleHistoryScreen() {
               buckets,
               series: [],
               today,
-              joinedAt: state.joinedAt,
+              joinedAt: participationSince,
               periodStartDay: selectedStart,
             }),
           );
@@ -356,11 +360,15 @@ export default function CircleHistoryScreen() {
   );
   const periodsOnPodium = totalPodiumWeeks(streakSource.map((row) => ({ position: row.position, score: row.score })));
   const constancyRate = constancyRateFromUnits(constancyUnits);
+  const ringTone = constancyRingTone(constancyRate.percent);
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const selected = constancyUnits.find((unit) => unit.key === selectedUnit) ?? null;
   const todayStart = periodStart(kind, todayKey());
   const atCurrent = start === todayStart;
   const showPeriodNav = tab === 'constancia' || tab === 'evolucao';
+  const careerStart = earliestHonorStart(history);
+  const tenure = circleTenureCopy(joinedAt, careerStart);
+  const streakUnitKind = historyKind;
 
   const yearGrid = kind === 'ano' && tab === 'constancia';
 
@@ -517,9 +525,9 @@ export default function CircleHistoryScreen() {
             </View>
           </View>
 
-          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos (escopo Geral)`}</Text>
+          <Text style={styles.filterHint}>Somente períodos já encerrados · ranking geral</Text>
           {liveRank != null && onPodium(liveRank, liveScore) ? (
-            <Text style={styles.provisionalNote}>O período atual no pódio é provisório e ainda não entra no total.</Text>
+            <Text style={styles.provisionalNote}>O período atual no pódio ainda é provisório e não entra no total.</Text>
           ) : null}
         </View>
       ) : null}
@@ -536,6 +544,7 @@ export default function CircleHistoryScreen() {
               }
               showSubtitle={false}
               size={148}
+              tone={ringTone}
             />
             <View style={styles.constancyCopy}>
               <Text style={styles.constancyTitle}>SUA CONSTÂNCIA NO RANKING</Text>
@@ -595,26 +604,28 @@ export default function CircleHistoryScreen() {
             <View style={styles.statCard}>
               <CircleMark name="calendar" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakNow) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, streakNow) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="trophy" size={16} color={metal.goldHot} />
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakBest) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, streakBest) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="clock" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, periodsOnPodium) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, periodsOnPodium) : '—'}</Text>
             </View>
           </View>
+          <Text style={styles.statCaption}>Sequência e tempo no pódio: acumulado em toda a participação</Text>
 
           <InfoCard
             title="O QUE É CONSTÂNCIA?"
             body="É a regularidade com que você fecha períodos no pódio (1º–3º com pontuação). Não mede conclusão de hábitos — só presença competitiva em períodos elegíveis já encerrados."
           />
-          <Text style={styles.filterHint}>{`Anel: ${periodLabel(kind, start)} · streaks usam honors pessoais fechados`}</Text>
-          {joinedAt ? <Text style={styles.filterHint}>{`Entrada no Círculo: ${joinedAt.slice(0, 10)} · unidades anteriores não entram na taxa.`}</Text> : null}
+          {tenure.primary ? <Text style={styles.filterHint}>{tenure.primary}</Text> : null}
+          {tenure.detail ? <Text style={styles.filterHint}>{tenure.detail}</Text> : null}
+          <Text style={styles.filterHint}>{`Taxa do período · ${periodLabel(kind, start)}`}</Text>
         </View>
       ) : null}
 
@@ -639,6 +650,7 @@ export default function CircleHistoryScreen() {
                 {comparativeDeltaLabel(evoDelta)}
               </Text>
               <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
+              <Text style={styles.evoDeltaHint}>Variação dentro deste período (não é o comparativo abaixo).</Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
@@ -653,7 +665,7 @@ export default function CircleHistoryScreen() {
             <CircleTrajectoryChart points={points} building={building} period={kind} fillArea />
           </View>
 
-          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR FECHADO</Text>
+          <Text style={styles.deltaSectionLabel}>COMPARATIVO COM O PERÍODO ANTERIOR ENCERRADO</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
               const delta = periodDeltas[item.id];
@@ -736,7 +748,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#14120F',
     boxShadow: '0 0 16px rgba(232, 200, 142, 0.42)',
   },
-  tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
+  tabLabel: {
+    color: palette.muted,
+    fontFamily: fonts.display,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
   tabLabelOn: { color: palette.textChampagne },
   segments: {
     marginTop: 14,
@@ -748,9 +766,27 @@ const styles = StyleSheet.create({
     padding: 4,
     gap: 4,
   },
-  segment: { flex: 1, minHeight: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { borderWidth: 1, borderColor: palette.champagne, backgroundColor: '#14120F', boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)' },
-  segmentLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 13, letterSpacing: 1.1 },
+  segment: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmentOn: {
+    borderColor: palette.champagne,
+    backgroundColor: '#14120F',
+    boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)',
+  },
+  segmentLabel: {
+    color: palette.muted,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 1.1,
+    textAlign: 'center',
+  },
   segmentLabelOn: { color: palette.textChampagne },
   scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
   scopeChip: {
@@ -759,10 +795,15 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: 1,
     borderColor: palette.line,
+    backgroundColor: 'rgba(8,8,10,0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  scopeChipOn: { borderColor: palette.champagne, backgroundColor: '#14120F' },
+  scopeChipOn: {
+    borderColor: palette.champagne,
+    backgroundColor: '#14120F',
+    boxShadow: '0 0 12px rgba(232, 200, 142, 0.28)',
+  },
   scopeLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
   scopeLabelOn: { color: palette.textChampagne },
   notice: { marginTop: 14, color: palette.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
@@ -922,6 +963,13 @@ const styles = StyleSheet.create({
   },
   statValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 15, lineHeight: 18, textAlign: 'center' },
   statLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 9, letterSpacing: 0.6, textAlign: 'center' },
+  statCaption: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
+  },
   infoCard: {
     borderRadius: 16,
     borderWidth: 1,

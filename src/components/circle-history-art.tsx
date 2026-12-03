@@ -4,6 +4,7 @@ import Svg, {
   Circle,
   Defs,
   LinearGradient,
+  Path,
   RadialGradient,
   Stop,
   SvgXml,
@@ -318,16 +319,31 @@ export function HistoryPodiumStage({
   return stage;
 }
 
+function ringStrokeStops(tone: 'neutral' | 'red' | 'green' | 'gold') {
+  if (tone === 'red') {
+    return { a: '#FFD0D0', b: '#E07A7A', c: '#8A3030', glow: 'rgba(224,122,122,0.85)', track: 'rgba(224,122,122,0.22)' };
+  }
+  if (tone === 'green') {
+    return { a: '#D8FFE8', b: '#3DDC84', c: '#1A7A48', glow: 'rgba(61,220,132,0.85)', track: 'rgba(61,220,132,0.22)' };
+  }
+  if (tone === 'gold') {
+    return { a: '#FFFDF6', b: '#F0D78C', c: '#C9A045', glow: 'rgba(240,215,140,0.9)', track: 'rgba(232,200,142,0.22)' };
+  }
+  return { a: '#C4BEB6', b: '#6F6A64', c: '#3A3834', glow: 'rgba(164,161,154,0.35)', track: 'rgba(164,161,154,0.2)' };
+}
+
 export function ConstancyRing({
   percent,
   subtitle,
   showSubtitle = true,
   size = 168,
+  tone = 'gold',
 }: {
   percent: number | null;
   subtitle: string;
   showSubtitle?: boolean;
   size?: number;
+  tone?: 'neutral' | 'red' | 'green' | 'gold';
 }) {
   const reactId = useId();
   const scope = `ring-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -335,32 +351,38 @@ export function ConstancyRing({
   const scale = size / 168;
   const r = 58 * scale;
   const c = 2 * Math.PI * r;
-  const dash = (value / 100) * c;
+  const dash = tone === 'neutral' ? 0 : (value / 100) * c;
   const label = percent == null ? '—' : `${Math.round(percent)}%`;
   const cx = size / 2;
   const coreId = `${scope}-core`;
   const strokeId = `${scope}-stroke`;
+  const palette = ringStrokeStops(tone);
+  const showStar = tone === 'gold' && percent != null && percent >= 100;
 
   if (Platform.OS === 'web') {
+    const starMark = showStar
+      ? `<circle cx="${cx}" cy="${cx - 26 * scale}" r="${3.2 * scale}" fill="#FFF6DC"/><path d="M${cx - 7 * scale} ${cx - 22 * scale} L${cx} ${cx - 32 * scale} L${cx + 7 * scale} ${cx - 22 * scale}" fill="none" stroke="#FFF6DC" stroke-width="${1.4 * scale}" stroke-linecap="round"/>`
+      : '';
     const svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <defs>
         <radialGradient id="${coreId}" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#FFF8E8" stop-opacity="0.34"/>
-          <stop offset="42%" stop-color="#F0D78C" stop-opacity="0.14"/>
+          <stop offset="0%" stop-color="${palette.a}" stop-opacity="0.28"/>
+          <stop offset="42%" stop-color="${palette.b}" stop-opacity="0.12"/>
           <stop offset="100%" stop-color="#050505" stop-opacity="0"/>
         </radialGradient>
         <linearGradient id="${strokeId}" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#FFFDF6"/>
-          <stop offset="40%" stop-color="#F0D78C"/>
-          <stop offset="100%" stop-color="#C9A045"/>
+          <stop offset="0%" stop-color="${palette.a}"/>
+          <stop offset="45%" stop-color="${palette.b}"/>
+          <stop offset="100%" stop-color="${palette.c}"/>
         </linearGradient>
       </defs>
       <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#${coreId})"/>
-      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(232,200,142,0.2)" stroke-width="${13 * scale}"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${palette.track}" stroke-width="${13 * scale}"/>
       <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#${strokeId})" stroke-width="${12 * scale}" stroke-linecap="round"
         stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"
-        style="filter: drop-shadow(0 0 18px rgba(240,215,140,0.9))"/>
-      <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="rgba(240,215,140,0.28)" stroke-width="${1.4 * scale}"/>
+        style="filter: drop-shadow(0 0 16px ${palette.glow})"/>
+      <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="${palette.track}" stroke-width="${1.4 * scale}"/>
+      ${starMark}
       <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
     </svg>`;
     return (
@@ -385,7 +407,7 @@ export function ConstancyRing({
             width: size,
             height: size,
             backgroundColor: 'transparent',
-            shadowColor: 'rgba(240,215,140,0.95)',
+            shadowColor: palette.glow,
             shadowOpacity: 0.75,
             shadowRadius: 18 * scale,
             shadowOffset: { width: 0, height: 0 },
@@ -395,18 +417,18 @@ export function ConstancyRing({
         <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
           <Defs>
             <RadialGradient id={coreId} cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor="#FFF8E8" stopOpacity={0.34} />
-              <Stop offset="42%" stopColor="#F0D78C" stopOpacity={0.14} />
+              <Stop offset="0%" stopColor={palette.a} stopOpacity={0.28} />
+              <Stop offset="42%" stopColor={palette.b} stopOpacity={0.12} />
               <Stop offset="100%" stopColor="#050505" stopOpacity={0} />
             </RadialGradient>
             <LinearGradient id={strokeId} x1="0" y1="0" x2="1" y2="1">
-              <Stop offset="0%" stopColor="#FFFDF6" />
-              <Stop offset="40%" stopColor="#F0D78C" />
-              <Stop offset="100%" stopColor="#C9A045" />
+              <Stop offset="0%" stopColor={palette.a} />
+              <Stop offset="45%" stopColor={palette.b} />
+              <Stop offset="100%" stopColor={palette.c} />
             </LinearGradient>
           </Defs>
           <Circle cx={cx} cy={cx} r={74 * scale} fill={`url(#${coreId})`} />
-          <Circle cx={cx} cy={cx} r={r} fill="none" stroke="rgba(232,200,142,0.2)" strokeWidth={13 * scale} />
+          <Circle cx={cx} cy={cx} r={r} fill="none" stroke={palette.track} strokeWidth={13 * scale} />
           <Circle
             cx={cx}
             cy={cx}
@@ -418,7 +440,19 @@ export function ConstancyRing({
             strokeDasharray={`${dash} ${Math.max(0.01, c - dash)}`}
             transform={`rotate(-90 ${cx} ${cx})`}
           />
-          <Circle cx={cx} cy={cx} r={46 * scale} fill="none" stroke="rgba(240,215,140,0.28)" strokeWidth={1.4 * scale} />
+          <Circle cx={cx} cy={cx} r={46 * scale} fill="none" stroke={palette.track} strokeWidth={1.4 * scale} />
+          {showStar ? (
+            <>
+              <Circle cx={cx} cy={cx - 26 * scale} r={3.2 * scale} fill="#FFF6DC" />
+              <Path
+                d={`M${cx - 7 * scale} ${cx - 22 * scale} L${cx} ${cx - 32 * scale} L${cx + 7 * scale} ${cx - 22 * scale}`}
+                fill="none"
+                stroke="#FFF6DC"
+                strokeWidth={1.4 * scale}
+                strokeLinecap="round"
+              />
+            </>
+          ) : null}
           <SvgText
             x={cx}
             y={cx + 8 * scale}
@@ -460,15 +494,26 @@ export const historyMotionCss = `
   background: transparent !important;
   overflow: visible;
 }
+/* Sem border no wrapper — a borda única fica no Pressable (evita borda dupla). */
 .utime-hist-tab-on {
-  border: 1px solid rgba(240,215,140,0.95) !important;
-  background: linear-gradient(180deg, rgba(246,231,200,0.28) 0%, rgba(20,16,10,0.92) 48%, rgba(232,200,142,0.14) 100%) !important;
-  box-shadow: 0 0 18px rgba(232,200,142,0.45), inset 0 1px 0 rgba(255,243,208,0.4) !important;
+  background: linear-gradient(180deg, rgba(246,231,200,0.22) 0%, rgba(20,16,10,0.88) 52%, rgba(232,200,142,0.12) 100%) !important;
+  box-shadow: 0 0 16px rgba(232,200,142,0.38), inset 0 1px 0 rgba(255,243,208,0.28) !important;
+}
+.utime-hist-tab-on > div,
+.utime-hist-tab-on [role="button"] {
+  border-color: rgba(240,215,140,0.95) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 .utime-hist-seg-on {
-  border: 1px solid rgba(240,215,140,0.9) !important;
-  background: linear-gradient(180deg, rgba(246,231,200,0.22) 0%, rgba(14,12,9,0.92) 100%) !important;
-  box-shadow: 0 0 14px rgba(232,200,142,0.35) !important;
+  background: linear-gradient(180deg, rgba(246,231,200,0.18) 0%, rgba(14,12,9,0.9) 100%) !important;
+  box-shadow: 0 0 12px rgba(232,200,142,0.3) !important;
+}
+.utime-hist-seg-on > div,
+.utime-hist-seg-on [role="button"] {
+  border-color: rgba(240,215,140,0.92) !important;
+  background: transparent !important;
+  box-shadow: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   .utime-hist-stage, .utime-hist-trophy-gold, .utime-hist-ring, .utime-podium-flare { animation: none !important; }

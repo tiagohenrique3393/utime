@@ -21,6 +21,7 @@ import {
   comparativeDeltaLabel,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancyRingTone,
   constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
@@ -192,6 +193,7 @@ export default function CircleHistoryPreview() {
   const points = useMemo(() => fixtureTrajectory(kind, today, evoScenario), [kind, evoScenario]);
   const units = useMemo(() => fixtureConstancy(kind, scenario, today), [kind, scenario]);
   const rate = constancyRateFromUnits(units);
+  const ringTone = constancyRingTone(rate.percent);
   const liveRank = evoScenario === 'down' ? 4 : evoScenario === 'neutral' ? 2 : 1;
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const deltas = {
@@ -303,6 +305,7 @@ export default function CircleHistoryPreview() {
               subtitle={rate.percent == null ? 'SEM HISTÓRICO' : constancyRatePhrase(kind, rate)}
               showSubtitle={false}
               size={148}
+              tone={ringTone}
             />
             <View style={styles.constancyCopy}>
               <Text style={styles.constancyTitle}>SUA CONSTÂNCIA NO RANKING</Text>
@@ -403,13 +406,14 @@ export default function CircleHistoryPreview() {
                 {comparativeDeltaLabel(evoDelta)}
               </Text>
               <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
+              <Text style={styles.evoDeltaHint}>Variação dentro deste período (não é o comparativo abaixo).</Text>
             </View>
           </View>
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>SUA TRAJETÓRIA NO RANKING</Text>
             <CircleTrajectoryChart points={points} period={kind} fillArea />
           </View>
-          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR FECHADO</Text>
+          <Text style={styles.deltaSectionLabel}>COMPARATIVO COM O PERÍODO ANTERIOR ENCERRADO</Text>
           <View style={styles.deltaCards}>
             {(
               [

@@ -68,7 +68,7 @@ const rankingCss = `
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
-  filter: brightness(0.58) saturate(0.82) contrast(1.08);
+  filter: brightness(0.42) saturate(0.72) contrast(1.05);
   mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
   -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
 }
@@ -77,8 +77,8 @@ const rankingCss = `
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 62% 18%, rgba(255,243,208,0.28) 0%, rgba(232,200,142,0.08) 28%, transparent 58%),
-    linear-gradient(180deg, rgba(5,5,5,0.22) 0%, rgba(5,5,5,0.05) 16%, rgba(5,5,5,0.18) 46%, rgba(5,5,5,0.82) 78%, #050505 100%);
+    radial-gradient(ellipse at 62% 18%, rgba(255,243,208,0.14) 0%, rgba(232,200,142,0.04) 26%, transparent 54%),
+    linear-gradient(180deg, rgba(5,5,5,0.55) 0%, rgba(5,5,5,0.32) 14%, rgba(5,5,5,0.28) 40%, rgba(5,5,5,0.78) 72%, #050505 100%);
 }
 `;
 
