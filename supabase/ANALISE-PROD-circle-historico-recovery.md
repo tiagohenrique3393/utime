@@ -42,8 +42,17 @@ Regras preservadas na reconstrução: `circle_day_points`, membership window (`j
 ## Por que `circle_daily_ranks` NÃO é mandatório
 
 - Constância / Evolução do redesign operam no **período corrente** (trajectory) + **honors fechados** (history).
-- Reconstrução via events + frozen end é **precisa** e preserva scoring/leave/ties.
+- Reconstrução via events + frozen end é **precisa** (scope `todos`) e preserva scoring/leave/ties.
 - Tabela diária só faria sentido como cache multi-semana escalável — produto futuro; esboço em `APPLY-PROD-circle-historico-future-daily-series.sql` (**documentação only**).
+
+## Permanência Amigos (gap real — ver ANALISE permanence)
+
+- `circle_friends` é grafo **vivo** (hard DELETE; sem `revoked_at`).
+- Mesmo no path `use_frozen`, scope `amigos` refiltra `circle_results` com amigos **atuais** e re-`rank()`.
+- **PÓDIOS** (honors Gerais) e **CONSTÂNCIA** (`todos`) permanecem corretos sem `circle_daily_ranks`.
+- **EVOLUÇÃO Amigos** pode mudar retrospectivamente quando amizades mudam.
+- Solução sem duplicar ranks: soft-delete + `circle_are_friends_as_of` — `APPLY-PROD-circle-friends-as-of-DRAFT.sql` (**NÃO aplicar neste PR**).
+- Diagnose: `DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql`.
 
 ## Custo / cache (client)
 
@@ -62,3 +71,14 @@ Regras preservadas na reconstrução: `circle_day_points`, membership window (`j
 | Tabela `circle_daily_ranks` | **Não** | future-daily-series (não aplicar) |
 
 **Conclusão:** **NÃO** executar APPLY em produção para fechar o PR #36. Owner só cola diagnose / patches opcionais se quiser alinhamento backend score0.
+
+## Matemática client ↔ contrato (validação de código)
+
+| Regra | Client | SQL / honors |
+|---|---|---|
+| Constância % | `podium / (podium\|miss)`; denom 0 → null | Unidades fechadas avaliáveis; provisório/future/prejoin/unknown fora |
+| Troféus | `score > 0` e position 1–3 | `circle_results` honors; UI PÓDIOS filtra igual |
+| Empates | `rank()` (não dense) no SQL; client mostra position | Contrato `rank() over (order by score desc)` |
+| Evolução delta | `anterior − atual` (menor = melhor) | Board VS mesmo scope; trajectory intra-período |
+| score ≤ 0 | `verifiedRank` → null | Path frozen mantém score; client nulifica rank |
+| Scope Amigos | Mesma math; fetch com `scope` | Grafo vivo — ver permanence.md |
