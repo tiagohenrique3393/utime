@@ -31,6 +31,7 @@ const yearLabels = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET
 /**
  * Delta de posição: número menor = melhor.
  * 4º → 1º = +3 (subiu). Sem histórico prévio = none.
+ * evolução = posição_anterior − posição_selecionada.
  */
 export function rankDelta(initial: number | null | undefined, final: number | null | undefined): PositionDelta {
   if (initial == null || final == null || !Number.isFinite(initial) || !Number.isFinite(final) || initial < 1 || final < 1) {
@@ -53,6 +54,62 @@ export function rankDelta(initial: number | null | undefined, final: number | nu
     };
   }
   return { kind: 'same', amount: 0, label: 'MANTEVE' };
+}
+
+/**
+ * Fonte do rank do período anterior no board (Geral vs Amigos separados no fetch).
+ * - found: board anterior carregou e o usuário apareceu
+ * - absent: board anterior carregou e o usuário não estava (estreia)
+ * - unavailable: board anterior falhou / não há comparativo confiável
+ */
+export type PriorRankSource = 'found' | 'absent' | 'unavailable';
+
+/**
+ * Evolução compacta do strip do Ranking.
+ * Mesma matemática de `rankDelta` (anterior − atual); rótulos da UI do board.
+ */
+export function boardEvolution(
+  previous: number | null | undefined,
+  current: number | null | undefined,
+  priorSource: PriorRankSource,
+): PositionDelta {
+  if (current == null || !Number.isFinite(current) || current < 1) {
+    return { kind: 'none', amount: null, label: 'SEM COMPARATIVO' };
+  }
+  if (priorSource === 'unavailable') {
+    return { kind: 'none', amount: null, label: 'SEM COMPARATIVO' };
+  }
+  if (priorSource === 'absent' || previous == null || !Number.isFinite(previous) || previous < 1) {
+    return { kind: 'none', amount: null, label: 'ESTREIA NO RANKING' };
+  }
+  const amount = Math.trunc(previous) - Math.trunc(current);
+  if (amount > 0) {
+    return {
+      kind: 'up',
+      amount,
+      label: amount === 1 ? '↑ +1 POSIÇÃO' : `↑ +${amount} POSIÇÕES`,
+    };
+  }
+  if (amount < 0) {
+    const lost = Math.abs(amount);
+    return {
+      kind: 'down',
+      amount,
+      label: lost === 1 ? '↓ −1 POSIÇÃO' : `↓ −${lost} POSIÇÕES`,
+    };
+  }
+  return { kind: 'same', amount: 0, label: 'MANTEVE' };
+}
+
+/** Hint secundário do strip: relação ao período anterior (semana/mês/ano). */
+export function evolutionRelationHint(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'EM RELAÇÃO À SEMANA ANTERIOR';
+  }
+  if (kind === 'mes') {
+    return 'EM RELAÇÃO AO MÊS ANTERIOR';
+  }
+  return 'EM RELAÇÃO AO ANO ANTERIOR';
 }
 
 export function shortDeltaLabel(delta: PositionDelta) {

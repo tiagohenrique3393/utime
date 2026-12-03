@@ -3,6 +3,7 @@ import {
   alignTrajectoryToAxis,
   bestPodiumStreak,
   bestRank,
+  boardEvolution,
   buildTrajectoryPoints,
   chartPadX,
   closedPeriodsCountedPhrase,
@@ -12,6 +13,7 @@ import {
   deltaCardHint,
   evolutionDeltaHint,
   evolutionPeriodTitle,
+  evolutionRelationHint,
   intraPeriodEvolution,
   lastContiguousValidRun,
   onPodium,
@@ -68,6 +70,27 @@ assertEqual(rankDelta(100, 150).amount, -50, '100→150 = −50');
 assertEqual(rankDelta(100, 150).kind, 'down', '100→150 desce');
 assertEqual(rankDelta(42, 42).kind, 'same', '42→42 neutro');
 assertEqual(rankDelta(0, 1).kind, 'none', 'posição 0 inválida');
+
+// --- Board strip: evolução = anterior − atual; ESTREIA / SEM COMPARATIVO ---
+assertEqual(boardEvolution(4, 1, 'found').kind, 'up', 'board 4→1 sobe');
+assertEqual(boardEvolution(4, 1, 'found').amount, 3, 'board 4→1 = +3');
+assertEqual(boardEvolution(4, 1, 'found').label, '↑ +3 POSIÇÕES', 'board rótulo +3');
+assertEqual(boardEvolution(2, 1, 'found').label, '↑ +1 POSIÇÃO', 'board singular sobe');
+assertEqual(boardEvolution(1, 3, 'found').kind, 'down', 'board 1→3 desce');
+assertEqual(boardEvolution(1, 3, 'found').amount, -2, 'board 1→3 = −2');
+assertEqual(boardEvolution(1, 3, 'found').label, '↓ −2 POSIÇÕES', 'board rótulo desceu');
+assertEqual(boardEvolution(1, 2, 'found').label, '↓ −1 POSIÇÃO', 'board singular desce');
+assertEqual(boardEvolution(5, 5, 'found').kind, 'same', 'board manteve');
+assertEqual(boardEvolution(5, 5, 'found').label, 'MANTEVE', 'board rótulo manteve');
+assertEqual(boardEvolution(null, 1, 'absent').label, 'ESTREIA NO RANKING', 'estreia');
+assertEqual(boardEvolution(null, 1, 'absent').kind, 'none', 'estreia kind');
+assertEqual(boardEvolution(null, 2, 'unavailable').label, 'SEM COMPARATIVO', 'sem comparativo');
+assertEqual(boardEvolution(3, null, 'found').label, 'SEM COMPARATIVO', 'sem posição atual');
+assertEqual(boardEvolution(150, 100, 'found').amount, 50, 'board 150→100 = +50');
+assertEqual(boardEvolution(100, 150, 'found').amount, -50, 'board 100→150 = −50');
+assertEqual(evolutionRelationHint('semana'), 'EM RELAÇÃO À SEMANA ANTERIOR', 'hint semana');
+assertEqual(evolutionRelationHint('mes'), 'EM RELAÇÃO AO MÊS ANTERIOR', 'hint mês');
+assertEqual(evolutionRelationHint('ano'), 'EM RELAÇÃO AO ANO ANTERIOR', 'hint ano');
 
 assertEqual(evolutionPeriodTitle('semana'), 'EVOLUÇÃO NA SEMANA', 'título semana');
 assertEqual(evolutionPeriodTitle('mes'), 'EVOLUÇÃO NO MÊS', 'título mês');

@@ -3,7 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { circlePalette } from '@/components/circle-palette';
 
-type MarkName = 'crown' | 'trophy' | 'star' | 'search' | 'info' | 'plus' | 'share' | 'chevron' | 'chevronLeft' | 'check' | 'group';
+type MarkName = 'crown' | 'trophy' | 'star' | 'search' | 'info' | 'plus' | 'share' | 'chevron' | 'chevronLeft' | 'check' | 'group' | 'chart' | 'laurel';
 
 const stroke = {
   fill: 'none',
@@ -78,6 +78,30 @@ function webMark(name: MarkName, size: number, color: string) {
       createElement('path', { key: 'cb', d: 'M8.6 16.4c.5-2.5 1.8-3.7 3.4-3.7s2.9 1.2 3.4 3.7', ...common, strokeWidth: 1.4 }),
       createElement('circle', { key: 'r', cx: 17.6, cy: 9.2, r: 1.7, ...common, strokeWidth: 1.4 }),
       createElement('path', { key: 'rb', d: 'M14.8 16.2c.4-2 1.4-3 2.8-3s2.4 1 2.8 3', ...common, strokeWidth: 1.4 }),
+    ];
+  } else if (name === 'chart') {
+    body = [
+      createElement('path', { key: 'axis', d: 'M4.2 4.2v15.6h15.6', ...common, strokeWidth: 1.5 }),
+      createElement('path', { key: 'line', d: 'M6.4 15.2 10.2 10.8 13.4 12.6 19 6.8', ...common, strokeWidth: 1.7 }),
+      createElement('circle', { key: 'a', cx: 6.4, cy: 15.2, r: 1.1, fill: color, stroke: 'none' }),
+      createElement('circle', { key: 'b', cx: 10.2, cy: 10.8, r: 1.1, fill: color, stroke: 'none' }),
+      createElement('circle', { key: 'c', cx: 13.4, cy: 12.6, r: 1.1, fill: color, stroke: 'none' }),
+      createElement('circle', { key: 'd', cx: 19, cy: 6.8, r: 1.1, fill: color, stroke: 'none' }),
+    ];
+  } else if (name === 'laurel') {
+    body = [
+      createElement('path', {
+        key: 'left',
+        d: 'M11.2 20.4c-4.2-1.2-6.8-4.6-7.4-8.8 2.6.2 5 .8 6.6 2.2-1.8-2.4-2.2-5.2-1.6-8.2 2.8 1.8 4.2 4.4 4.4 7.4',
+        ...common,
+        strokeWidth: 1.35,
+      }),
+      createElement('path', {
+        key: 'right',
+        d: 'M12.8 20.4c4.2-1.2 6.8-4.6 7.4-8.8-2.6.2-5 .8-6.6 2.2 1.8-2.4 2.2-5.2 1.6-8.2-2.8 1.8-4.2 4.4-4.4 7.4',
+        ...common,
+        strokeWidth: 1.35,
+      }),
     ];
   } else {
     body = createElement('path', { d: 'm9.5 5 7 7-7 7', ...common, strokeWidth: 1.7 });
