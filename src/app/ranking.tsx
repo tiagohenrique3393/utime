@@ -226,7 +226,7 @@ export default function CircleScreen() {
   const todayStart = start ? periodStart(kind, today) : '';
 
   return (
-    <AppScreen width="narrow" backgroundColor={page} backdrop={<CirclePlanet footing={scope === 'amigos'} />} onNearEnd={() => loadMore.current()}>
+    <AppScreen width="narrow" backgroundColor={page} backdrop={<CirclePlanet footing={scope === 'amigos'} cinematic />} onNearEnd={() => loadMore.current()}>
       {access.plan === 'unknown' || (access.plan === 'premium' && mode === 'loading') ? <Text style={{ marginTop: 28, color: ui.muted, fontFamily: fonts.text }}>{access.notice || 'Carregando o Círculo.'}</Text> : null}
       {access.plan === 'premium' && mode === 'circle' && start ? (
         <CircleBoard
