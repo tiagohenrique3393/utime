@@ -38,9 +38,9 @@ const platformSvg = `
       <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
   </defs>
-  <ellipse cx="260" cy="152" rx="228" ry="22" fill="url(#orbitFloor)"/>
+  <ellipse cx="260" cy="152" rx="236" ry="24" fill="url(#orbitFloor)"/>
   <path d="M42 102 C42 102 88 128 260 128 C432 128 478 102 478 102 L458 118 C458 118 416 142 260 142 C104 142 62 118 62 118 Z" fill="url(#orbitSide)"/>
-  <ellipse cx="260" cy="98" rx="218" ry="38" fill="url(#orbitDeck)" stroke="url(#orbitRim)" stroke-width="2.6" filter="url(#orbitGlow)"/>
+  <ellipse cx="260" cy="98" rx="218" ry="38" fill="url(#orbitDeck)" stroke="url(#orbitRim)" stroke-width="2.8" filter="url(#orbitGlow)"/>
   <ellipse cx="260" cy="94" rx="188" ry="30" fill="none" stroke="#E8C88E" stroke-opacity="0.5" stroke-width="1.5"/>
   <ellipse cx="260" cy="92" rx="148" ry="22" fill="rgba(232,200,142,0.07)" stroke="#F0D78C" stroke-opacity="0.78" stroke-width="1.9"/>
   <ellipse cx="260" cy="90" rx="96" ry="13" fill="rgba(240,215,140,0.14)" stroke="#FFF3D0" stroke-opacity="0.9" stroke-width="1.5"/>
@@ -148,7 +148,7 @@ export function PodiumHorizonFlare() {
       pointerEvents: 'none',
       zIndex: 0,
       background:
-        'radial-gradient(ellipse at 50% 38%, rgba(255,243,208,0.55) 0%, rgba(240,215,140,0.28) 26%, rgba(201,160,69,0.14) 48%, rgba(5,5,5,0) 72%)',
+        'radial-gradient(ellipse at 50% 38%, rgba(255,248,232,0.7) 0%, rgba(240,215,140,0.36) 24%, rgba(201,160,69,0.18) 46%, rgba(5,5,5,0) 74%)',
       filter: 'blur(0.5px)',
     },
   });

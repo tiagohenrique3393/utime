@@ -1,3 +1,4 @@
+-- Preferido: supabase/DIAGNOSE-PROD-circle-historico-READ-ONLY.sql (diagnóstico único consolidado).
 -- =============================================================================
 -- DIAGNÓSTICO ONLY — gaps de histórico para Constância / Evolução (NÃO APLICAR)
 -- Repo: utime | Feature: redesign histórico PÓDIOS / CONSTÂNCIA / EVOLUÇÃO
