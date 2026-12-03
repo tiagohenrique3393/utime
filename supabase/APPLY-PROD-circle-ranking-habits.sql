@@ -5,11 +5,20 @@
 --   * Trajetória: uma agregação de day_points (não N× scan completo via rank_as_of).
 --   * Board: ordem completa no backend; payload = topo 200 + janela ~10 ao redor do eu + eu.
 --   * set_config('utime.close_limit','2') antes de circle_close_elapsed (nunca omitir).
+--   * Amigos: circle_are_friends_as_of (requer APPLY-PROD-circle-friends-as-of.sql blocos 1–2).
 -- Idempotente. Não DELETE/TRUNCATE de dados. Não recalcula em massa históricos.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
 -- Executar o script inteiro de uma vez (SQL Editor = uma transação até o COMMIT).
 
 begin;
+
+do $dep$
+begin
+  if to_regprocedure('public.circle_are_friends_as_of(uuid,uuid,date)') is null then
+    raise exception 'UNIFIED BLOCKED: aplique APPLY-PROD-circle-friends-as-of.sql (blocos 1–2) antes';
+  end if;
+end;
+$dep$;
 
 -- ---------------------------------------------------------------------------
 -- Helper: rank oficial do caller até as_of.
