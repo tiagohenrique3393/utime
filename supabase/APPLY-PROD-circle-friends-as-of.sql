@@ -5,10 +5,11 @@
 -- ranks históricos sob scope amigos; novos amigos NÃO entram em períodos
 -- anteriores ao created_at da aresta.
 --
--- Ordem (≤3 blocos transacionais):
---   BLOCO 1 — schema temporal (revoked_at + multi-edge + índices + RLS)
---   BLOCO 2 — helper as_of + mutators (accept/remove/search active-only)
---   BLOCO 3 — RPCs circle_rank_as_of / circle_board / circle_trajectory
+-- Ordem (≤3 blocos transacionais) — preferir arquivos separados no mobile:
+--   BLOCO 1 — APPLY-PROD-circle-friends-as-of-01-schema.sql
+--   BLOCO 2 — APPLY-PROD-circle-friends-as-of-02-helper-rpc.sql
+--   BLOCO 3 — APPLY-PROD-circle-friends-as-of-03-board-rpc.sql
+-- Este arquivo monolítico permanece equivalente (blocos 1→2→3 abaixo).
 --
 -- Pré: DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql
 -- Pós: VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql

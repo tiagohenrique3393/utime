@@ -1,6 +1,6 @@
 # Permanência histórica — friends-as-of (PR #36)
 
-**Pacote SQL:** `APPLY-PROD-circle-friends-as-of.sql` (blocos 1→2→3)  
+**Pacote SQL:** `APPLY-PROD-circle-friends-as-of-01/02/03-*.sql` (ou monolítico `APPLY-PROD-circle-friends-as-of.sql`)  
 **Veredicto APPLY em produção neste agente:** **NÃO executado** (owner only)  
 **Risco crítico resolvido no contrato do repo:** escopo **Amigos** deixa de filtrar `circle_friends` vivo nas RPCs.
 
@@ -44,7 +44,7 @@
 ## Diagnóstico / verify / rollback
 
 - Pré: `DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql`
-- APPLY: `APPLY-PROD-circle-friends-as-of.sql`
+- APPLY: `APPLY-PROD-circle-friends-as-of-01-schema.sql` → `-02-helper-rpc.sql` → `-03-board-rpc.sql` (ou monolítico)
 - Pós: `VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql`
 - Rollback: `ROLLBACK-PROD-circle-friends-as-of.sql`
 - DRAFT antigo: `APPLY-PROD-circle-friends-as-of-DRAFT.sql` → ponteiro superseded

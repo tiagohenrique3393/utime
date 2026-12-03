@@ -1,10 +1,13 @@
 -- =============================================================================
--- SUPERSEDED — use APPLY-PROD-circle-friends-as-of.sql
+-- SUPERSEDED — use os APPLY split (mobile) ou o monolítico
 -- Este arquivo permanece só como ponteiro histórico do DRAFT documentado em #36.
 -- NÃO EXECUTAR. Pacote definitivo:
 --   1) DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql
---   2) APPLY-PROD-circle-friends-as-of.sql  (blocos 1→2→3)
+--   2a) APPLY-PROD-circle-friends-as-of-01-schema.sql
+--   2b) APPLY-PROD-circle-friends-as-of-02-helper-rpc.sql
+--   2c) APPLY-PROD-circle-friends-as-of-03-board-rpc.sql
+--      (ou monolítico APPLY-PROD-circle-friends-as-of.sql)
 --   3) VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql
 --   Rollback: ROLLBACK-PROD-circle-friends-as-of.sql
 -- =============================================================================
-select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of.sql — do not apply this DRAFT' as status;
+select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of-0{1,2,3}-*.sql — do not apply this DRAFT' as status;
