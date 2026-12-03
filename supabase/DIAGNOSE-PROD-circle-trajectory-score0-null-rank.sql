@@ -15,8 +15,10 @@
 -- select * from public.circle_trajectory('ano', date_trunc('year', public.circle_today())::date, 'todos');
 -- Esperado problemático: buckets com score = 0 e rank_position = 1.
 
--- 2) PATCH (só a expressão de retorno do rank em circle_trajectory)
--- Localizar no corpo da função o SELECT final de `mine` e trocar o rank por:
+-- 2) PATCH OPCIONAL (NÃO obrigatório para PR #36 — client já filtra)
+-- Preferir o script completo:
+--   supabase/APPLY-PROD-circle-trajectory-score0-null-rank.sql
+-- Ou localizar o SELECT final de `mine` e trocar o rank por:
 --
 --   case
 --     when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null

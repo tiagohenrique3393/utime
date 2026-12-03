@@ -3,7 +3,10 @@
 -- Repo: utime | Feature: histórico PÓDIOS / CONSTÂNCIA / EVOLUÇÃO
 -- =============================================================================
 -- STATUS: DOCUMENTAÇÃO + ESBOÇO — NÃO APLICAR EM PROD / NÃO RODAR NO EDITOR.
--- Este PR reutiliza circle_history / circle_trajectory / circle_board / circle_state.
+-- Veredicto PR #36: NÃO necessário. Reuso de circle_history / circle_trajectory /
+-- circle_board / circle_state / circle_rank_as_of cobre PÓDIOS/CONSTÂNCIA/EVOLUÇÃO.
+-- Ausência de circle_daily_ranks ≠ prova tabela mandatória — ver
+-- ANALISE-PROD-circle-historico-recovery.md.
 -- Só aplicar se produto decidir gravar ranks diários multi-semana além do período corrente.
 --
 -- Dependências:

@@ -626,6 +626,8 @@ begin
     case
       when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null
         then frozen_rank
+      when coalesce(mine.score, 0) <= 0
+        then null
       else mine.rk
     end,
     case

@@ -798,8 +798,8 @@ gap_summary as (
       'gaps',
       'S1–S4 históricos de meses passados',
       'WARN',
-      'function/query limit — só mês corrente na trajetória',
-      'cards MÊS usam circle_history(semana) fechado'
+      'RPC aceita period_start passado; UI pede só mês corrente (perf) — sem inventar S-buckets',
+      'cards MÊS usam circle_history(semana) fechado; ver ANALISE recovery'
     ),
     (
       'O_gap_scope_honors',
@@ -814,8 +814,8 @@ gap_summary as (
       'gaps',
       'SQL APPLY necessário para este redesign?',
       'PASS',
-      'NÃO — UI reusa history/trajectory/board/state existentes',
-      'diagnose only'
+      'NÃO — UI reusa history/trajectory/board/state/rank_as_of; daily_ranks não mandatório',
+      'ver ANALISE-PROD-circle-historico-recovery.md; score0 patch OPCIONAL'
     )
   ) as v(check_id, area, subject, verdict, detail, evidence)
 ),

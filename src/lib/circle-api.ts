@@ -44,6 +44,14 @@ export type CircleHonor = {
   closedAt: string;
 };
 
+export type CircleTrajectoryRow = {
+  key: string;
+  label: string;
+  asOf: string;
+  rank: number | null;
+  score: number;
+};
+
 type StateRow = {
   enrolled: boolean;
   handle: string | null;
@@ -92,6 +100,20 @@ type HonorRow = {
 };
 
 const emptyState = { enrolled: false, handle: '', joinedAt: null, alta: 0, media: 0, baixa: 0, ready: false, returning: false } satisfies CircleState;
+
+/** Cache curto em memória — evita reconsultar history/trajectory a cada troca de aba. */
+const HISTORY_CACHE_MS = 30_000;
+let historyCache: { at: number; rows: CircleHonor[] } | null = null;
+const trajectoryCache = new Map<string, { at: number; rows: CircleTrajectoryRow[] }>();
+
+function trajectoryCacheKey(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
+  return `${kind}|${start}|${scope}`;
+}
+
+export function clearCircleHistoryCaches() {
+  historyCache = null;
+  trajectoryCache.clear();
+}
 
 function friendRelation(row: PersonRow): FriendRelation {
   if (row.relation === 'friend' || row.relation === 'sent' || row.relation === 'received' || row.relation === 'none') {
@@ -177,15 +199,12 @@ export async function fetchCircleBoard(kind: CirclePeriod, start: string, scope:
   })) satisfies CircleEntry[];
 }
 
-export type CircleTrajectoryRow = {
-  key: string;
-  label: string;
-  asOf: string;
-  rank: number | null;
-  score: number;
-};
-
 export async function fetchCircleTrajectory(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
+  const key = trajectoryCacheKey(kind, start, scope);
+  const hit = trajectoryCache.get(key);
+  if (hit && Date.now() - hit.at < HISTORY_CACHE_MS) {
+    return hit.rows;
+  }
   const { data, error } = await supabase.rpc('circle_trajectory', {
     period_kind: kind,
     period_start: start,
@@ -194,19 +213,26 @@ export async function fetchCircleTrajectory(kind: CirclePeriod, start: string, s
   if (error) {
     throw error;
   }
-  return ((data ?? []) as TrajectoryRow[]).map((row) => ({
+  const rows = ((data ?? []) as TrajectoryRow[]).map((row) => ({
     key: row.bucket_key,
     label: row.bucket_label,
     asOf: typeof row.as_of === 'string' ? row.as_of.slice(0, 10) : String(row.as_of).slice(0, 10),
     rank: row.rank_position == null ? null : Number(row.rank_position),
     score: Number(row.score) || 0,
   })) satisfies CircleTrajectoryRow[];
+  trajectoryCache.set(key, { at: Date.now(), rows });
+  return rows;
 }
 
 export async function fetchCircleHistoryAll() {
+  if (historyCache && Date.now() - historyCache.at < HISTORY_CACHE_MS) {
+    return historyCache.rows;
+  }
   const kinds: CirclePeriod[] = ['semana', 'mes', 'ano'];
   const batches = await Promise.all(kinds.map((kind) => fetchCircleHistory(kind)));
-  return kinds.flatMap((kind, index) => batches[index] ?? []);
+  const rows = kinds.flatMap((kind, index) => batches[index] ?? []);
+  historyCache = { at: Date.now(), rows };
+  return rows;
 }
 
 export async function searchCircle(query: string) {

@@ -12,21 +12,20 @@
 --   * circle_state()           → joined_at (pré-entrada na sequência)
 --
 -- Gaps honestos (documentados; NÃO inventar dados no client):
---   1) Não há RPC de “todos os ranks diários históricos” além do período corrente
---      via circle_trajectory(semana, start, scope). Cards de sequência SEMANA usam
---      circle_history('semana'); o anel/timeline SEMANA usam buckets diários do
---      período atual. Grain diferente — intencional até existir série diária longa.
---   2) Buckets S1–S4 do MÊS vêm da trajetória do mês corrente; cards de
---      sequência/tempo no pódio no filtro MÊS usam semanas fechadas
---      (circle_history('semana')), não um arquivo de S-buckets de meses passados.
---   3) circle_trajectory com score 0 deve devolver rank NULL (ver
---      DIAGNOSE-PROD-circle-trajectory-score0-null-rank.sql). Rank 1 entre zeros
---      NÃO deve virar pódio/verde na constância.
---   4) Amigos vs Todos: trajetória/evolução já respeitam scope; pódios/constância
---      usam histórico do usuário (honors pessoais) — não há honors por scope.
+--   1) Não há storage de “todos os ranks diários históricos” multi-semana.
+--      circle_trajectory(semana, start) / circle_rank_as_of ACEITAM período passado
+--      (reconstrução events + frozen end). UI pede só o período corrente (perf).
+--      Cards SEMANA usam circle_history('semana'); anel = buckets do período atual.
+--   2) S1–S4: RPC aceita month_start passado; UI usa mês corrente. Cards MÊS usam
+--      semanas fechadas (circle_history('semana')) — NÃO substituir S-buckets por
+--      honors semanais no anel. Ver ANALISE-PROD-circle-historico-recovery.md.
+--   3) score 0 → rank NULL: client verifiedRank; patch backend OPCIONAL
+--      APPLY-PROD-circle-trajectory-score0-null-rank.sql (NÃO obrigatório).
+--   4) Amigos vs Todos: trajetória/evolução respeitam scope; pódios/constância =
+--      honors pessoais — não há honors por scope.
 --
--- Se no futuro for necessário series diárias multi-semana ou S-buckets históricos,
--- justificar RPC nova + RLS + America/Sao_Paulo — fora deste PR.
+-- Veredicto PR #36: SQL APPLY NÃO necessário. circle_daily_ranks NÃO mandatório.
+-- Tabela diária só se produto quiser arquivo multi-semana barato (futuro).
 -- =============================================================================
 
 -- A) RPCs presentes?
@@ -96,18 +95,19 @@ order by 1;
 -- =============================================================================
 -- | Necessidade                         | Classificação candidata              |
 -- |-------------------------------------|--------------------------------------|
--- | Ranks diários multi-semana longos   | missing storage (sem série diária)   |
--- | Week-as-of day close histórico      | query limit / só período corrente    |
--- | Month S-bucket closes passados      | function gap (só mês corrente)       |
--- | Year month-end ranks longos         | ok via circle_trajectory(ano) atual  |
+-- | Ranks diários multi-semana longos   | ok on-demand via trajectory/rank_as_of; storage só se perf exigir |
+-- | Week-as-of day close histórico      | ok via circle_trajectory(semana, past start) — UI usa corrente |
+-- | Month S-bucket closes passados      | ok via circle_trajectory(mes, past) — UI usa corrente          |
+-- | Year month-end ranks longos         | ok via circle_trajectory(ano)        |
 -- | Join / eligibility (joined_at)      | ok via circle_state                  |
 -- | Pre-implementation gaps             | unknown (neutro — nunca vermelho)    |
 -- | Current / best streak               | ok via circle_history fechado        |
 -- | Tempo no pódio                      | ok via circle_history fechado        |
 -- | Constancy %                         | ok (podium|miss ÷ elegíveis)         |
--- | Evolution comparatives              | ok via board + history prior         |
+-- | Evolution comparatives              | ok via board atual + board prior (mesmo scope) |
 -- | Geral vs Amigos history             | trajetória/evolução ok; pódios = user|
 -- | Pagination / LIMIT honors           | verificar close_limit / LIMIT 200    |
+-- | SQL APPLY para redesign?            | NÃO (ver ANALISE recovery)           |
 --
 -- H) joined_at / pré-entrada (amostra — descomentar se autenticado)
 -- select joined_at from public.circle_state(); -- se existir coluna/RPC equivalente

@@ -47,6 +47,7 @@ import {
   intraPeriodEvolution,
   onPodium,
   placeCounts,
+  previousPeriodStart,
   rankDelta,
   syncTrajectoryLastPoint,
   totalPodiumWeeks,
@@ -170,109 +171,143 @@ export default function CircleHistoryScreen() {
     const today = todayKey();
     const uid = getSessionUserId();
     try {
+      // History + state sempre (PÓDIOS / streaks). Cache curto no circle-api.
       const [all, state] = await Promise.all([fetchCircleHistoryAll(), fetchCircleState()]);
       setHistory(all);
       setJoinedAt(state.joinedAt);
       setNotice('');
 
+      const start = periodStart(kind, today);
       const deltas: Record<CirclePeriod, ReturnType<typeof rankDelta>> = {
         semana: rankDelta(null, null),
         mes: rankDelta(null, null),
         ano: rankDelta(null, null),
       };
 
-      await Promise.all(
-        (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
-          const start = periodStart(period, today);
-          try {
-            const board = await fetchCircleBoard(period, start, 'todos');
-            const mine = board.find((entry) => entry.userId === uid);
-            const closed = all
-              .filter((row) => row.kind === period)
-              .sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
-            const previous = closed[0];
-            deltas[period] = rankDelta(previous?.position ?? null, mine?.position ?? null);
-            if (period === kind) {
-              setLiveRank(mine?.position ?? null);
-              setLiveScore(mine?.score ?? 0);
-            }
-          } catch {
-            deltas[period] = rankDelta(null, null);
-          }
-        }),
-      );
-      setPeriodDeltas(deltas);
-
-      if (tab === 'evolucao' || tab === 'constancia') {
-        const start = periodStart(kind, today);
-        const buckets = trajectoryBuckets(kind, start, today);
-        const trajScope = tab === 'evolucao' ? scope : 'todos';
+      if (tab === 'podios') {
+        // Só board do período filtrado (nota provisória) — sem trajectory / 3× boards.
         try {
-          const series = await fetchCircleTrajectory(kind, start, trajScope);
-          const seriesMapped = series.map((row) => ({
-            key: row.key,
-            label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
-            asOf: row.asOf,
-            rank: row.rank,
-            score: row.score,
-          }));
-
-          if (tab === 'constancia') {
-            setConstancyUnits(
-              buildConstancyUnits({
-                kind,
-                buckets,
-                series: seriesMapped,
-                today,
-                joinedAt: state.joinedAt,
-                periodStartDay: start,
-              }),
-            );
-            setSelectedUnit(null);
-          }
-
-          if (tab === 'evolucao') {
-            const aligned = alignTrajectoryToAxis(buckets, seriesMapped, today);
-            const board = await fetchCircleBoard(kind, start, scope);
-            const mine = board.find((entry) => entry.userId === uid);
-            const lastLiveIndex = (() => {
-              for (let index = aligned.length - 1; index >= 0; index -= 1) {
-                if (aligned[index] && aligned[index]!.asOf <= today) {
-                  return index;
-                }
-              }
-              return -1;
-            })();
-            const synced =
-              lastLiveIndex >= 0
-                ? aligned.map((point, index) =>
-                    index === lastLiveIndex
-                      ? syncTrajectoryLastPoint([point], mine?.score && mine.score > 0 ? mine.position : null)[0]!
-                      : point,
-                  )
-                : aligned;
-            setPoints(synced);
-            setBuilding(synced.every((point) => point.rank == null));
-            setLiveRank(mine?.position ?? null);
-            setLiveScore(mine?.score ?? 0);
-          }
+          const board = await fetchCircleBoard(kind, start, 'todos');
+          const mine = board.find((entry) => entry.userId === uid);
+          setLiveRank(mine?.position ?? null);
+          setLiveScore(mine?.score ?? 0);
         } catch {
-          if (tab === 'constancia') {
-            setConstancyUnits(
-              buildConstancyUnits({
-                kind,
-                buckets,
-                series: [],
-                today,
-                joinedAt: state.joinedAt,
-                periodStartDay: start,
-              }),
-            );
-          }
-          if (tab === 'evolucao') {
-            setPoints(buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null })));
-            setBuilding(true);
-          }
+          setLiveRank(null);
+          setLiveScore(0);
+        }
+        setPeriodDeltas(deltas);
+        setLoading(false);
+        return;
+      }
+
+      let liveBoardPosition: number | null = null;
+      let liveBoardScore = 0;
+
+      if (tab === 'evolucao') {
+        // Comparativos VS: board atual + board período anterior no MESMO scope (como Ranking).
+        await Promise.all(
+          (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
+            const periodBegin = periodStart(period, today);
+            const priorBegin = previousPeriodStart(period, periodBegin);
+            try {
+              const [currentBoard, priorBoard] = await Promise.all([
+                fetchCircleBoard(period, periodBegin, scope),
+                fetchCircleBoard(period, priorBegin, scope).catch(() => null),
+              ]);
+              const mine = currentBoard.find((entry) => entry.userId === uid);
+              const prior = priorBoard?.find((entry) => entry.userId === uid);
+              deltas[period] = rankDelta(prior?.position ?? null, mine?.position ?? null);
+              if (period === kind) {
+                liveBoardPosition = mine?.position ?? null;
+                liveBoardScore = mine?.score ?? 0;
+                setLiveRank(liveBoardPosition);
+                setLiveScore(liveBoardScore);
+              }
+            } catch {
+              deltas[period] = rankDelta(null, null);
+            }
+          }),
+        );
+        setPeriodDeltas(deltas);
+      } else {
+        // Constância: honors pessoais; board só do kind ativo (provisional / live).
+        setPeriodDeltas(deltas);
+        try {
+          const board = await fetchCircleBoard(kind, start, 'todos');
+          const mine = board.find((entry) => entry.userId === uid);
+          liveBoardPosition = mine?.position ?? null;
+          liveBoardScore = mine?.score ?? 0;
+          setLiveRank(liveBoardPosition);
+          setLiveScore(liveBoardScore);
+        } catch {
+          setLiveRank(null);
+          setLiveScore(0);
+        }
+      }
+
+      const buckets = trajectoryBuckets(kind, start, today);
+      const trajScope = tab === 'evolucao' ? scope : 'todos';
+      try {
+        const series = await fetchCircleTrajectory(kind, start, trajScope);
+        const seriesMapped = series.map((row) => ({
+          key: row.key,
+          label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
+          asOf: row.asOf,
+          rank: row.rank,
+          score: row.score,
+        }));
+
+        if (tab === 'constancia') {
+          setConstancyUnits(
+            buildConstancyUnits({
+              kind,
+              buckets,
+              series: seriesMapped,
+              today,
+              joinedAt: state.joinedAt,
+              periodStartDay: start,
+            }),
+          );
+          setSelectedUnit(null);
+        }
+
+        if (tab === 'evolucao') {
+          const aligned = alignTrajectoryToAxis(buckets, seriesMapped, today);
+          const lastLiveIndex = (() => {
+            for (let index = aligned.length - 1; index >= 0; index -= 1) {
+              if (aligned[index] && aligned[index]!.asOf <= today) {
+                return index;
+              }
+            }
+            return -1;
+          })();
+          const official =
+            liveBoardScore > 0 && liveBoardPosition != null && liveBoardPosition >= 1 ? liveBoardPosition : null;
+          const synced =
+            lastLiveIndex >= 0
+              ? aligned.map((point, index) =>
+                  index === lastLiveIndex ? syncTrajectoryLastPoint([point], official)[0]! : point,
+                )
+              : aligned;
+          setPoints(synced);
+          setBuilding(synced.every((point) => point.rank == null));
+        }
+      } catch {
+        if (tab === 'constancia') {
+          setConstancyUnits(
+            buildConstancyUnits({
+              kind,
+              buckets,
+              series: [],
+              today,
+              joinedAt: state.joinedAt,
+              periodStartDay: start,
+            }),
+          );
+        }
+        if (tab === 'evolucao') {
+          setPoints(buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null })));
+          setBuilding(true);
         }
       }
     } catch (error) {
