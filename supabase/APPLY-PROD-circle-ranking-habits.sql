@@ -5,11 +5,20 @@
 --   * Trajetória: uma agregação de day_points (não N× scan completo via rank_as_of).
 --   * Board: ordem completa no backend; payload = topo 200 + janela ~10 ao redor do eu + eu.
 --   * set_config('utime.close_limit','2') antes de circle_close_elapsed (nunca omitir).
+--   * Amigos: circle_are_friends_as_of (requer APPLY-PROD-circle-friends-as-of.sql blocos 1–2).
 -- Idempotente. Não DELETE/TRUNCATE de dados. Não recalcula em massa históricos.
 -- America/Sao_Paulo via circle_today / period helpers existentes.
 -- Executar o script inteiro de uma vez (SQL Editor = uma transação até o COMMIT).
 
 begin;
+
+do $dep$
+begin
+  if to_regprocedure('public.circle_are_friends_as_of(uuid,uuid,date)') is null then
+    raise exception 'UNIFIED BLOCKED: aplique APPLY-PROD-circle-friends-as-of.sql (blocos 1–2) antes';
+  end if;
+end;
+$dep$;
 
 -- ---------------------------------------------------------------------------
 -- Helper: rank oficial do caller até as_of.
@@ -85,16 +94,7 @@ begin
         and (
           scope = 'todos'
           or result.user_id = uid
-          or (
-            exists (
-              select 1 from public.circle_friends friend
-              where friend.owner_id = uid and friend.friend_id = result.user_id
-            )
-            and exists (
-              select 1 from public.circle_friends back
-              where back.owner_id = result.user_id and back.friend_id = uid
-            )
-          )
+          or public.circle_are_friends_as_of(uid, result.user_id, cutoff)
         )
     ),
     ranked as (
@@ -154,16 +154,7 @@ begin
     left join points on points.user_id = members.user_id
     where scope = 'todos'
       or members.user_id = uid
-      or (
-        exists (
-          select 1 from public.circle_friends friend
-          where friend.owner_id = uid and friend.friend_id = members.user_id
-        )
-        and exists (
-          select 1 from public.circle_friends back
-          where back.owner_id = members.user_id and back.friend_id = uid
-        )
-      )
+      or public.circle_are_friends_as_of(uid, members.user_id, cutoff)
   ),
   ranked as (
     select
@@ -214,6 +205,7 @@ declare
   requested date := period_start;
   current_start date;
   period_finish date;
+  friends_day date;
 begin
   if uid is null then
     raise exception 'auth required';
@@ -241,6 +233,10 @@ begin
   perform set_config('utime.close_limit', '2', true);
   perform public.circle_close_elapsed();
   period_finish := public.circle_period_end(kind, requested);
+  friends_day := case
+    when requested < current_start then period_finish - 1
+    else least(today, period_finish - 1)
+  end;
   return query
   with members as (
     select membership.user_id, null::numeric as stored_score
@@ -287,16 +283,7 @@ begin
     left join points on points.user_id = members.user_id
     where scope = 'todos'
       or members.user_id = uid
-      or (
-        exists (
-          select 1 from public.circle_friends friend
-          where friend.owner_id = uid and friend.friend_id = members.user_id
-        )
-        and exists (
-          select 1 from public.circle_friends back
-          where back.owner_id = members.user_id and back.friend_id = uid
-        )
-      )
+      or public.circle_are_friends_as_of(uid, members.user_id, friends_day)
   ),
   ranked as (
     select
@@ -546,35 +533,31 @@ begin
     group by event.user_id, event.occurred_on
   ),
   visible_members as (
-    select members.user_id
-    from members
+    select bucket.ord, bucket.b_key, bucket.b_label, bucket.b_as_of, members.user_id
+    from bucket
+    cross join members
     where scope = 'todos'
       or members.user_id = uid
-      or (
-        exists (
-          select 1 from public.circle_friends friend
-          where friend.owner_id = uid and friend.friend_id = members.user_id
-        )
-        and exists (
-          select 1 from public.circle_friends back
-          where back.owner_id = members.user_id and back.friend_id = uid
-        )
-      )
+      or public.circle_are_friends_as_of(uid, members.user_id, bucket.b_as_of)
   ),
   cumulative as (
     select
-      bucket.ord,
-      bucket.b_key,
-      bucket.b_label,
-      bucket.b_as_of,
+      visible_members.ord,
+      visible_members.b_key,
+      visible_members.b_label,
+      visible_members.b_as_of,
       visible_members.user_id,
       coalesce(sum(day_scores.day_points), 0)::numeric as score
-    from bucket
-    cross join visible_members
+    from visible_members
     left join day_scores
       on day_scores.user_id = visible_members.user_id
-     and day_scores.occurred_on <= bucket.b_as_of
-    group by bucket.ord, bucket.b_key, bucket.b_label, bucket.b_as_of, visible_members.user_id
+     and day_scores.occurred_on <= visible_members.b_as_of
+    group by
+      visible_members.ord,
+      visible_members.b_key,
+      visible_members.b_label,
+      visible_members.b_as_of,
+      visible_members.user_id
   ),
   ranked as (
     select
@@ -608,6 +591,8 @@ begin
     case
       when period_closed and mine.ord = max_ord.last_ord and frozen_rank is not null
         then frozen_rank
+      when coalesce(mine.score, 0) <= 0
+        then null
       else mine.rk
     end,
     case

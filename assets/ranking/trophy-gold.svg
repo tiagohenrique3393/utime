@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 260" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+  <defs>
+    <linearGradient id="gCup" x1="0.1" y1="0" x2="0.95" y2="1">
+      <stop offset="0%" stop-color="#FFFDF8"/><stop offset="14%" stop-color="#FFF6DC"/><stop offset="36%" stop-color="#F2D78A"/>
+      <stop offset="58%" stop-color="#D4A84A"/><stop offset="78%" stop-color="#9A6E28"/><stop offset="100%" stop-color="#4A3010"/>
+    </linearGradient>
+    <linearGradient id="gShine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.98"/><stop offset="28%" stop-color="#FFF8E8" stop-opacity="0.55"/>
+      <stop offset="62%" stop-color="#F0D78C" stop-opacity="0.14"/><stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gRimLite" x1="0" y1="0.5" x2="1" y2="0.5">
+      <stop offset="0%" stop-color="#FFFDF6" stop-opacity="0"/><stop offset="18%" stop-color="#FFF8E8" stop-opacity="0.95"/>
+      <stop offset="50%" stop-color="#F0D78C" stop-opacity="0.35"/><stop offset="82%" stop-color="#FFF8E8" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#FFFDF6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFFDF6"/><stop offset="45%" stop-color="#F0D78C"/><stop offset="100%" stop-color="#7A5820"/></linearGradient>
+    <linearGradient id="gStem" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFF3D0"/><stop offset="35%" stop-color="#D4A84A"/><stop offset="100%" stop-color="#4A3010"/></linearGradient>
+    <linearGradient id="gKnob" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFFDF6"/><stop offset="45%" stop-color="#F0D78C"/><stop offset="100%" stop-color="#6A4818"/></linearGradient>
+    <linearGradient id="gPlinth" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#322818"/><stop offset="40%" stop-color="#16120C"/><stop offset="100%" stop-color="#050403"/></linearGradient>
+    <linearGradient id="gPlinthEdge" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FFF6DC" stop-opacity="1"/><stop offset="50%" stop-color="#E8C88E" stop-opacity="0.85"/><stop offset="100%" stop-color="#7A5A28" stop-opacity="0.6"/></linearGradient>
+    <radialGradient id="gHalo" cx="50%" cy="40%" r="58%"><stop offset="0%" stop-color="#FFFDF6" stop-opacity="0.72"/><stop offset="38%" stop-color="#F0D78C" stop-opacity="0.32"/><stop offset="100%" stop-color="#F0D78C" stop-opacity="0"/></radialGradient>
+    <radialGradient id="gFloor" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#FFF3D0" stop-opacity="0.55"/><stop offset="55%" stop-color="#E8C88E" stop-opacity="0.18"/><stop offset="100%" stop-color="#050505" stop-opacity="0"/></radialGradient>
+    <filter id="gSoft" x="-40%" y="-30%" width="180%" height="170%"><feGaussianBlur stdDeviation="4.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <filter id="gRimBlur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.4"/></filter>
+  </defs>
+  <ellipse cx="100" cy="250" rx="64" ry="11" fill="url(#gFloor)"/>
+  <path d="M44 214 H156 L147 248 H53 Z" fill="url(#gPlinth)" stroke="url(#gPlinthEdge)" stroke-width="1.6"/>
+  <path d="M50 214 H150 L143 230 H57 Z" fill="#1C1610" opacity="0.92"/>
+  <path d="M52 214 H148" stroke="#FFF3D0" stroke-opacity="0.55" stroke-width="1.2"/>
+  <rect x="76" y="184" width="48" height="32" rx="5" fill="url(#gStem)" stroke="#FFF3D0" stroke-opacity="0.4" stroke-width="1.1"/>
+  <path d="M70 184 H130 C126 200 114 210 100 210 C86 210 74 200 70 184Z" fill="#6A4A1E" opacity="0.75"/>
+  <ellipse cx="100" cy="76" rx="78" ry="78" fill="url(#gHalo)"/>
+  <path d="M50 46 H150 V96 C150 134 128 162 100 162 C72 162 50 134 50 96 Z" fill="url(#gCup)" filter="url(#gSoft)" stroke="#FFF8E8" stroke-opacity="0.72" stroke-width="1.8"/>
+  <path d="M50 48 H150" stroke="url(#gRimLite)" stroke-width="3.2" filter="url(#gRimBlur)"/>
+  <path d="M58 52 H90 C92 78 92 104 86 128 C72 130 62 110 56 86 V52 Z" fill="url(#gShine)"/>
+  <path d="M118 56 H138 C136 78 134 100 128 120" stroke="#FFFDF6" stroke-opacity="0.22" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+  <path d="M68 116 H132" stroke="#FFF8E8" stroke-opacity="0.28" stroke-width="1.3"/>
+  <path d="M50 56 H26 C15 56 9 66 9 78 C9 102 28 120 50 124" stroke="url(#gCup)" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M150 56 H174 C185 56 191 66 191 78 C191 102 172 120 150 124" stroke="url(#gCup)" stroke-width="10" stroke-linecap="round" fill="none"/>
+  <path d="M50 56 H26 C15 56 9 66 9 78 C9 102 28 120 50 124" stroke="#FFFDF6" stroke-opacity="0.38" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+  <path d="M150 56 H174 C185 56 191 66 191 78 C191 102 172 120 150 124" stroke="#FFFDF6" stroke-opacity="0.38" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+  <path d="M62 34 H138 C143 34 147 38 147 43 V54 H53 V43 C53 38 57 34 62 34 Z" fill="url(#gRim)" stroke="#C9A045" stroke-width="1.1"/>
+  <path d="M62 34 H138" stroke="#FFFDF6" stroke-opacity="0.65" stroke-width="1.4"/>
+  <circle cx="100" cy="26" r="10" fill="url(#gKnob)" stroke="#FFF8E8" stroke-width="1.4"/>
+  <path d="M100 11 V18" stroke="#FFF3D0" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="100" cy="9" r="2.8" fill="#FFFDF6"/>
+</svg>

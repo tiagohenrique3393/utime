@@ -1,0 +1,11 @@
+-- SUPERSEDED as sole apply path.
+-- DO NOT paste FIX/CONSOLIDATED monolith (~37–39KB) — mobile Supabase Editor truncates
+-- (root cause of prod VERIFY FAIL after bloco 1 only).
+--
+-- Apply FINAL PARTS in order (each independent TX, each <12KB):
+--   1) APPLY-PROD-circle-friends-as-of-FINAL-PART-A.sql  (helpers+mutators)
+--   2) APPLY-PROD-circle-friends-as-of-FINAL-PART-B.sql  (rank_as_of)
+--   3) APPLY-PROD-circle-friends-as-of-FINAL-PART-C.sql  (board+trajectory)
+-- Then: VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql → verdict PASS
+-- Legacy desktop-only monolith (not recommended): APPLY-PROD-circle-friends-as-of-FIX.sql
+-- Cloud Agent does NOT apply to prod.

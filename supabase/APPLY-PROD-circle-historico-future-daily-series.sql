@@ -1,0 +1,80 @@
+-- =============================================================================
+-- APPLY SCRIPT (NÃO EXECUTAR NESTE PR) — estratégia futura de série diária
+-- Repo: utime | Feature: histórico PÓDIOS / CONSTÂNCIA / EVOLUÇÃO
+-- =============================================================================
+-- STATUS: DOCUMENTAÇÃO + ESBOÇO — NÃO APLICAR EM PROD / NÃO RODAR NO EDITOR.
+-- Veredicto PR #36: NÃO necessário. Reuso de circle_history / circle_trajectory /
+-- circle_board / circle_state / circle_rank_as_of cobre PÓDIOS/CONSTÂNCIA/EVOLUÇÃO.
+-- Ausência de circle_daily_ranks ≠ prova tabela mandatória — ver
+-- ANALISE-PROD-circle-historico-recovery.md.
+-- Só aplicar se produto decidir gravar ranks diários multi-semana além do período corrente.
+--
+-- Dependências:
+--   * public.circle_today() / America/Sao_Paulo
+--   * public.circle_results + public.circle_closures (honors congelados)
+--   * RLS authenticated-only; SECURITY DEFINER com search_path fixo
+--
+-- Segurança:
+--   * Sem service_role no client
+--   * Função retorna só o próprio usuário (auth.uid())
+--   * Sem exposição de scores de terceiros além do já permitido em circle_board
+--
+-- Performance:
+--   * Índice (user_id, as_of_day) se criar tabela de série
+--   * LIMIT / paginação alinhada a close_limit existente
+--   * Nunca loopar close_elapsed em diagnóstico
+--
+-- Rollback:
+--   * DROP FUNCTION IF EXISTS public.circle_daily_rank_series(...);
+--   * DROP TABLE IF EXISTS public.circle_daily_ranks;  -- só se criada e vazia/migrável
+--
+-- Verify (após apply hipotético):
+--   * SELECT has_function_privilege('authenticated', 'circle_daily_rank_series(..)', 'EXECUTE');
+--   * Comparar rank de um as_of com circle_trajectory / honors congelados
+--   * Confirmar score 0 → rank NULL
+-- =============================================================================
+
+-- ESBOÇO (comentado — NÃO DESCOMENTAR PARA APLICAR NESTE PR):
+--
+-- create table if not exists public.circle_daily_ranks (
+--   user_id uuid not null references auth.users(id) on delete cascade,
+--   as_of_day date not null,
+--   scope text not null check (scope in ('todos','amigos')),
+--   rank_position integer null,
+--   score numeric not null default 0,
+--   recorded_at timestamptz not null default now(),
+--   primary key (user_id, as_of_day, scope)
+-- );
+--
+-- create index if not exists circle_daily_ranks_as_of_idx
+--   on public.circle_daily_ranks (as_of_day desc);
+--
+-- -- Trigger/job diário (America/Sao_Paulo) após close do dia:
+-- -- insert into circle_daily_ranks ...
+-- -- where score > 0; rank null quando score <= 0
+--
+-- create or replace function public.circle_daily_rank_series(
+--   p_from date,
+--   p_to date,
+--   p_scope text default 'todos'
+-- ) returns table (
+--   as_of date,
+--   rank_position integer,
+--   score numeric
+-- )
+-- language sql
+-- security definer
+-- set search_path = public
+-- as $$
+--   select d.as_of_day, d.rank_position, d.score
+--   from public.circle_daily_ranks d
+--   where d.user_id = auth.uid()
+--     and d.scope = p_scope
+--     and d.as_of_day between p_from and p_to
+--   order by d.as_of_day;
+-- $$;
+--
+-- revoke all on function public.circle_daily_rank_series(date, date, text) from public;
+-- grant execute on function public.circle_daily_rank_series(date, date, text) to authenticated;
+
+select 'APPLY-PROD-circle-historico-future-daily-series: DOCUMENTATION ONLY — do not apply' as status;

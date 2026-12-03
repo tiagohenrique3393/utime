@@ -21,8 +21,8 @@ const goldHot = '#F2C56A';
 const upTone = '#3DDC84';
 const downTone = '#E07A7A';
 const chartWidth = 320;
-/** Altura enxuta — ocupa largura; evita card vertical vazio. */
-const chartHeight = 108;
+/** Proporção próxima à referência: trajetória legível sem inflar o card. */
+const chartHeight = 132;
 const padY = 14;
 const labelBand = 18;
 
@@ -117,14 +117,27 @@ function pointX(index: number, count: number, padX: number) {
   return padX + (index * (chartWidth - padX * 2)) / (count - 1);
 }
 
+function areaPath(run: { x: number; y: number }[], baseline: number) {
+  if (run.length === 0) {
+    return '';
+  }
+  const line = monotoneCubicPath(run);
+  const first = run[0]!;
+  const last = run[run.length - 1]!;
+  return `${line} L ${last.x} ${baseline} L ${first.x} ${baseline} Z`;
+}
+
 export function CircleTrajectoryChart({
   points,
   building,
   period = 'semana',
+  fillArea = false,
 }: {
   points: readonly TrajectoryPoint[];
   building?: boolean;
   period?: CirclePeriod;
+  /** Conceito Evolução: fill dourado sob a linha (não usar no Ranking orbital). */
+  fillArea?: boolean;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -224,12 +237,33 @@ export function CircleTrajectoryChart({
               ),
             );
           }),
+          fillArea
+            ? node(
+                'defs',
+                { key: 'fill-defs' },
+                node(
+                  'linearGradient',
+                  { id: 'utimeEvoFill', x1: '0', y1: '0', x2: '0', y2: '1' },
+                  node('stop', { offset: '0%', stopColor: '#F0D78C', stopOpacity: 0.42 }),
+                  node('stop', { offset: '55%', stopColor: '#E8C88E', stopOpacity: 0.16 }),
+                  node('stop', { offset: '100%', stopColor: '#E8C88E', stopOpacity: 0 }),
+                ),
+              )
+            : null,
           ...runs.map((run, runIndex) => {
             const line = monotoneCubicPath(run);
+            const baseline = chartHeight - padY + 4;
             return node(
               'g',
               { key: `run-${runIndex}` },
-              // Glow sutil sob a linha (sem fill retangular até a base).
+              fillArea
+                ? node('path', {
+                    d: areaPath(run, baseline),
+                    fill: 'url(#utimeEvoFill)',
+                    stroke: 'none',
+                  })
+                : null,
+              // Glow sutil sob a linha (sem fill retangular até a base no Ranking).
               node('path', {
                 d: line,
                 fill: 'none',
@@ -254,7 +288,8 @@ export function CircleTrajectoryChart({
             }
             const isLast = point === last;
             const isActive = activeIndex === point.index;
-            const showDot = isLast || isActive;
+            const showDot = isLast || isActive || (fillArea && point.rank === 1);
+            const showPeakBadge = fillArea && point.rank === 1 && (isLast || isActive);
             return node(
               'g',
               {
@@ -268,6 +303,34 @@ export function CircleTrajectoryChart({
                 r: 12,
                 fill: 'transparent',
               }),
+              showPeakBadge
+                ? node(
+                    'g',
+                    { key: `peak-${index}` },
+                    node('rect', {
+                      x: point.x - 14,
+                      y: point.y - 22,
+                      width: 28,
+                      height: 14,
+                      rx: 4,
+                      fill: 'rgba(10,10,12,0.92)',
+                      stroke: goldHot,
+                      strokeWidth: 1,
+                    }),
+                    node(
+                      'text',
+                      {
+                        x: point.x,
+                        y: point.y - 12,
+                        fill: goldHot,
+                        fontSize: 9,
+                        fontFamily: 'Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif',
+                        textAnchor: 'middle',
+                      },
+                      '1º',
+                    ),
+                  )
+                : null,
               showDot
                 ? node('circle', {
                     cx: point.x,

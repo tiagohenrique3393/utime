@@ -1,20 +1,29 @@
 import { router, useFocusEffect, type Href } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { createElement, useCallback, useState } from 'react';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
+import {
+  ConstancyRing,
+  HistoryMiniTrophy,
+  HistoryPodiumStage,
+  HistoryTotalTrophy,
+  historyMotionCss,
+} from '@/components/circle-history-art';
 import { CircleMark } from '@/components/circle-icons';
 import { circlePalette as palette } from '@/components/circle-palette';
 import { CirclePlanet } from '@/components/circle-planet';
 import { CircleTrajectoryChart } from '@/components/circle-trajectory-chart';
+import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { useAccountPlan } from '@/lib/account-plan';
 import { getSessionUserId } from '@/lib/accounts';
-import { periodLabel, periodStart, type CirclePeriod } from '@/lib/circle';
+import { periodLabel, periodStart, shiftPeriod, type CirclePeriod } from '@/lib/circle';
 import {
   circleErrorMessage,
   fetchCircleBoard,
   fetchCircleHistoryAll,
+  fetchCircleState,
   fetchCircleTrajectory,
   type CircleHonor,
 } from '@/lib/circle-api';
@@ -22,21 +31,29 @@ import { ordinalPlace } from '@/lib/circle-rank';
 import {
   alignTrajectoryToAxis,
   bestPodiumStreak,
-  closedPeriodsCountedPhrase,
+  buildConstancyUnits,
   closedPeriodsPhrase,
+  comparativeDeltaHint,
+  comparativeDeltaLabel,
+  constancyHistoryKind,
+  constancyRateFromUnits,
+  constancyRatePhrase,
+  constancySequenceCaption,
+  constancyUnitSummary,
+  constancyUnitWord,
   currentPodiumStreak,
-  deltaCardHint,
-  evolutionDeltaHint,
   evolutionPeriodTitle,
+  evolutionStoryHint,
   intraPeriodEvolution,
   onPodium,
   placeCounts,
-  podiumRatePercent,
+  previousPeriodStart,
   rankDelta,
-  shortDeltaLabel,
   syncTrajectoryLastPoint,
   totalPodiumWeeks,
   trajectoryBuckets,
+  verifiedRank,
+  type ConstancyUnit,
   type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
 import { todayKey } from '@/lib/habit-day';
@@ -45,6 +62,7 @@ import { useRequireSession } from '@/lib/require-session';
 const page = '#050505';
 const metal = {
   gold: '#E8C88E',
+  goldHot: '#F0D78C',
   silver: '#C5C8CE',
   bronze: '#C48A5A',
   up: '#3DDC84',
@@ -75,17 +93,73 @@ function titleForTab(tab: HistoryTab) {
   return 'PÓDIOS';
 }
 
+function SequenceDot({
+  unit,
+  selected,
+  onPress,
+}: {
+  unit: ConstancyUnit;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const tone =
+    unit.state === 'podium'
+      ? metal.up
+      : unit.state === 'miss'
+        ? metal.down
+        : unit.state === 'provisional'
+          ? metal.goldHot
+          : 'rgba(164,161,154,0.45)';
+  const filled = unit.state === 'podium' || unit.state === 'miss' || unit.state === 'provisional';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={constancyUnitSummary(unit)}
+      onPress={onPress}
+      style={styles.seqItem}>
+      <View
+        style={[
+          styles.seqDot,
+          { borderColor: tone, backgroundColor: filled ? tone : 'transparent' },
+          selected && styles.seqDotSelected,
+          unit.state === 'provisional' && styles.seqDotProvisional,
+        ]}>
+        {unit.state === 'podium' ? <CircleMark name="check" size={14} color="#050505" /> : null}
+        {unit.state === 'miss' ? <Text style={styles.seqX}>✕</Text> : null}
+      </View>
+      <Text style={[styles.seqLabel, selected && styles.seqLabelOn]}>{unit.label}</Text>
+    </Pressable>
+  );
+}
+
+function InfoCard({ title, body }: { title: string; body: string }) {
+  return (
+    <View style={styles.infoCard}>
+      <View style={styles.infoHead}>
+        <CircleMark name="info" size={16} color={metal.gold} />
+        <Text style={styles.infoTitle}>{title}</Text>
+      </View>
+      <Text style={styles.infoBody}>{body}</Text>
+    </View>
+  );
+}
+
 export default function CircleHistoryScreen() {
   const signedIn = useRequireSession();
   const access = useAccountPlan();
+  const reduced = useReducedMotion();
   const [tab, setTab] = useState<HistoryTab>('podios');
   const [kind, setKind] = useState<CirclePeriod>('semana');
+  const [start, setStart] = useState(() => periodStart('semana', todayKey()));
   const [scope, setScope] = useState<'todos' | 'amigos'>('todos');
   const [history, setHistory] = useState<CircleHonor[]>([]);
   const [points, setPoints] = useState<TrajectoryPoint[]>([]);
+  const [constancyUnits, setConstancyUnits] = useState<ConstancyUnit[]>([]);
+  const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
   const [liveRank, setLiveRank] = useState<number | null>(null);
   const [liveScore, setLiveScore] = useState(0);
+  const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const [periodDeltas, setPeriodDeltas] = useState<Record<CirclePeriod, ReturnType<typeof rankDelta>>>({
     semana: rankDelta(null, null),
     mes: rankDelta(null, null),
@@ -98,9 +172,12 @@ export default function CircleHistoryScreen() {
     setLoading(true);
     const today = todayKey();
     const uid = getSessionUserId();
+    const selectedStart = start || periodStart(kind, today);
     try {
-      const all = await fetchCircleHistoryAll();
+      // History + state sempre (PÓDIOS / streaks). Cache curto no circle-api.
+      const [all, state] = await Promise.all([fetchCircleHistoryAll(), fetchCircleState()]);
       setHistory(all);
+      setJoinedAt(state.joinedAt);
       setNotice('');
 
       const deltas: Record<CirclePeriod, ReturnType<typeof rankDelta>> = {
@@ -109,48 +186,99 @@ export default function CircleHistoryScreen() {
         ano: rankDelta(null, null),
       };
 
-      await Promise.all(
-        (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
-          const start = periodStart(period, today);
-          try {
-            const board = await fetchCircleBoard(period, start, 'todos');
-            const mine = board.find((entry) => entry.userId === uid);
-            const closed = all
-              .filter((row) => row.kind === period)
-              .sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
-            const previous = closed[0];
-            deltas[period] = rankDelta(previous?.position ?? null, mine?.position ?? null);
-            if (period === kind) {
-              setLiveRank(mine?.position ?? null);
-              setLiveScore(mine?.score ?? 0);
-            }
-          } catch {
-            deltas[period] = rankDelta(null, null);
-          }
-        }),
-      );
-      setPeriodDeltas(deltas);
+      if (tab === 'podios') {
+        // Honors pessoais agregados; board só do período corrente (nota provisória).
+        const currentStart = periodStart(kind, today);
+        try {
+          const board = await fetchCircleBoard(kind, currentStart, 'todos');
+          const mine = board.find((entry) => entry.userId === uid);
+          setLiveRank(verifiedRank(mine?.position, mine?.score));
+          setLiveScore(mine?.score ?? 0);
+        } catch {
+          setLiveRank(null);
+          setLiveScore(0);
+        }
+        setPeriodDeltas(deltas);
+        setLoading(false);
+        return;
+      }
+
+      let liveBoardPosition: number | null = null;
+      let liveBoardScore = 0;
 
       if (tab === 'evolucao') {
-        const start = periodStart(kind, today);
-        const buckets = trajectoryBuckets(kind, start, today);
+        // Comparativos VS: board do período + anterior no MESMO scope (ativo = cursor navegável).
+        await Promise.all(
+          (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
+            const periodBegin = period === kind ? selectedStart : periodStart(period, today);
+            const priorBegin = previousPeriodStart(period, periodBegin);
+            try {
+              const [currentBoard, priorBoard] = await Promise.all([
+                fetchCircleBoard(period, periodBegin, scope),
+                fetchCircleBoard(period, priorBegin, scope).catch(() => null),
+              ]);
+              const mine = currentBoard.find((entry) => entry.userId === uid);
+              const prior = priorBoard?.find((entry) => entry.userId === uid);
+              deltas[period] = rankDelta(
+                verifiedRank(prior?.position, prior?.score),
+                verifiedRank(mine?.position, mine?.score),
+              );
+              if (period === kind) {
+                liveBoardScore = mine?.score ?? 0;
+                liveBoardPosition = verifiedRank(mine?.position, liveBoardScore);
+                setLiveRank(liveBoardPosition);
+                setLiveScore(liveBoardScore);
+              }
+            } catch {
+              deltas[period] = rankDelta(null, null);
+            }
+          }),
+        );
+        setPeriodDeltas(deltas);
+      } else {
+        // Constância: honors pessoais nos cards; anel/trajetória no período selecionado.
+        setPeriodDeltas(deltas);
         try {
-          const series = await fetchCircleTrajectory(kind, start, scope);
-          // Eixo completo + só ranks verificáveis (score>0); buracos/futuro = null.
-          const aligned = alignTrajectoryToAxis(
-            buckets,
-            series.map((row) => ({
-              key: row.key,
-              label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
-              asOf: row.asOf,
-              rank: row.rank,
-              score: row.score,
-            })),
-            today,
-          );
-          const board = await fetchCircleBoard(kind, start, scope);
+          const board = await fetchCircleBoard(kind, selectedStart, 'todos');
           const mine = board.find((entry) => entry.userId === uid);
-          // Só sincroniza o último bucket ≤ hoje — não espalha a posição atual para meses/dias anteriores.
+          liveBoardScore = mine?.score ?? 0;
+          liveBoardPosition = verifiedRank(mine?.position, liveBoardScore);
+          setLiveRank(liveBoardPosition);
+          setLiveScore(liveBoardScore);
+        } catch {
+          setLiveRank(null);
+          setLiveScore(0);
+        }
+      }
+
+      const buckets = trajectoryBuckets(kind, selectedStart, today);
+      const trajScope = tab === 'evolucao' ? scope : 'todos';
+      try {
+        const series = await fetchCircleTrajectory(kind, selectedStart, trajScope);
+        const seriesMapped = series.map((row) => ({
+          key: row.key,
+          label: row.label,
+          asOf: row.asOf,
+          rank: row.rank,
+          score: row.score,
+        }));
+
+        if (tab === 'constancia') {
+          setConstancyUnits(
+            buildConstancyUnits({
+              kind,
+              buckets,
+              series: seriesMapped,
+              today,
+              joinedAt: state.joinedAt,
+              periodStartDay: selectedStart,
+            }),
+          );
+          setSelectedUnit(null);
+        }
+
+        if (tab === 'evolucao') {
+          const aligned = alignTrajectoryToAxis(buckets, seriesMapped, today);
           const lastLiveIndex = (() => {
             for (let index = aligned.length - 1; index >= 0; index -= 1) {
               if (aligned[index] && aligned[index]!.asOf <= today) {
@@ -159,19 +287,30 @@ export default function CircleHistoryScreen() {
             }
             return -1;
           })();
+          const official = verifiedRank(liveBoardPosition, liveBoardScore);
           const synced =
             lastLiveIndex >= 0
               ? aligned.map((point, index) =>
-                  index === lastLiveIndex
-                    ? syncTrajectoryLastPoint([point], mine?.score && mine.score > 0 ? mine.position : null)[0]!
-                    : point,
+                  index === lastLiveIndex ? syncTrajectoryLastPoint([point], official)[0]! : point,
                 )
               : aligned;
           setPoints(synced);
           setBuilding(synced.every((point) => point.rank == null));
-          setLiveRank(mine?.position ?? null);
-          setLiveScore(mine?.score ?? 0);
-        } catch {
+        }
+      } catch {
+        if (tab === 'constancia') {
+          setConstancyUnits(
+            buildConstancyUnits({
+              kind,
+              buckets,
+              series: [],
+              today,
+              joinedAt: state.joinedAt,
+              periodStartDay: selectedStart,
+            }),
+          );
+        }
+        if (tab === 'evolucao') {
           setPoints(buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null })));
           setBuilding(true);
         }
@@ -182,7 +321,7 @@ export default function CircleHistoryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [kind, scope, tab]);
+  }, [kind, scope, start, tab]);
 
   useFocusEffect(
     useCallback(() => {
@@ -207,21 +346,28 @@ export default function CircleHistoryScreen() {
 
   const byKind = history.filter((row) => row.kind === kind);
   const counts = placeCounts(byKind.map((row) => ({ position: row.position, score: row.score })));
-  const closedRows = [...byKind].sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
-  const streakNow = currentPodiumStreak(closedRows.map((row) => ({ position: row.position, score: row.score })));
+  const historyKind = constancyHistoryKind(kind);
+  const streakSource = history
+    .filter((row) => row.kind === historyKind)
+    .sort((left, right) => (left.start < right.start ? 1 : left.start > right.start ? -1 : 0));
+  const streakNow = currentPodiumStreak(streakSource.map((row) => ({ position: row.position, score: row.score })));
   const streakBest = bestPodiumStreak(
-    [...closedRows].reverse().map((row) => ({ position: row.position, score: row.score })),
+    [...streakSource].reverse().map((row) => ({ position: row.position, score: row.score })),
   );
-  const closedOutcomes = closedRows.map((row) => ({ position: row.position, score: row.score }));
-  const periodsOnPodium = totalPodiumWeeks(closedOutcomes);
-  const constancyRate = podiumRatePercent(closedOutcomes);
-  const periodUnit = kind === 'semana' ? 'SEMANAS' : kind === 'mes' ? 'MESES' : 'ANOS';
-  const periodUnitSingular = kind === 'semana' ? 'SEMANA' : kind === 'mes' ? 'MÊS' : 'ANO';
-  // Intra-período (trajetória) ≠ cards vs período anterior fechado.
+  const periodsOnPodium = totalPodiumWeeks(streakSource.map((row) => ({ position: row.position, score: row.score })));
+  const constancyRate = constancyRateFromUnits(constancyUnits);
   const evoDelta = intraPeriodEvolution(points, liveRank);
+  const selected = constancyUnits.find((unit) => unit.key === selectedUnit) ?? null;
+  const todayStart = periodStart(kind, todayKey());
+  const atCurrent = start === todayStart;
+  const showPeriodNav = tab === 'constancia' || tab === 'evolucao';
+
+  const yearGrid = kind === 'ano' && tab === 'constancia';
 
   return (
-    <AppScreen width="narrow" backgroundColor={page} backdrop={<CirclePlanet />}>
+    <AppScreen width="narrow" backgroundColor={page} backdrop={<CirclePlanet cinematic />}>
+      {Platform.OS === 'web' ? createElement('style', { dangerouslySetInnerHTML: { __html: historyMotionCss } }) : null}
+
       <View style={styles.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Voltar ao ranking" onPress={() => router.replace('/ranking' as Href)} style={styles.back}>
           <CircleMark name="chevronLeft" size={22} />
@@ -232,42 +378,88 @@ export default function CircleHistoryScreen() {
           </Text>
           <Text style={styles.subtitle}>RANKING DE HÁBITOS</Text>
         </View>
-        <View accessibilityLabel="Plano Premium" style={styles.premium}>
-          <Text style={styles.premiumLabel}>PREMIUM</Text>
-        </View>
+        {Platform.OS === 'web' ? (
+          createElement(
+            'div',
+            { className: 'utime-hist-tab-on', style: { borderRadius: 999, minHeight: 26, padding: '0 10px', display: 'flex', alignItems: 'center' } },
+            createElement('span', { style: { color: '#E8C88E', fontFamily: 'Barlow Semi Condensed, sans-serif', fontSize: 11, letterSpacing: 0.6 } }, 'PREMIUM'),
+          )
+        ) : (
+          <View accessibilityLabel="Plano Premium" style={styles.premium}>
+            <Text style={styles.premiumLabel}>PREMIUM</Text>
+          </View>
+        )}
       </View>
 
       <View style={styles.tabs}>
         {tabs.map((item) => {
-          const selected = item.id === tab;
-          return (
+          const selectedTab = item.id === tab;
+          const chip = (
             <Pressable
               key={item.id}
               accessibilityRole="button"
-              accessibilityState={{ selected }}
+              accessibilityState={{ selected: selectedTab }}
               onPress={() => setTab(item.id)}
-              style={[styles.tab, selected && styles.tabOn]}>
-              <Text style={[styles.tabLabel, selected && styles.tabLabelOn]}>{item.label}</Text>
+              style={[styles.tab, selectedTab && styles.tabOn]}>
+              <Text style={[styles.tabLabel, selectedTab && styles.tabLabelOn]}>{item.label}</Text>
             </Pressable>
           );
+          if (Platform.OS === 'web' && selectedTab) {
+            return createElement('div', { key: item.id, className: 'utime-hist-tab-on', style: { flex: 1, borderRadius: 12 } }, chip);
+          }
+          return chip;
         })}
       </View>
 
       <View style={styles.segments}>
         {periods.map((item) => {
-          const selected = item.id === kind;
-          return (
+          const selectedPeriod = item.id === kind;
+          const chip = (
             <Pressable
               key={item.id}
               accessibilityRole="button"
-              accessibilityState={{ selected }}
-              onPress={() => setKind(item.id)}
-              style={[styles.segment, selected && styles.segmentOn]}>
-              <Text style={[styles.segmentLabel, selected && styles.segmentLabelOn]}>{item.label}</Text>
+              accessibilityState={{ selected: selectedPeriod }}
+              onPress={() => {
+                setKind(item.id);
+                setStart(periodStart(item.id, todayKey()));
+              }}
+              style={[styles.segment, selectedPeriod && styles.segmentOn]}>
+              <Text style={[styles.segmentLabel, selectedPeriod && styles.segmentLabelOn]}>{item.label}</Text>
             </Pressable>
           );
+          if (Platform.OS === 'web' && selectedPeriod) {
+            return createElement('div', { key: item.id, className: 'utime-hist-seg-on', style: { flex: 1, borderRadius: 10 } }, chip);
+          }
+          return chip;
         })}
       </View>
+
+      {showPeriodNav ? (
+        <View style={styles.range}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Período anterior"
+            onPress={() => setStart((current) => shiftPeriod(kind, current, -1))}
+            style={styles.arrow}>
+            <CircleMark name="chevronLeft" size={18} />
+          </Pressable>
+          <Text style={styles.rangeLabel}>{periodLabel(kind, start)}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Próximo período"
+            accessibilityState={{ disabled: atCurrent }}
+            disabled={atCurrent}
+            onPress={() => {
+              if (atCurrent) {
+                return;
+              }
+              setStart((current) => shiftPeriod(kind, current, 1));
+            }}
+            style={styles.arrow}>
+            <CircleMark name="chevron" size={18} color={atCurrent ? palette.faint : palette.champagne} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {tab === 'evolucao' ? (
         <View style={styles.scopeRow}>
@@ -292,38 +484,40 @@ export default function CircleHistoryScreen() {
 
       {!loading && !notice && tab === 'podios' ? (
         <View style={styles.block}>
-          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos`}</Text>
-          <View style={styles.podiumTrophies}>
-            <View style={[styles.placeCard, styles.placeSilver]}>
-              <CircleMark name="trophy" size={28} color={metal.silver} />
-              <Text style={[styles.placeTitle, { color: metal.silver }]}>2º LUGAR</Text>
-              <View style={[styles.placeCount, { borderColor: metal.silver }]}>
-                <Text style={[styles.placeCountLabel, { color: metal.silver }]}>{`${counts.second}X`}</Text>
+          <HistoryPodiumStage first={counts.first} second={counts.second} third={counts.third} reduced={reduced} />
+
+          <View style={styles.resumoCard}>
+            <Text style={styles.sectionEyebrow}>RESUMO DE PÓDIOS NO PERÍODO</Text>
+            <View style={styles.resumoRow}>
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="gold" />
+                <Text style={[styles.resumoLabel, { color: metal.gold }]}>1º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.goldHot }]}>{String(counts.first)}</Text>
               </View>
-            </View>
-            <View style={[styles.placeCard, styles.placeGold, styles.placeCenter]}>
-              <CircleMark name="trophy" size={34} color={metal.gold} />
-              <Text style={[styles.placeTitle, { color: metal.gold }]}>1º LUGAR</Text>
-              <View style={[styles.placeCount, { borderColor: metal.gold }]}>
-                <Text style={[styles.placeCountLabel, { color: metal.gold }]}>{`${counts.first}X`}</Text>
+              <View style={styles.resumoDivider} />
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="silver" />
+                <Text style={[styles.resumoLabel, { color: metal.silver }]}>2º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.silver }]}>{String(counts.second)}</Text>
               </View>
-            </View>
-            <View style={[styles.placeCard, styles.placeBronze]}>
-              <CircleMark name="trophy" size={28} color={metal.bronze} />
-              <Text style={[styles.placeTitle, { color: metal.bronze }]}>3º LUGAR</Text>
-              <View style={[styles.placeCount, { borderColor: metal.bronze }]}>
-                <Text style={[styles.placeCountLabel, { color: metal.bronze }]}>{`${counts.third}X`}</Text>
+              <View style={styles.resumoDivider} />
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="bronze" />
+                <Text style={[styles.resumoLabel, { color: metal.bronze }]}>3º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.bronze }]}>{String(counts.third)}</Text>
               </View>
             </View>
           </View>
+
           <View style={styles.totalCard}>
-            <CircleMark name="trophy" size={22} />
+            <HistoryTotalTrophy />
             <View style={styles.totalCopy}>
               <Text style={styles.totalLabel}>TOTAL DE PÓDIOS</Text>
               <Text style={styles.totalValue}>{String(counts.total)}</Text>
             </View>
           </View>
-          {byKind.length === 0 ? <Text style={styles.empty}>Ainda não há pódios definitivos neste filtro.</Text> : null}
+
+          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos (escopo Geral)`}</Text>
           {liveRank != null && onPodium(liveRank, liveScore) ? (
             <Text style={styles.provisionalNote}>O período atual no pódio é provisório e ainda não entra no total.</Text>
           ) : null}
@@ -332,38 +526,95 @@ export default function CircleHistoryScreen() {
 
       {!loading && !notice && tab === 'constancia' ? (
         <View style={styles.block}>
-          <View style={styles.constancyCard}>
-            <View style={styles.constancyHalf}>
-              <Text style={styles.constancyLabel}>SUA POSIÇÃO</Text>
-              <Text style={styles.constancyValue}>{liveRank != null ? ordinalPlace(liveRank) : '—'}</Text>
-            </View>
-            <View style={styles.constancyDivider} />
-            <View style={styles.constancyHalf}>
-              <Text style={styles.constancyLabel}>SEQUÊNCIA NO PÓDIO</Text>
-              <Text style={styles.constancyValue}>
-                {streakNow === 1 ? `1 ${periodUnitSingular}` : `${streakNow} ${periodUnit}`}
-              </Text>
+          <View style={styles.constancyHero}>
+            <ConstancyRing
+              percent={constancyRate.percent}
+              subtitle={
+                constancyRate.percent == null
+                  ? 'SEM HISTÓRICO'
+                  : constancyRatePhrase(kind, constancyRate)
+              }
+              showSubtitle={false}
+              size={148}
+            />
+            <View style={styles.constancyCopy}>
+              <Text style={styles.constancyTitle}>SUA CONSTÂNCIA NO RANKING</Text>
+              <View style={styles.constancyMeta}>
+                <CircleMark name="trophy" size={14} color={metal.goldHot} />
+                <Text style={styles.constancyMetaText}>
+                  {constancyRate.percent == null
+                    ? 'SEM HISTÓRICO'
+                    : constancyRatePhrase(kind, constancyRate)}
+                </Text>
+              </View>
+              {liveRank != null ? (
+                <Text style={styles.constancyPosition}>{`Posição atual · ${ordinalPlace(liveRank)}`}</Text>
+              ) : null}
             </View>
           </View>
+
+          <View style={styles.seqCard}>
+            <Text style={styles.sectionEyebrow}>SEQUÊNCIA NO PÓDIO</Text>
+            <View style={[styles.seqRow, yearGrid && styles.seqGridYear]}>
+              {constancyUnits.map((unit, index) => (
+                <View key={unit.key} style={[styles.seqSlot, yearGrid && styles.seqSlotYear]}>
+                  {index > 0 && !yearGrid ? (
+                    <View
+                      style={[
+                        styles.seqLine,
+                        {
+                          backgroundColor:
+                            unit.state === 'podium' && constancyUnits[index - 1]?.state === 'podium'
+                              ? metal.up
+                              : 'rgba(232,200,142,0.35)',
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <SequenceDot
+                    unit={unit}
+                    selected={selectedUnit === unit.key}
+                    onPress={() => {
+                      if (unit.state === 'future' || unit.state === 'prejoin' || unit.state === 'unknown') {
+                        if (unit.state === 'unknown' || unit.state === 'prejoin') {
+                          setSelectedUnit(unit.key);
+                        }
+                        return;
+                      }
+                      setSelectedUnit(unit.key);
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
+            <Text style={styles.seqCaption}>{constancySequenceCaption(kind)}</Text>
+            {selected ? <Text style={styles.seqSummary}>{constancyUnitSummary(selected)}</Text> : null}
+          </View>
+
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{closedRows.length > 0 ? `${constancyRate}%` : '—'}</Text>
-              <Text style={styles.statLabel}>TAXA NO PÓDIO</Text>
+              <CircleMark name="calendar" size={16} color={metal.gold} />
+              <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakNow) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{closedRows.length > 0 ? String(streakBest) : '—'}</Text>
+              <CircleMark name="trophy" size={16} color={metal.goldHot} />
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakBest) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
-              <Text style={styles.statValue}>{closedRows.length > 0 ? String(periodsOnPodium) : '—'}</Text>
-              <Text style={styles.statLabel}>{`${periodUnit} NO PÓDIO`}</Text>
+              <CircleMark name="clock" size={16} color={metal.gold} />
+              <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, periodsOnPodium) : '—'}</Text>
             </View>
           </View>
-          <Text style={styles.filterHint}>
-            {closedRows.length > 0
-              ? closedPeriodsCountedPhrase(kind, periodsOnPodium, closedRows.length)
-              : `Sem histórico — taxa real aparece após ${closedPeriodsPhrase(kind)}.`}
-          </Text>
+
+          <InfoCard
+            title="O QUE É CONSTÂNCIA?"
+            body="É a regularidade com que você fecha períodos no pódio (1º–3º com pontuação). Não mede conclusão de hábitos — só presença competitiva em períodos elegíveis já encerrados."
+          />
+          <Text style={styles.filterHint}>{`Anel: ${periodLabel(kind, start)} · streaks usam honors pessoais fechados`}</Text>
+          {joinedAt ? <Text style={styles.filterHint}>{`Entrada no Círculo: ${joinedAt.slice(0, 10)} · unidades anteriores não entram na taxa.`}</Text> : null}
         </View>
       ) : null}
 
@@ -374,6 +625,7 @@ export default function CircleHistoryScreen() {
               <Text style={styles.mineEyebrow}>SUA POSIÇÃO ATUAL</Text>
               <Text style={styles.evoRankValue}>{liveRank != null ? ordinalPlace(liveRank) : '—'}</Text>
             </View>
+            <View style={styles.evoDivider} />
             <View style={styles.evoDelta}>
               <Text style={styles.mineEyebrow}>{evolutionPeriodTitle(kind)}</Text>
               <Text
@@ -384,13 +636,9 @@ export default function CircleHistoryScreen() {
                       evoDelta.kind === 'up' ? metal.up : evoDelta.kind === 'down' ? metal.down : palette.textChampagne,
                   },
                 ]}>
-                {evoDelta.kind === 'none'
-                  ? 'SEM HISTÓRICO'
-                  : evoDelta.kind === 'same'
-                    ? 'MANTEVE'
-                    : `${evoDelta.kind === 'up' ? '+' : ''}${evoDelta.amount} POSIÇÕES`}
+                {comparativeDeltaLabel(evoDelta)}
               </Text>
-              <Text style={styles.evoDeltaHint}>{evolutionDeltaHint(evoDelta)}</Text>
+              <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
@@ -402,26 +650,34 @@ export default function CircleHistoryScreen() {
 
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>SUA TRAJETÓRIA NO RANKING</Text>
-            <CircleTrajectoryChart points={points} building={building} period={kind} />
+            <CircleTrajectoryChart points={points} building={building} period={kind} fillArea />
           </View>
 
           <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR FECHADO</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
               const delta = periodDeltas[item.id];
-              const tone = delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : palette.textChampagne;
+              const tone =
+                delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : delta.kind === 'same' ? metal.goldHot : palette.textChampagne;
               return (
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
-                  <Text style={[styles.deltaCardValue, { color: tone }]}>{shortDeltaLabel(delta)}</Text>
-                  <Text style={styles.deltaCardHint}>{deltaCardHint(delta)}</Text>
+                  <Text style={[styles.deltaCardValue, { color: tone }]}>{comparativeDeltaLabel(delta)}</Text>
+                  <Text style={styles.deltaCardHint}>{comparativeDeltaHint(delta)}</Text>
                 </View>
               );
             })}
           </View>
-          <Text style={styles.filterHint}>{periodLabel(kind, periodStart(kind, todayKey()))}</Text>
+
+          <InfoCard
+            title="O QUE É EVOLUÇÃO?"
+            body="Mostra como sua posição no ranking muda ao longo do período. Menor número é melhor: subir de 4º para 1º conta como +3 posições. Comparativos usam o período anterior já fechado."
+          />
+          <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
       ) : null}
+
+      <View style={styles.bottomPad} />
     </AppScreen>
   );
 }
@@ -442,27 +698,43 @@ const styles = StyleSheet.create({
   },
   premiumLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.6 },
   headCopy: { flex: 1, alignItems: 'center' },
-  title: { color: palette.text, fontFamily: fonts.display, fontSize: 28, lineHeight: 32, letterSpacing: 1.2, textAlign: 'center' },
-  subtitle: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1.1, textAlign: 'center' },
-  tabs: {
-    marginTop: 16,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
+  title: {
+    color: palette.text,
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: 1.2,
+    textAlign: 'center',
+    textShadowColor: 'rgba(232,200,142,0.35)',
+    textShadowRadius: 12,
   },
+  subtitle: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1.1, textAlign: 'center' },
+  range: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  arrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  rangeLabel: {
+    flex: 1,
+    color: palette.textChampagne,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
+  tabs: { marginTop: 16, flexDirection: 'row', gap: 8 },
   tab: {
-    minHeight: 34,
-    borderRadius: 999,
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: palette.line,
-    paddingHorizontal: 12,
+    borderColor: 'rgba(164,161,154,0.28)',
+    backgroundColor: 'rgba(8,8,10,0.72)',
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabOn: {
     borderColor: palette.champagne,
     backgroundColor: '#14120F',
-    boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)',
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.42)',
   },
   tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
   tabLabelOn: { color: palette.textChampagne },
@@ -496,87 +768,193 @@ const styles = StyleSheet.create({
   notice: { marginTop: 14, color: palette.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
   retry: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
-  empty: { marginTop: 18, color: palette.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 20 },
-  block: { marginTop: 16, gap: 12 },
+  block: { marginTop: 16, gap: 14 },
   filterHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
-  deltaSectionLabel: {
+  provisionalNote: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  sectionEyebrow: {
     color: '#C4BEB6',
     fontFamily: fonts.display,
-    fontSize: 10,
-    letterSpacing: 0.8,
+    fontSize: 11,
+    letterSpacing: 1,
     textAlign: 'center',
   },
-  evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 10, lineHeight: 13 },
-  podiumTrophies: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
-  placeCard: {
-    flex: 1,
+  resumoCard: {
     borderRadius: 16,
     borderWidth: 1,
-    backgroundColor: 'rgba(9, 9, 11, 0.9)',
-    alignItems: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 6,
-    gap: 6,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(10,10,12,0.92)',
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 10,
+    boxShadow: '0 0 18px rgba(232,200,142,0.14)',
   },
-  placeCenter: { paddingVertical: 18, boxShadow: '0 0 18px rgba(232, 200, 142, 0.28)' },
-  placeGold: { borderColor: metal.gold },
-  placeSilver: { borderColor: metal.silver },
-  placeBronze: { borderColor: metal.bronze },
-  placeTitle: { fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.6 },
-  placeCount: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 3 },
-  placeCountLabel: { fontFamily: fonts.display, fontSize: 14, letterSpacing: 0.4 },
+  resumoRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+  },
+  resumoCol: { flex: 1, alignItems: 'center', gap: 6 },
+  resumoDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(232,200,142,0.28)',
+    marginVertical: 4,
+  },
+  resumoValue: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
+  resumoLabel: { fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.7 },
   totalCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10, 10, 12, 0.9)',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
+    borderColor: 'rgba(240,215,140,0.55)',
+    backgroundColor: 'rgba(10, 10, 12, 0.94)',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    boxShadow: '0 0 22px rgba(232,200,142,0.28)',
   },
   totalCopy: { flex: 1 },
   totalLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
-  totalValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
-  provisionalNote: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
-  constancyCard: {
+  totalValue: {
+    color: palette.textChampagne,
+    fontFamily: fonts.display,
+    fontSize: 36,
+    lineHeight: 40,
+    textShadowColor: 'rgba(240,215,140,0.4)',
+    textShadowRadius: 10,
+  },
+  constancyHero: {
     flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(10,10,12,0.92)',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    gap: 14,
+    boxShadow: '0 0 20px rgba(232,200,142,0.18)',
+    overflow: 'hidden',
+  },
+  constancyCopy: { flex: 1, gap: 8, paddingRight: 4 },
+  constancyTitle: {
+    color: palette.text,
+    fontFamily: fonts.display,
+    fontSize: 15,
+    letterSpacing: 0.9,
+    lineHeight: 20,
+  },
+  constancyMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  constancyMetaText: {
+    flex: 1,
+    color: palette.textChampagne,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  constancyPosition: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  seqCard: {
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10, 10, 12, 0.9)',
+    backgroundColor: 'rgba(10,10,12,0.9)',
     paddingVertical: 14,
+    paddingHorizontal: 10,
+    gap: 10,
   },
-  constancyHalf: { flex: 1, alignItems: 'center', gap: 4 },
-  constancyDivider: { width: 1, backgroundColor: 'rgba(214, 181, 122, 0.2)' },
-  constancyLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
-  constancyValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 20, letterSpacing: 0.4 },
+  seqRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 },
+  seqGridYear: { flexWrap: 'wrap', rowGap: 12 },
+  seqSlot: { flex: 1, position: 'relative', alignItems: 'center' },
+  seqSlotYear: { flexBasis: '16%', flexGrow: 0, flexShrink: 0, maxWidth: '16.6%' },
+  seqLine: {
+    position: 'absolute',
+    left: -12,
+    top: 15,
+    width: 24,
+    height: 2,
+    borderRadius: 2,
+  },
+  seqItem: { alignItems: 'center', gap: 6, minWidth: 36 },
+  seqDot: {
+    width: 32,
+    height: 32,
+    borderRadius: 999,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  seqDotSelected: { boxShadow: '0 0 12px rgba(232,200,142,0.45)' },
+  seqDotProvisional: { boxShadow: '0 0 14px rgba(240,215,140,0.55)' },
+  seqX: { color: '#050505', fontFamily: fonts.display, fontSize: 14, lineHeight: 16 },
+  seqLabel: { color: '#C4BEB6', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.4 },
+  seqLabelOn: { color: metal.goldHot },
+  seqCaption: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    textAlign: 'center',
+  },
+  seqSummary: {
+    color: palette.textChampagne,
+    fontFamily: fonts.text,
+    fontSize: 12,
+    textAlign: 'center',
+  },
   statGrid: { flexDirection: 'row', gap: 8 },
   statCard: {
     flex: 1,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.line,
+    borderColor: palette.lineStrong,
     backgroundColor: '#09090B',
     paddingVertical: 14,
+    paddingHorizontal: 6,
     alignItems: 'center',
+    gap: 6,
+    boxShadow: '0 0 12px rgba(232,200,142,0.12)',
   },
-  statValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
-  statLabel: { marginTop: 2, color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8, textAlign: 'center' },
+  statValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 15, lineHeight: 18, textAlign: 'center' },
+  statLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 9, letterSpacing: 0.6, textAlign: 'center' },
+  infoCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.line,
+    backgroundColor: 'rgba(10,10,12,0.88)',
+    padding: 14,
+    gap: 8,
+  },
+  infoHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoTitle: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  infoBody: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 18 },
   evoHead: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'stretch',
+    gap: 0,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
     backgroundColor: 'rgba(10, 10, 12, 0.9)',
-    padding: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
   },
-  evoRank: { flex: 1 },
+  evoRank: { flex: 1, paddingHorizontal: 12 },
+  evoDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(232,200,142,0.3)',
+    marginVertical: 2,
+  },
   evoRankValue: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
-  evoDelta: { flex: 1, alignItems: 'flex-start' },
-  evoDeltaValue: { marginTop: 4, fontFamily: fonts.display, fontSize: 16, letterSpacing: 0.4 },
+  evoDelta: { flex: 1.2, alignItems: 'flex-start', paddingHorizontal: 12 },
+  evoDeltaValue: { marginTop: 4, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.4 },
+  evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
   mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   podiumPill: {
     marginTop: 8,
@@ -594,7 +972,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(8, 8, 10, 0.88)',
+    backgroundColor: 'rgba(4, 4, 6, 0.94)',
     paddingHorizontal: 10,
     paddingTop: 12,
     paddingBottom: 10,
@@ -608,19 +986,27 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textAlign: 'center',
   },
+  deltaSectionLabel: {
+    color: '#C4BEB6',
+    fontFamily: fonts.display,
+    fontSize: 10,
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
   deltaCards: { flexDirection: 'row', gap: 8 },
   deltaCard: {
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.line,
+    borderColor: palette.lineStrong,
     backgroundColor: '#09090B',
     paddingVertical: 12,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
-  deltaCardValue: { fontFamily: fonts.display, fontSize: 18 },
-  deltaCardHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 9, textAlign: 'center' },
+  deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center', lineHeight: 15 },
+  deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center', lineHeight: 13 },
+  bottomPad: { height: 88 },
 });

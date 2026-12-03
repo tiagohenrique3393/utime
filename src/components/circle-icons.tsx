@@ -3,7 +3,22 @@ import { Platform, StyleSheet, View } from 'react-native';
 
 import { circlePalette } from '@/components/circle-palette';
 
-type MarkName = 'crown' | 'trophy' | 'star' | 'search' | 'info' | 'plus' | 'share' | 'chevron' | 'chevronLeft' | 'check' | 'group' | 'chart' | 'laurel';
+type MarkName =
+  | 'crown'
+  | 'trophy'
+  | 'star'
+  | 'search'
+  | 'info'
+  | 'plus'
+  | 'share'
+  | 'chevron'
+  | 'chevronLeft'
+  | 'check'
+  | 'group'
+  | 'chart'
+  | 'laurel'
+  | 'calendar'
+  | 'clock';
 
 const stroke = {
   fill: 'none',
@@ -128,6 +143,19 @@ function webMark(name: MarkName, size: number, color: string) {
         strokeWidth: 1.15,
         opacity: 0.75,
       }),
+    ];
+  } else if (name === 'calendar') {
+    body = [
+      createElement('rect', { key: 'body', x: 4.2, y: 5.5, width: 15.6, height: 14.2, rx: 2.2, ...common, strokeWidth: 1.55 }),
+      createElement('path', { key: 'top', d: 'M4.2 9.4h15.6', ...common, strokeWidth: 1.45 }),
+      createElement('path', { key: 'l', d: 'M8.2 3.8v3.2', ...common, strokeWidth: 1.55 }),
+      createElement('path', { key: 'r', d: 'M15.8 3.8v3.2', ...common, strokeWidth: 1.55 }),
+      createElement('path', { key: 'dots', d: 'M8.2 13h.01M12 13h.01M15.8 13h.01M8.2 16.2h.01M12 16.2h.01', ...common, strokeWidth: 2.2 }),
+    ];
+  } else if (name === 'clock') {
+    body = [
+      createElement('circle', { key: 'ring', cx: 12, cy: 12, r: 8, ...common, strokeWidth: 1.55 }),
+      createElement('path', { key: 'hands', d: 'M12 7.6v5l3.2 2', ...common, strokeWidth: 1.65 }),
     ];
   } else {
     body = createElement('path', { d: 'm9.5 5 7 7-7 7', ...common, strokeWidth: 1.7 });

@@ -47,6 +47,9 @@ assert(sql.includes('third_count'), 'third_count');
 assert(sql.includes('use_frozen'), 'frozen ranks');
 assert(sql.includes('day_scores'), 'single-pass traj');
 assert(sql.includes('my_rank - 5'), 'nearby±5');
+assert(sql.includes('circle_are_friends_as_of'), 'friends-as-of helper');
+assert(sql.includes('revoked_at'), 'exige revoked_at no precheck');
+assert(!/select 1 from public\.circle_friends friend/i.test(sql), 'sem EXISTS vivo de amigos');
 assert((sql.match(/set_config\('utime\.close_limit', '2', true\)/g) || []).length >= 2, 'close_limit before close on board+traj');
 
 assert(/\(select[^\n]*limit 200\)/i.test(sql) || /\(select[\s\S]{0,120}?limit 200\)/i.test(sql), 'paren-wrapped limit 200');

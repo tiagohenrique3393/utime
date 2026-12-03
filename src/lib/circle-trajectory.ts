@@ -665,3 +665,266 @@ export function previousPeriodStart(kind: CirclePeriod, start: string) {
 export function onPodium(position: number, score: number) {
   return score > 0 && position >= 1 && position <= 3;
 }
+
+/** Estados da sequência de constância competitiva (não é constância de hábitos). */
+export type ConstancyUnitState = 'podium' | 'miss' | 'future' | 'prejoin' | 'provisional' | 'unknown';
+
+export type ConstancyUnit = {
+  key: string;
+  label: string;
+  asOf: string;
+  state: ConstancyUnitState;
+  rank: number | null;
+  score: number | null;
+};
+
+export type ConstancyRate = {
+  percent: number | null;
+  onPodium: number;
+  eligible: number;
+};
+
+/** Rótulo curto do eixo de constância: S1–S4 no mês; SEG–DOM / JAN–DEZ intactos. */
+export function constancyAxisLabel(kind: CirclePeriod, point: Pick<TrajectoryPoint, 'label' | 'asOf'>) {
+  if (kind === 'mes') {
+    const full = trajectoryAxisLabel(kind, point);
+    const match = /^SEM\s*(\d+)$/i.exec(full.trim());
+    if (match) {
+      return `S${match[1]}`;
+    }
+  }
+  return trajectoryAxisLabel(kind, point);
+}
+
+/**
+ * Unidade em andamento do período: contém `today` no intervalo do bucket.
+ * Semana/ano: asOf === today (corte acumulado). Mês: SEM N cobre faixa de dias.
+ */
+export function isConstancyBucketInProgress(
+  kind: CirclePeriod,
+  bucket: Pick<TrajectoryBucket, 'label' | 'asOf' | 'key'>,
+  periodStartDay: string,
+  today: string,
+) {
+  if (bucket.asOf > today) {
+    return false;
+  }
+  if (kind === 'semana' || kind === 'ano') {
+    return bucket.asOf === today;
+  }
+  const start = periodStart(kind, periodStartDay);
+  if (today.slice(0, 7) !== start.slice(0, 7)) {
+    return false;
+  }
+  const day = Number(today.slice(8, 10));
+  const lastDay = Number(shiftDateKey(periodEnd('mes', start), -1).slice(8, 10));
+  const ranges: { start: number; end: number }[] = [
+    { start: 1, end: 7 },
+    { start: 8, end: 14 },
+    { start: 15, end: 21 },
+    { start: 22, end: lastDay },
+  ];
+  const match = /w(\d+)$/.exec(bucket.key);
+  const rangeStart = match ? Number(match[1]) : NaN;
+  const range = ranges.find((item) => item.start === rangeStart);
+  if (!range) {
+    return bucket.asOf === today;
+  }
+  return day >= range.start && day <= Math.min(range.end, lastDay);
+}
+
+function joinDay(joinedAt: string | null | undefined) {
+  if (!joinedAt) {
+    return null;
+  }
+  return joinedAt.slice(0, 10);
+}
+
+/**
+ * Sequência no pódio a partir da trajetória do período (SEG–DOM / S1–S4 / JAN–DEZ).
+ * Nunca marca vermelho por falta de dado — só miss com participação real fora do pódio.
+ */
+export function buildConstancyUnits(input: {
+  kind: CirclePeriod;
+  buckets: readonly TrajectoryBucket[];
+  series: readonly TrajectorySeriesInput[];
+  today: string;
+  joinedAt?: string | null;
+  periodStartDay: string;
+}): ConstancyUnit[] {
+  const joined = joinDay(input.joinedAt);
+  const byKey = new Map(input.series.map((row) => [row.key, row]));
+  const byAsOf = new Map(input.series.map((row) => [row.asOf, row]));
+
+  return input.buckets.map((bucket) => {
+    const label = constancyAxisLabel(input.kind, bucket);
+    if (bucket.asOf > input.today) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'future' as const, rank: null, score: null };
+    }
+    if (joined && bucket.asOf < joined) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'prejoin' as const, rank: null, score: null };
+    }
+    const provisional = isConstancyBucketInProgress(input.kind, bucket, input.periodStartDay, input.today);
+    const row = byKey.get(bucket.key) ?? byAsOf.get(bucket.asOf);
+    const rank = verifiedRank(row?.rank, row?.score);
+    const score = row?.score == null ? null : Number(row.score);
+    if (provisional) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'provisional' as const, rank, score };
+    }
+    if (rank != null && score != null && score > 0 && rank >= 1 && rank <= 3) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'podium' as const, rank, score };
+    }
+    if (score != null && score > 0 && rank != null && rank > 3) {
+      return { key: bucket.key, label, asOf: bucket.asOf, state: 'miss' as const, rank, score };
+    }
+    return { key: bucket.key, label, asOf: bucket.asOf, state: 'unknown' as const, rank, score };
+  });
+}
+
+/**
+ * Taxa real: unidades no pódio ÷ unidades elegíveis fechadas (podium|miss).
+ * Denominador 0 → null (UI: SEM HISTÓRICO). Não pune future/prejoin/unknown/provisional.
+ */
+export function constancyRateFromUnits(units: readonly ConstancyUnit[]): ConstancyRate {
+  let on = 0;
+  let eligible = 0;
+  for (const unit of units) {
+    if (unit.state === 'podium') {
+      on += 1;
+      eligible += 1;
+    } else if (unit.state === 'miss') {
+      eligible += 1;
+    }
+  }
+  if (eligible <= 0) {
+    return { percent: null, onPodium: on, eligible: 0 };
+  }
+  return { percent: Math.round((100 * on) / eligible), onPodium: on, eligible };
+}
+
+/** Concordância da taxa: "4 de 4 semanas no pódio". */
+export function constancyRatePhrase(kind: CirclePeriod, rate: ConstancyRate) {
+  if (rate.percent == null || rate.eligible <= 0) {
+    return 'SEM HISTÓRICO';
+  }
+  if (kind === 'semana') {
+    const unit = rate.eligible === 1 ? 'dia' : 'dias';
+    return `${rate.onPodium} de ${rate.eligible} ${unit} no pódio`;
+  }
+  if (kind === 'mes') {
+    const unit = rate.eligible === 1 ? 'semana' : 'semanas';
+    return `${rate.onPodium} de ${rate.eligible} ${unit} no pódio`;
+  }
+  const unit = rate.eligible === 1 ? 'mês' : 'meses';
+  return `${rate.onPodium} de ${rate.eligible} ${unit} no pódio`;
+}
+
+/** Unidade gramatical dos cards de sequência (filtro ativo). */
+export function constancyUnitWord(kind: CirclePeriod, count: number, form: 'short' | 'long' = 'long') {
+  if (kind === 'semana') {
+    if (form === 'short') {
+      return count === 1 ? 'semana' : 'semanas';
+    }
+    return count === 1 ? '1 semana' : `${count} semanas`;
+  }
+  if (kind === 'mes') {
+    if (form === 'short') {
+      return count === 1 ? 'semana' : 'semanas';
+    }
+    return count === 1 ? '1 semana' : `${count} semanas`;
+  }
+  if (form === 'short') {
+    return count === 1 ? 'mês' : 'meses';
+  }
+  return count === 1 ? '1 mês' : `${count} meses`;
+}
+
+/**
+ * Fonte dos cards de sequência/tempo no pódio (histórico fechado).
+ * Mês usa semanas fechadas (S-buckets ≈ grain semanal); ano usa meses; semana usa semanas.
+ */
+export function constancyHistoryKind(kind: CirclePeriod): CirclePeriod {
+  if (kind === 'ano') {
+    return 'mes';
+  }
+  return 'semana';
+}
+
+/** Rótulo dos cards VS período anterior (conceito: ↑ +2 POSIÇÕES / = MANTEVE / ↓ −2 POSIÇÕES). */
+export function comparativeDeltaLabel(delta: PositionDelta) {
+  if (delta.kind === 'none') {
+    return 'SEM HISTÓRICO';
+  }
+  if (delta.kind === 'same') {
+    return '= MANTEVE';
+  }
+  if (delta.kind === 'up') {
+    return delta.amount === 1 ? '↑ +1 POSIÇÃO' : `↑ +${delta.amount} POSIÇÕES`;
+  }
+  const lost = Math.abs(delta.amount ?? 0);
+  return lost === 1 ? '↓ −1 POSIÇÃO' : `↓ −${lost} POSIÇÕES`;
+}
+
+/** Subtítulo dos cards comparativos (conceito: Mesma posição). */
+export function comparativeDeltaHint(delta: PositionDelta) {
+  if (delta.kind === 'same') {
+    return 'Mesma posição';
+  }
+  if (delta.kind === 'up') {
+    return 'Melhor que o anterior';
+  }
+  if (delta.kind === 'down') {
+    return 'Abaixo do anterior';
+  }
+  return 'Sem comparativo';
+}
+
+/** Legenda da sequência S1–S4 / SEG–DOM / JAN–DEZ. */
+export function constancySequenceCaption(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'Dias da semana selecionada (SEG–DOM)';
+  }
+  if (kind === 'mes') {
+    return 'Semanas do mês selecionado (S1–S4)';
+  }
+  return 'Meses do ano selecionado (JAN–DEZ)';
+}
+
+/** Copy secundária do strip de evolução (conceito). */
+export function evolutionStoryHint(delta: PositionDelta) {
+  if (delta.kind === 'none') {
+    return 'Ainda sem comparação neste período.';
+  }
+  if (delta.kind === 'same') {
+    return 'Você manteve a posição no ranking.';
+  }
+  if (delta.kind === 'up') {
+    const n = delta.amount ?? 0;
+    return n === 1 ? 'Você subiu 1 posição no ranking.' : `Você subiu ${n} posições no ranking.`;
+  }
+  const n = Math.abs(delta.amount ?? 0);
+  return n === 1 ? 'Você desceu 1 posição no ranking.' : `Você desceu ${n} posições no ranking.`;
+}
+
+/** Resumo ao tocar um círculo da sequência. */
+export function constancyUnitSummary(unit: ConstancyUnit) {
+  if (unit.state === 'podium' && unit.rank != null) {
+    return `${unit.label}: ${Math.trunc(unit.rank)}º no pódio`;
+  }
+  if (unit.state === 'miss' && unit.rank != null) {
+    return `${unit.label}: ${Math.trunc(unit.rank)}º — fora do pódio`;
+  }
+  if (unit.state === 'provisional') {
+    if (unit.rank != null) {
+      return `${unit.label}: ${Math.trunc(unit.rank)}º (em andamento)`;
+    }
+    return `${unit.label}: período em andamento`;
+  }
+  if (unit.state === 'future') {
+    return `${unit.label}: ainda não chegou`;
+  }
+  if (unit.state === 'prejoin') {
+    return `${unit.label}: antes da sua entrada`;
+  }
+  return `${unit.label}: sem histórico confiável`;
+}
