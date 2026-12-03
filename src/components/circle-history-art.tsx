@@ -349,7 +349,9 @@ export function ConstancyRing({
   const scope = `ring-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const value = percent == null ? 0 : Math.max(0, Math.min(100, percent));
   const scale = size / 168;
-  const r = 58 * scale;
+  const r = 60 * scale;
+  const strokeW = 13.5 * scale;
+  const trackW = 14.5 * scale;
   const c = 2 * Math.PI * r;
   const dash = tone === 'neutral' ? 0 : (value / 100) * c;
   const label = percent == null ? '—' : `${Math.round(percent)}%`;
@@ -377,12 +379,12 @@ export function ConstancyRing({
         </linearGradient>
       </defs>
       <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#${coreId})"/>
-      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${palette.track}" stroke-width="${13 * scale}"/>
-      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#${strokeId})" stroke-width="${12 * scale}" stroke-linecap="round"
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${palette.track}" stroke-width="${trackW}"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#${strokeId})" stroke-width="${strokeW}" stroke-linecap="round"
         stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"/>
       <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="${palette.track}" stroke-width="${1.4 * scale}"/>
       ${starMark}
-      <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
+      <text x="${cx}" y="${cx + 10 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${34 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.2">${label}</text>
     </svg>`;
     return (
       <View style={styles.ringWrap}>
@@ -427,14 +429,14 @@ export function ConstancyRing({
             </LinearGradient>
           </Defs>
           <Circle cx={cx} cy={cx} r={74 * scale} fill={`url(#${coreId})`} />
-          <Circle cx={cx} cy={cx} r={r} fill="none" stroke={palette.track} strokeWidth={13 * scale} />
+          <Circle cx={cx} cy={cx} r={r} fill="none" stroke={palette.track} strokeWidth={trackW} />
           <Circle
             cx={cx}
             cy={cx}
             r={r}
             fill="none"
             stroke={`url(#${strokeId})`}
-            strokeWidth={12 * scale}
+            strokeWidth={strokeW}
             strokeLinecap="round"
             strokeDasharray={`${dash} ${Math.max(0.01, c - dash)}`}
             transform={`rotate(-90 ${cx} ${cx})`}
@@ -454,10 +456,10 @@ export function ConstancyRing({
           ) : null}
           <SvgText
             x={cx}
-            y={cx + 8 * scale}
+            y={cx + 10 * scale}
             textAnchor="middle"
             fill="#FFF6DC"
-            fontSize={36 * scale}
+            fontSize={34 * scale}
             fontFamily="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif">
             {label}
           </SvgText>

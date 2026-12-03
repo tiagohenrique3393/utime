@@ -24,7 +24,8 @@ import {
   constancyRingTone,
   constancySequenceCaption,
   constancyUnitSummary,
-  constancyUnitWord,
+  careerStreakUnitWord,
+  constancyHistoryKind,
   evolutionPeriodTitle,
   evolutionStoryHint,
   intraPeriodEvolution,
@@ -194,6 +195,7 @@ export default function CircleHistoryPreview() {
   const units = useMemo(() => fixtureConstancy(kind, scenario, today), [kind, scenario]);
   const rate = constancyRateFromUnits(units);
   const ringTone = constancyRingTone(rate.percent);
+  const streakHonorKind = constancyHistoryKind(kind);
   const liveRank = evoScenario === 'down' ? 4 : evoScenario === 'neutral' ? 2 : 1;
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const deltas = {
@@ -361,17 +363,17 @@ export default function CircleHistoryPreview() {
             <View style={styles.statCard}>
               <CircleMark name="calendar" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
-              <Text style={styles.statValue}>{constancyUnitWord(kind, 4)}</Text>
+              <Text style={styles.statValue}>{careerStreakUnitWord(streakHonorKind, 4)}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="trophy" size={16} color={metal.goldHot} />
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
-              <Text style={styles.statValue}>{constancyUnitWord(kind, 8)}</Text>
+              <Text style={styles.statValue}>{careerStreakUnitWord(streakHonorKind, 8)}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="clock" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
-              <Text style={styles.statValue}>{constancyUnitWord(kind, 8)}</Text>
+              <Text style={styles.statValue}>{careerStreakUnitWord(streakHonorKind, 8)}</Text>
             </View>
           </View>
           <View style={styles.infoCard}>
@@ -478,35 +480,47 @@ const styles = StyleSheet.create({
   tabs: { marginTop: 14, flexDirection: 'row', gap: 8 },
   tab: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 38,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(164,161,154,0.28)',
-    backgroundColor: 'rgba(8,8,10,0.72)',
-    paddingHorizontal: 8,
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  tabOn: { borderColor: palette.champagne, backgroundColor: '#14120F', boxShadow: '0 0 16px rgba(232,200,142,0.42)' },
-  tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
+  tabOn: { borderColor: palette.champagne, backgroundColor: '#16130F' },
+  tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8, textAlign: 'center' },
   tabLabelOn: { color: palette.textChampagne },
   segments: { marginTop: 12, flexDirection: 'row', gap: 8 },
   segment: {
     flex: 1,
-    minHeight: 34,
+    minHeight: 36,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(164,161,154,0.28)',
-    backgroundColor: 'rgba(8,8,10,0.72)',
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
-  segmentOn: { borderColor: palette.champagne, backgroundColor: '#14120F' },
+  segmentOn: { borderColor: palette.champagne, backgroundColor: '#16130F' },
   segmentLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 13, letterSpacing: 1 },
   segmentLabelOn: { color: palette.textChampagne },
   scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
-  scopeChip: { flex: 1, minHeight: 34, borderRadius: 999, borderWidth: 1, borderColor: palette.line, alignItems: 'center', justifyContent: 'center' },
-  scopeChipOn: { borderColor: palette.champagne, backgroundColor: '#14120F' },
+  scopeChip: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  scopeChipOn: { borderColor: palette.champagne, backgroundColor: '#16130F' },
   scopeLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 12 },
   scopeLabelOn: { color: palette.textChampagne },
   block: { marginTop: 14, gap: 12 },

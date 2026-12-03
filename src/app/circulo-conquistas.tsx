@@ -38,10 +38,10 @@ import {
   constancyHistoryKind,
   constancyRateFromUnits,
   constancyRatePhrase,
+  careerStreakUnitWord,
   constancyRingTone,
   constancySequenceCaption,
   constancyUnitSummary,
-  constancyUnitWord,
   currentPodiumStreak,
   earliestHonorStart,
   effectiveParticipationStart,
@@ -136,14 +136,20 @@ function SequenceDot({
 }
 
 function InfoCard({ title, body }: { title: string; body: string }) {
+  const [open, setOpen] = useState(false);
   return (
-    <View style={styles.infoCard}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      onPress={() => setOpen((value) => !value)}
+      style={styles.infoCard}>
       <View style={styles.infoHead}>
         <CircleMark name="info" size={16} color={metal.gold} />
         <Text style={styles.infoTitle}>{title}</Text>
+        <Text style={styles.infoToggle}>{open ? '−' : '+'}</Text>
       </View>
-      <Text style={styles.infoBody}>{body}</Text>
-    </View>
+      {open ? <Text style={styles.infoBody}>{body}</Text> : null}
+    </Pressable>
   );
 }
 
@@ -368,7 +374,6 @@ export default function CircleHistoryScreen() {
   const showPeriodNav = tab === 'constancia' || tab === 'evolucao';
   const careerStart = earliestHonorStart(history);
   const tenure = circleTenureCopy(joinedAt, careerStart);
-  const streakUnitKind = historyKind;
 
   const yearGrid = kind === 'ano' && tab === 'constancia';
 
@@ -402,27 +407,25 @@ export default function CircleHistoryScreen() {
       <View style={styles.tabs}>
         {tabs.map((item) => {
           const selectedTab = item.id === tab;
-          const chip = (
+          return (
             <Pressable
               key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected: selectedTab }}
               onPress={() => setTab(item.id)}
               style={[styles.tab, selectedTab && styles.tabOn]}>
-              <Text style={[styles.tabLabel, selectedTab && styles.tabLabelOn]}>{item.label}</Text>
+              <Text style={[styles.tabLabel, selectedTab && styles.tabLabelOn]} numberOfLines={1}>
+                {item.label}
+              </Text>
             </Pressable>
           );
-          if (Platform.OS === 'web' && selectedTab) {
-            return createElement('div', { key: item.id, className: 'utime-hist-tab-on', style: { flex: 1, borderRadius: 12 } }, chip);
-          }
-          return chip;
         })}
       </View>
 
       <View style={styles.segments}>
         {periods.map((item) => {
           const selectedPeriod = item.id === kind;
-          const chip = (
+          return (
             <Pressable
               key={item.id}
               accessibilityRole="button"
@@ -432,13 +435,11 @@ export default function CircleHistoryScreen() {
                 setStart(periodStart(item.id, todayKey()));
               }}
               style={[styles.segment, selectedPeriod && styles.segmentOn]}>
-              <Text style={[styles.segmentLabel, selectedPeriod && styles.segmentLabelOn]}>{item.label}</Text>
+              <Text style={[styles.segmentLabel, selectedPeriod && styles.segmentLabelOn]} numberOfLines={1}>
+                {item.label}
+              </Text>
             </Pressable>
           );
-          if (Platform.OS === 'web' && selectedPeriod) {
-            return createElement('div', { key: item.id, className: 'utime-hist-seg-on', style: { flex: 1, borderRadius: 10 } }, chip);
-          }
-          return chip;
         })}
       </View>
 
@@ -525,7 +526,9 @@ export default function CircleHistoryScreen() {
             </View>
           </View>
 
-          <Text style={styles.filterHint}>Somente períodos já encerrados · ranking geral</Text>
+          <Text style={styles.filterHint}>
+            {`Totais de ${kind === 'semana' ? 'conquistas semanais' : kind === 'mes' ? 'conquistas mensais' : 'conquistas anuais'} já encerradas · ranking geral`}
+          </Text>
           {liveRank != null && onPodium(liveRank, liveScore) ? (
             <Text style={styles.provisionalNote}>O período atual no pódio ainda é provisório e não entra no total.</Text>
           ) : null}
@@ -604,20 +607,24 @@ export default function CircleHistoryScreen() {
             <View style={styles.statCard}>
               <CircleMark name="calendar" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, streakNow) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? careerStreakUnitWord(historyKind, streakNow) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="trophy" size={16} color={metal.goldHot} />
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, streakBest) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? careerStreakUnitWord(historyKind, streakBest) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
               <CircleMark name="clock" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
-              <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(streakUnitKind, periodsOnPodium) : '—'}</Text>
+              <Text style={styles.statValue}>{streakSource.length > 0 ? careerStreakUnitWord(historyKind, periodsOnPodium) : '—'}</Text>
             </View>
           </View>
-          <Text style={styles.statCaption}>Sequência e tempo no pódio: acumulado em toda a participação</Text>
+          <Text style={styles.statCaption}>
+            {kind === 'ano'
+              ? 'Sequência e tempo no pódio: meses acumulados em toda a participação'
+              : 'Sequência e tempo no pódio: semanas acumuladas em toda a participação'}
+          </Text>
 
           <InfoCard
             title="O QUE É CONSTÂNCIA?"
@@ -650,7 +657,6 @@ export default function CircleHistoryScreen() {
                 {comparativeDeltaLabel(evoDelta)}
               </Text>
               <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
-              <Text style={styles.evoDeltaHint}>Variação dentro deste período (não é o comparativo abaixo).</Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
@@ -665,12 +671,12 @@ export default function CircleHistoryScreen() {
             <CircleTrajectoryChart points={points} building={building} period={kind} fillArea />
           </View>
 
-          <Text style={styles.deltaSectionLabel}>COMPARATIVO COM O PERÍODO ANTERIOR ENCERRADO</Text>
+          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR ENCERRADO</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
               const delta = periodDeltas[item.id];
               const tone =
-                delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : delta.kind === 'same' ? metal.goldHot : palette.textChampagne;
+                delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : delta.kind === 'same' ? '#A8A29A' : palette.textChampagne;
               return (
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
@@ -734,19 +740,19 @@ const styles = StyleSheet.create({
   tabs: { marginTop: 16, flexDirection: 'row', gap: 8 },
   tab: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 38,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(164,161,154,0.28)',
-    backgroundColor: 'rgba(8,8,10,0.72)',
-    paddingHorizontal: 8,
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
+    paddingHorizontal: 6,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   tabOn: {
     borderColor: palette.champagne,
-    backgroundColor: '#14120F',
-    boxShadow: '0 0 16px rgba(232, 200, 142, 0.42)',
+    backgroundColor: '#16130F',
   },
   tabLabel: {
     color: palette.muted,
@@ -754,34 +760,36 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 0.8,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   tabLabelOn: { color: palette.textChampagne },
   segments: {
-    marginTop: 14,
+    marginTop: 12,
     flexDirection: 'row',
     gap: 8,
   },
   segment: {
     flex: 1,
-    minHeight: 34,
+    minHeight: 36,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: 'rgba(164,161,154,0.28)',
-    backgroundColor: 'rgba(8,8,10,0.72)',
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   segmentOn: {
     borderColor: palette.champagne,
-    backgroundColor: '#14120F',
-    boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)',
+    backgroundColor: '#16130F',
   },
   segmentLabel: {
     color: palette.muted,
     fontFamily: fonts.display,
-    fontSize: 13,
-    letterSpacing: 1.1,
+    fontSize: 12,
+    letterSpacing: 1,
     textAlign: 'center',
+    includeFontPadding: false,
   },
   segmentLabelOn: { color: palette.textChampagne },
   scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
@@ -790,15 +798,15 @@ const styles = StyleSheet.create({
     minHeight: 34,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: palette.line,
-    backgroundColor: 'rgba(8,8,10,0.72)',
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   scopeChipOn: {
     borderColor: palette.champagne,
-    backgroundColor: '#14120F',
-    boxShadow: '0 0 12px rgba(232, 200, 142, 0.28)',
+    backgroundColor: '#16130F',
   },
   scopeLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
   scopeLabelOn: { color: palette.textChampagne },
@@ -975,7 +983,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   infoHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoTitle: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  infoTitle: { flex: 1, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  infoToggle: { color: palette.champagne, fontFamily: fonts.display, fontSize: 18, lineHeight: 20 },
   infoBody: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 18 },
   evoHead: {
     flexDirection: 'row',
