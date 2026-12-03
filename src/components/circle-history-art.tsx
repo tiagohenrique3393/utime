@@ -276,15 +276,27 @@ export function HistoryPodiumStage({
   return stage;
 }
 
-export function ConstancyRing({ percent, subtitle }: { percent: number | null; subtitle: string }) {
+export function ConstancyRing({
+  percent,
+  subtitle,
+  showSubtitle = true,
+  size = 168,
+}: {
+  percent: number | null;
+  subtitle: string;
+  showSubtitle?: boolean;
+  size?: number;
+}) {
   const value = percent == null ? 0 : Math.max(0, Math.min(100, percent));
-  const r = 58;
+  const scale = size / 168;
+  const r = 58 * scale;
   const c = 2 * Math.PI * r;
   const dash = (value / 100) * c;
   const label = percent == null ? '—' : `${Math.round(percent)}%`;
+  const cx = size / 2;
 
   if (Platform.OS === 'web') {
-    const svg = `<svg width="168" height="168" viewBox="0 0 168 168" aria-hidden="true">
+    const svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <defs>
         <radialGradient id="ringCore" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stop-color="#FFF8E8" stop-opacity="0.34"/>
@@ -297,37 +309,37 @@ export function ConstancyRing({ percent, subtitle }: { percent: number | null; s
           <stop offset="100%" stop-color="#C9A045"/>
         </linearGradient>
         <filter id="ringGlow" x="-45%" y="-45%" width="190%" height="190%">
-          <feGaussianBlur stdDeviation="6.5" result="b"/>
+          <feGaussianBlur stdDeviation="${6.5 * scale}" result="b"/>
           <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
         </filter>
       </defs>
-      <circle cx="84" cy="84" r="74" fill="url(#ringCore)"/>
-      <circle cx="84" cy="84" r="${r}" fill="none" stroke="rgba(232,200,142,0.2)" stroke-width="13"/>
-      <circle cx="84" cy="84" r="${r}" fill="none" stroke="url(#ringStroke)" stroke-width="12" stroke-linecap="round"
-        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 84 84)"
+      <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#ringCore)"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(232,200,142,0.2)" stroke-width="${13 * scale}"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#ringStroke)" stroke-width="${12 * scale}" stroke-linecap="round"
+        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"
         filter="url(#ringGlow)" style="filter: drop-shadow(0 0 18px rgba(240,215,140,0.9))"/>
-      <circle cx="84" cy="84" r="46" fill="none" stroke="rgba(240,215,140,0.28)" stroke-width="1.4"/>
-      <text x="84" y="92" text-anchor="middle" fill="#FFF6DC" font-size="36" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
+      <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="rgba(240,215,140,0.28)" stroke-width="${1.4 * scale}"/>
+      <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
     </svg>`;
     return (
       <View style={styles.ringWrap}>
         {createElement('div', {
           className: 'utime-hist-ring',
-          style: { width: 168, height: 168, lineHeight: 0 },
+          style: { width: size, height: size, lineHeight: 0 },
           'aria-hidden': true,
           dangerouslySetInnerHTML: { __html: svg },
         })}
-        <Text style={styles.ringSub}>{subtitle}</Text>
+        {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
       </View>
     );
   }
 
   return (
     <View style={styles.ringWrap}>
-      <View style={styles.ringNative}>
-        <Text style={styles.ringNativeValue}>{label}</Text>
+      <View style={[styles.ringNative, { width: size * 0.9, height: size * 0.9 }]}>
+        <Text style={[styles.ringNativeValue, { fontSize: 34 * scale }]}>{label}</Text>
       </View>
-      <Text style={styles.ringSub}>{subtitle}</Text>
+      {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
     </View>
   );
 }

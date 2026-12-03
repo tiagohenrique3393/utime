@@ -257,7 +257,7 @@ export default function CircleHistoryScreen() {
         const series = await fetchCircleTrajectory(kind, selectedStart, trajScope);
         const seriesMapped = series.map((row) => ({
           key: row.key,
-          label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
+          label: row.label,
           asOf: row.asOf,
           rank: row.rank,
           score: row.score,
@@ -405,7 +405,7 @@ export default function CircleHistoryScreen() {
             </Pressable>
           );
           if (Platform.OS === 'web' && selectedTab) {
-            return createElement('div', { key: item.id, className: 'utime-hist-tab-on', style: { borderRadius: 999 } }, chip);
+            return createElement('div', { key: item.id, className: 'utime-hist-tab-on', style: { flex: 1, borderRadius: 12 } }, chip);
           }
           return chip;
         })}
@@ -486,22 +486,26 @@ export default function CircleHistoryScreen() {
         <View style={styles.block}>
           <HistoryPodiumStage first={counts.first} second={counts.second} third={counts.third} reduced={reduced} />
 
-          <Text style={styles.sectionEyebrow}>RESUMO DE PÓDIOS NO PERÍODO</Text>
-          <View style={styles.resumoRow}>
-            <View style={styles.resumoCol}>
-              <HistoryMiniTrophy tone="gold" />
-              <Text style={[styles.resumoValue, { color: metal.goldHot }]}>{String(counts.first)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.gold }]}>1º LUGAR</Text>
-            </View>
-            <View style={styles.resumoCol}>
-              <HistoryMiniTrophy tone="silver" />
-              <Text style={[styles.resumoValue, { color: metal.silver }]}>{String(counts.second)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.silver }]}>2º LUGAR</Text>
-            </View>
-            <View style={styles.resumoCol}>
-              <HistoryMiniTrophy tone="bronze" />
-              <Text style={[styles.resumoValue, { color: metal.bronze }]}>{String(counts.third)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.bronze }]}>3º LUGAR</Text>
+          <View style={styles.resumoCard}>
+            <Text style={styles.sectionEyebrow}>RESUMO DE PÓDIOS NO PERÍODO</Text>
+            <View style={styles.resumoRow}>
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="gold" />
+                <Text style={[styles.resumoLabel, { color: metal.gold }]}>1º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.goldHot }]}>{String(counts.first)}</Text>
+              </View>
+              <View style={styles.resumoDivider} />
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="silver" />
+                <Text style={[styles.resumoLabel, { color: metal.silver }]}>2º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.silver }]}>{String(counts.second)}</Text>
+              </View>
+              <View style={styles.resumoDivider} />
+              <View style={styles.resumoCol}>
+                <HistoryMiniTrophy tone="bronze" />
+                <Text style={[styles.resumoLabel, { color: metal.bronze }]}>3º LUGAR</Text>
+                <Text style={[styles.resumoValue, { color: metal.bronze }]}>{String(counts.third)}</Text>
+              </View>
             </View>
           </View>
 
@@ -523,7 +527,6 @@ export default function CircleHistoryScreen() {
       {!loading && !notice && tab === 'constancia' ? (
         <View style={styles.block}>
           <View style={styles.constancyHero}>
-            <Text style={styles.sectionEyebrow}>SUA CONSTÂNCIA NO RANKING</Text>
             <ConstancyRing
               percent={constancyRate.percent}
               subtitle={
@@ -531,48 +534,66 @@ export default function CircleHistoryScreen() {
                   ? 'SEM HISTÓRICO'
                   : constancyRatePhrase(kind, constancyRate)
               }
+              showSubtitle={false}
+              size={148}
             />
+            <View style={styles.constancyCopy}>
+              <Text style={styles.constancyTitle}>SUA CONSTÂNCIA NO RANKING</Text>
+              <View style={styles.constancyMeta}>
+                <CircleMark name="trophy" size={14} color={metal.goldHot} />
+                <Text style={styles.constancyMetaText}>
+                  {constancyRate.percent == null
+                    ? 'SEM HISTÓRICO'
+                    : constancyRatePhrase(kind, constancyRate)}
+                </Text>
+              </View>
+              {liveRank != null ? (
+                <Text style={styles.constancyPosition}>{`Posição atual · ${ordinalPlace(liveRank)}`}</Text>
+              ) : null}
+            </View>
           </View>
 
-          <Text style={styles.sectionEyebrow}>SEQUÊNCIA NO PÓDIO</Text>
-          <View style={[styles.seqRow, yearGrid && styles.seqGridYear]}>
-            {constancyUnits.map((unit, index) => (
-              <View key={unit.key} style={[styles.seqSlot, yearGrid && styles.seqSlotYear]}>
-                {index > 0 && !yearGrid ? (
-                  <View
-                    style={[
-                      styles.seqLine,
-                      {
-                        backgroundColor:
-                          unit.state === 'podium' && constancyUnits[index - 1]?.state === 'podium'
-                            ? metal.up
-                            : 'rgba(164,161,154,0.25)',
-                      },
-                    ]}
-                  />
-                ) : null}
-                <SequenceDot
-                  unit={unit}
-                  selected={selectedUnit === unit.key}
-                  onPress={() => {
-                    if (unit.state === 'future' || unit.state === 'prejoin' || unit.state === 'unknown') {
-                      if (unit.state === 'unknown' || unit.state === 'prejoin') {
-                        setSelectedUnit(unit.key);
+          <View style={styles.seqCard}>
+            <Text style={styles.sectionEyebrow}>SEQUÊNCIA NO PÓDIO</Text>
+            <View style={[styles.seqRow, yearGrid && styles.seqGridYear]}>
+              {constancyUnits.map((unit, index) => (
+                <View key={unit.key} style={[styles.seqSlot, yearGrid && styles.seqSlotYear]}>
+                  {index > 0 && !yearGrid ? (
+                    <View
+                      style={[
+                        styles.seqLine,
+                        {
+                          backgroundColor:
+                            unit.state === 'podium' && constancyUnits[index - 1]?.state === 'podium'
+                              ? metal.up
+                              : 'rgba(232,200,142,0.35)',
+                        },
+                      ]}
+                    />
+                  ) : null}
+                  <SequenceDot
+                    unit={unit}
+                    selected={selectedUnit === unit.key}
+                    onPress={() => {
+                      if (unit.state === 'future' || unit.state === 'prejoin' || unit.state === 'unknown') {
+                        if (unit.state === 'unknown' || unit.state === 'prejoin') {
+                          setSelectedUnit(unit.key);
+                        }
+                        return;
                       }
-                      return;
-                    }
-                    setSelectedUnit(unit.key);
-                  }}
-                />
-              </View>
-            ))}
+                      setSelectedUnit(unit.key);
+                    }}
+                  />
+                </View>
+              ))}
+            </View>
+            <Text style={styles.seqCaption}>{constancySequenceCaption(kind)}</Text>
+            {selected ? <Text style={styles.seqSummary}>{constancyUnitSummary(selected)}</Text> : null}
           </View>
-          <Text style={styles.seqCaption}>{constancySequenceCaption(kind)}</Text>
-          {selected ? <Text style={styles.seqSummary}>{constancyUnitSummary(selected)}</Text> : null}
 
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
-              <CircleMark name="star" size={16} color={metal.gold} />
+              <CircleMark name="calendar" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakNow) : '—'}</Text>
             </View>
@@ -582,7 +603,7 @@ export default function CircleHistoryScreen() {
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakBest) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
-              <CircleMark name="laurel" size={16} color={metal.gold} />
+              <CircleMark name="clock" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, periodsOnPodium) : '—'}</Text>
             </View>
@@ -604,6 +625,7 @@ export default function CircleHistoryScreen() {
               <Text style={styles.mineEyebrow}>SUA POSIÇÃO ATUAL</Text>
               <Text style={styles.evoRankValue}>{liveRank != null ? ordinalPlace(liveRank) : '—'}</Text>
             </View>
+            <View style={styles.evoDivider} />
             <View style={styles.evoDelta}>
               <Text style={styles.mineEyebrow}>{evolutionPeriodTitle(kind)}</Text>
               <Text
@@ -654,6 +676,8 @@ export default function CircleHistoryScreen() {
           <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
       ) : null}
+
+      <View style={styles.bottomPad} />
     </AppScreen>
   );
 }
@@ -695,20 +719,22 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textAlign: 'center',
   },
-  tabs: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  tabs: { marginTop: 16, flexDirection: 'row', gap: 8 },
   tab: {
-    minHeight: 34,
-    borderRadius: 999,
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: palette.line,
-    paddingHorizontal: 12,
+    borderColor: 'rgba(164,161,154,0.28)',
+    backgroundColor: 'rgba(8,8,10,0.72)',
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabOn: {
     borderColor: palette.champagne,
     backgroundColor: '#14120F',
-    boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)',
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.42)',
   },
   tabLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
   tabLabelOn: { color: palette.textChampagne },
@@ -752,16 +778,30 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textAlign: 'center',
   },
-  resumoRow: {
-    flexDirection: 'row',
+  resumoCard: {
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10,10,12,0.9)',
-    paddingVertical: 14,
+    backgroundColor: 'rgba(10,10,12,0.92)',
+    paddingTop: 12,
+    paddingBottom: 4,
+    gap: 10,
+    boxShadow: '0 0 18px rgba(232,200,142,0.14)',
+  },
+  resumoRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    paddingVertical: 12,
+    paddingHorizontal: 4,
   },
   resumoCol: { flex: 1, alignItems: 'center', gap: 6 },
-  resumoValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  resumoDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(232,200,142,0.28)',
+    marginVertical: 4,
+  },
+  resumoValue: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
   resumoLabel: { fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.7 },
   totalCard: {
     flexDirection: 'row',
@@ -786,14 +826,48 @@ const styles = StyleSheet.create({
     textShadowRadius: 10,
   },
   constancyHero: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: 18,
     borderWidth: 1,
     borderColor: palette.lineStrong,
     backgroundColor: 'rgba(10,10,12,0.92)',
-    paddingVertical: 18,
+    paddingVertical: 14,
     paddingHorizontal: 12,
-    gap: 12,
+    gap: 14,
     boxShadow: '0 0 20px rgba(232,200,142,0.18)',
+    overflow: 'hidden',
+  },
+  constancyCopy: { flex: 1, gap: 8, paddingRight: 4 },
+  constancyTitle: {
+    color: palette.text,
+    fontFamily: fonts.display,
+    fontSize: 15,
+    letterSpacing: 0.9,
+    lineHeight: 20,
+  },
+  constancyMeta: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  constancyMetaText: {
+    flex: 1,
+    color: palette.textChampagne,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  constancyPosition: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  seqCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: palette.lineStrong,
+    backgroundColor: 'rgba(10,10,12,0.9)',
+    paddingVertical: 14,
+    paddingHorizontal: 10,
+    gap: 10,
   },
   seqRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 2 },
   seqGridYear: { flexWrap: 'wrap', rowGap: 12 },
@@ -838,12 +912,13 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.line,
+    borderColor: palette.lineStrong,
     backgroundColor: '#09090B',
     paddingVertical: 14,
     paddingHorizontal: 6,
     alignItems: 'center',
     gap: 6,
+    boxShadow: '0 0 12px rgba(232,200,142,0.12)',
   },
   statValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 15, lineHeight: 18, textAlign: 'center' },
   statLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 9, letterSpacing: 0.6, textAlign: 'center' },
@@ -860,16 +935,24 @@ const styles = StyleSheet.create({
   infoBody: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 18 },
   evoHead: {
     flexDirection: 'row',
-    gap: 12,
+    alignItems: 'stretch',
+    gap: 0,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
     backgroundColor: 'rgba(10, 10, 12, 0.9)',
-    padding: 14,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
   },
-  evoRank: { flex: 1 },
+  evoRank: { flex: 1, paddingHorizontal: 12 },
+  evoDivider: {
+    width: StyleSheet.hairlineWidth,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(232,200,142,0.3)',
+    marginVertical: 2,
+  },
   evoRankValue: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
-  evoDelta: { flex: 1.2, alignItems: 'flex-start' },
+  evoDelta: { flex: 1.2, alignItems: 'flex-start', paddingHorizontal: 12 },
   evoDeltaValue: { marginTop: 4, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.4 },
   evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
   mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
@@ -889,7 +972,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(8, 8, 10, 0.88)',
+    backgroundColor: 'rgba(4, 4, 6, 0.94)',
     paddingHorizontal: 10,
     paddingTop: 12,
     paddingBottom: 10,
@@ -915,7 +998,7 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.line,
+    borderColor: palette.lineStrong,
     backgroundColor: '#09090B',
     paddingVertical: 12,
     paddingHorizontal: 6,
@@ -925,4 +1008,5 @@ const styles = StyleSheet.create({
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center', lineHeight: 15 },
   deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center', lineHeight: 13 },
+  bottomPad: { height: 88 },
 });

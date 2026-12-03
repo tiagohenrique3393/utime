@@ -21,8 +21,8 @@ const goldHot = '#F2C56A';
 const upTone = '#3DDC84';
 const downTone = '#E07A7A';
 const chartWidth = 320;
-/** Altura enxuta — ocupa largura; evita card vertical vazio. */
-const chartHeight = 108;
+/** Proporção próxima à referência: trajetória legível sem inflar o card. */
+const chartHeight = 132;
 const padY = 14;
 const labelBand = 18;
 
