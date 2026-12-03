@@ -1,8 +1,8 @@
-# Permanência histórica — `circle_daily_ranks` ausente (PR #36)
+# Permanência histórica — friends-as-of (PR #36)
 
-**Tip analisado:** `3b6ca00`  
-**Veredicto APPLY para fechar #36:** **NÃO**  
-**Risco crítico documentado:** escopo **Amigos** recomputa o conjunto visível com `circle_friends` **atual** (sem janela temporal).
+**Pacote SQL:** `APPLY-PROD-circle-friends-as-of.sql` (blocos 1→2→3)  
+**Veredicto APPLY em produção neste agente:** **NÃO executado** (owner only)  
+**Risco crítico resolvido no contrato do repo:** escopo **Amigos** deixa de filtrar `circle_friends` vivo nas RPCs.
 
 ## O que fica congelado (permanente)
 
@@ -10,52 +10,50 @@
 |---|---|---|
 | Honors 1º/2º/3º (PÓDIOS) | `circle_results` ⋈ `circle_closures` via `circle_history` | Congelado no close; período fechado **não** reescreve scores |
 | Streaks / tempo no pódio | Mesmos honors (`score > 0`, `position` 1–3) | Congelado |
-| Rank no **fim** de período fechado (scope `todos`) | `circle_rank_as_of` / `circle_trajectory` path `use_frozen` | Scores de `circle_results`; `rank()` sobre o universo congelado do período |
+| Rank no **fim** de período fechado (scope `todos`) | `circle_rank_as_of` / `circle_trajectory` path `use_frozen` | Scores de `circle_results`; `rank()` sobre o universo congelado |
+| Rank no **fim** de período fechado (scope `amigos`) **após APPLY friends-as-of** | Mesmo path + `circle_are_friends_as_of(..., cutoff)` | Posição Amigos estável p/ arestas com histórico temporal |
 | Membership em events | `joined_at` / `left_at` | Janela histórica nos paths de events |
 
 ## O que é recomputável (pode mudar)
 
 | Artefato | Como | Risco |
 |---|---|---|
-| Buckets intermediários (SEG–DOM / S1–S4 / JAN–DEZ) | Events + `circle_day_points` + membership window | Estável se events imutáveis; **não** é honor congelado |
-| Board live período aberto | Members atuais + events até hoje | Esperado mudar |
-| **Scope `amigos` em qualquer path** (incl. `use_frozen`) | Filtro `EXISTS` em `circle_friends` **vivo** (PK hard-delete) | **Retrospectivo:** novo amigo entra no passado; unfriend some do passado |
-| Rank amigos no fim fechado | Re-`rank()` dos `circle_results` filtrados pelos amigos **atuais** | Score congelado, **posição amigos não** |
+| Buckets intermediários (SEG–DOM / S1–S4 / JAN–DEZ) `todos` | Events + `circle_day_points` + membership | Estável se events imutáveis |
+| Board live período aberto | Members atuais + events até hoje + amigos as_of hoje | Esperado mudar |
+| Scope `amigos` **antes** do APPLY | EXISTS vivo em `circle_friends` | Retrospectivo |
+| Scope `amigos` **após** APPLY | Helper as_of por cutoff/bucket | Estável daí em diante |
 
-### Evidência no contrato SQL (repo)
+## Backfill honesto (não inventar arestas)
 
-Em `circle_rank_as_of` (EDITOR / habits), mesmo com `use_frozen := true`, o filtro amigos é:
+| Situação | Recuperável? |
+|---|---|
+| Aresta **ativa** no momento do APPLY | Sim — `created_at` atual = bound inferior conhecido |
+| Aresta **hard-deleted** antes do APPLY | **Não** — sem backup/WAL externo |
+| Unfriend **após** APPLY | Sim — `revoked_at`; intervalos anteriores preservados (multi-edge `edge_id`) |
+| Re-friend **após** APPLY | Sim — novo intervalo; o anterior permanece com `revoked_at` |
+| `delete_account` | Hard-delete proposital (privacidade); remove arestas do usuário |
 
-```sql
-exists (select 1 from public.circle_friends friend
-        where friend.owner_id = uid and friend.friend_id = result.user_id)
-and exists (select 1 from public.circle_friends back
-        where back.owner_id = result.user_id and back.friend_id = uid)
-```
+## Solução definitiva (≤3 blocos) — owner aplica em prod
 
-`circle_friends` só tem `created_at` + PK; política de delete remove a aresta — **sem `revoked_at`**. Não há como reconstruir o grafo no `as_of`.
+1. **BLOCO 1** — `revoked_at` + `edge_id` (PK multi-edge) + índices + revoke DELETE autenticado  
+2. **BLOCO 2** — `circle_are_friends_as_of(uuid,uuid,timestamptz|date)` + accept/remove/add soft  
+3. **BLOCO 3** — `circle_rank_as_of` / `circle_board` / `circle_trajectory` usam helper (Amigos only)
 
-## Implicação para o produto #36
+**Não** cria `circle_daily_ranks`. PÓDIOS/CONSTÂNCIA/`todos` não dependem deste APPLY.
 
-| Aba | Scope | Permanência |
+## Diagnóstico / verify / rollback
+
+- Pré: `DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql`
+- APPLY: `APPLY-PROD-circle-friends-as-of.sql`
+- Pós: `VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql`
+- Rollback: `ROLLBACK-PROD-circle-friends-as-of.sql`
+- DRAFT antigo: `APPLY-PROD-circle-friends-as-of-DRAFT.sql` → ponteiro superseded
+
+## Implicação produto #36
+
+| Aba | Scope | Permanência pós-APPLY (contrato) |
 |---|---|---|
-| PÓDIOS | Geral (explícito na UI) | **Sim** — honors fechados |
-| CONSTÂNCIA | Trajetória `todos` + cards em `circle_history` | **Sim** para taxa/anel no contrato atual (sem amigos) |
-| EVOLUÇÃO | `todos` | Fim fechado estável; intermediários recomputáveis de events |
-| EVOLUÇÃO | `amigos` | **Não permanente** — muda com amizades atuais |
-
-Ausência de `circle_daily_ranks` **não** bloqueia PÓDIOS/CONSTÂNCIA/`todos`. Bloqueio de permanência Amigos **não** se resolve com tabela diária de ranks globais — o gap é **grafo de amizade temporal**, não duplicar honors.
-
-## Solução definitiva (≤3 passos) — NÃO EXECUTAR neste PR
-
-Ver `APPLY-PROD-circle-friends-as-of-DRAFT.sql` (documentação only):
-
-1. Soft-delete temporal em `circle_friends` (`revoked_at`) — sem nova tabela de ranks.
-2. Helper `circle_are_friends_as_of(viewer, peer, as_of)` usando `created_at`/`revoked_at`.
-3. Trocar filtros vivos em `circle_rank_as_of` / `circle_board` / `circle_trajectory` pelo helper no cutoff do bucket.
-
-**Não** criar `circle_daily_ranks` como cópia de `circle_results`. Série diária multi-semana continua opcional futura (`APPLY-PROD-circle-historico-future-daily-series.sql`).
-
-## Diagnóstico READ-ONLY
-
-`DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql` — catálogo leve (colunas/policies/ausência de `revoked_at`).
+| PÓDIOS | Geral | **Sim** — honors fechados |
+| CONSTÂNCIA | `todos` | **Sim** no contrato atual |
+| EVOLUÇÃO | `todos` | Fim fechado estável |
+| EVOLUÇÃO | `amigos` | **Sim from-now-on** (histórico de arestas apagadas antes = irrecuperável) |

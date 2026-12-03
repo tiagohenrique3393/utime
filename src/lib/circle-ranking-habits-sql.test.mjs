@@ -51,6 +51,9 @@ assert(ranking.includes("set search_path = ''"), 'search_path vazio');
 assert(ranking.includes('revoke all on function public.circle_board'), 'revoke anon/public no board');
 assert(ranking.includes('revoke all on function public.circle_rank_as_of'), 'revoke rank_as_of');
 assert(ranking.includes('revoke all on function public.circle_trajectory'), 'revoke trajectory');
+assert(ranking.includes('circle_are_friends_as_of'), 'amigos via helper as_of');
+assert(ranking.includes('friends_day'), 'board usa friends_day');
+assert(!/select 1 from public\.circle_friends friend/i.test(ranking), 'sem EXISTS vivo de amigos');
 assert(ranking.includes('begin;'), 'UNIFIED em transação');
 assert(ranking.includes('commit;'), 'UNIFIED fecha transação');
 

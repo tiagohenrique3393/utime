@@ -32,9 +32,11 @@ SQL load contra produção: **PROIBIDO**.
 - Fechamento: `circle_close_elapsed` batch limitado — evita hang (**comprovado** contrato).
 - Histórico: 1 row/`circle_results` por (kind, start, user) — crescimento linear em períodos × usuários ativos (**estimativa**).
 - Sem `circle_daily_ranks`: evita O(dias × users × scopes); custo deslocado para recompute on-demand (**estimativa**).
-- Amigos as_of futuro: índice parcial `revoked_at is null` + lookup O(1) aresta (**estimativa**).
+- Amigos as_of: índice parcial `circle_friends_active_uq` + `circle_friends_as_of_idx` + helper mutual EXISTS (**estimativa** O(1) por aresta; comprovado local em `scripts/circle-friends-as-of-validate.sql`).
+- Trajectory Amigos: `bucket × members` com filtro as_of por bucket — custo cresce com membros do período, não com teto artificial; LIMIT 200 só no board display (**comprovado** no SQL).
 
 ## Conclusão para #36
 
 Escala atual (usuários reais << 100k) coberta por RPCs + LIMIT 200 + cache curto (**estimativa** alinhada ao produto).  
-Antes de 1M membros ativos no board/trajectory anual: materializar agregados diários **ou** restringir trajectory a membros do grafo/universo paginado — **não** bloqueia merge do redesign UI.
+Antes de 1M membros ativos no board/trajectory anual: materializar agregados diários **ou** restringir trajectory a membros do grafo/universo paginado — **não** bloqueia merge do redesign UI.  
+Friends-as-of **não** introduz `circle_daily_ranks`; evita O(dias × users × scopes).

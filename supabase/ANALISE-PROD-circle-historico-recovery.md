@@ -51,7 +51,7 @@ Regras preservadas na reconstrução: `circle_day_points`, membership window (`j
 - Mesmo no path `use_frozen`, scope `amigos` refiltra `circle_results` com amigos **atuais** e re-`rank()`.
 - **PÓDIOS** (honors Gerais) e **CONSTÂNCIA** (`todos`) permanecem corretos sem `circle_daily_ranks`.
 - **EVOLUÇÃO Amigos** pode mudar retrospectivamente quando amizades mudam.
-- Solução sem duplicar ranks: soft-delete + `circle_are_friends_as_of` — `APPLY-PROD-circle-friends-as-of-DRAFT.sql` (**NÃO aplicar neste PR**).
+- Solução sem duplicar ranks: soft-delete + multi-edge + `circle_are_friends_as_of` — `APPLY-PROD-circle-friends-as-of.sql` (blocos 1→2→3; **NÃO executado por este agente**; owner only). DRAFT superseded.
 - Diagnose: `DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql`.
 
 ## Custo / cache (client)

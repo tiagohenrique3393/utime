@@ -1,78 +1,10 @@
 -- =============================================================================
--- DRAFT ONLY — NÃO EXECUTAR / NÃO APLICAR EM PRODUÇÃO (PR #36)
--- Permanência do escopo Amigos sem duplicar circle_results / circle_daily_ranks
+-- SUPERSEDED — use APPLY-PROD-circle-friends-as-of.sql
+-- Este arquivo permanece só como ponteiro histórico do DRAFT documentado em #36.
+-- NÃO EXECUTAR. Pacote definitivo:
+--   1) DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql
+--   2) APPLY-PROD-circle-friends-as-of.sql  (blocos 1→2→3)
+--   3) VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql
+--   Rollback: ROLLBACK-PROD-circle-friends-as-of.sql
 -- =============================================================================
--- Problema: circle_rank_as_of / circle_board / circle_trajectory filtram amigos
--- com EXISTS em circle_friends VIVO. DELETE hard apaga a aresta → ranks Amigos
--- de períodos fechados mudam quando a amizade muda.
---
--- Solução (3 passos, sem tabela diária de ranks):
---   1) Soft-delete temporal em circle_friends (revoked_at)
---   2) Helper circle_are_friends_as_of(viewer, peer, as_of timestamptz)
---   3) Substituir filtros vivos nas 3 RPCs pelo helper no cutoff do bucket
---
--- Pós-apply hipotético: honors PÓDIOS intactos; Amigos passa a usar grafo as_of.
--- Arestas já apagadas no passado NÃO são recuperáveis sem backup.
--- =============================================================================
-
-select 'APPLY-PROD-circle-friends-as-of-DRAFT: DOCUMENTATION ONLY — do not apply' as status;
-
--- ---------------------------------------------------------------------------
--- PASSO 1 — Soft-delete (esboço comentado)
--- ---------------------------------------------------------------------------
--- alter table public.circle_friends
---   add column if not exists revoked_at timestamptz null;
---
--- create index if not exists circle_friends_active_idx
---   on public.circle_friends (owner_id, friend_id)
---   where revoked_at is null;
---
--- -- Trocar policy DELETE por UPDATE revoked_at = now() (RPC dedicada preferível).
--- -- Manter SELECT own; impedir hard delete autenticado.
---
--- ---------------------------------------------------------------------------
--- PASSO 2 — Helper as_of (esboço comentado)
--- ---------------------------------------------------------------------------
--- create or replace function public.circle_are_friends_as_of(
---   viewer uuid,
---   peer uuid,
---   as_of timestamptz
--- ) returns boolean
--- language sql
--- stable
--- security definer
--- set search_path = ''
--- as $$
---   select exists (
---     select 1 from public.circle_friends forward
---     where forward.owner_id = viewer
---       and forward.friend_id = peer
---       and forward.created_at <= as_of
---       and (forward.revoked_at is null or forward.revoked_at > as_of)
---   )
---   and exists (
---     select 1 from public.circle_friends back
---     where back.owner_id = peer
---       and back.friend_id = viewer
---       and back.created_at <= as_of
---       and (back.revoked_at is null or back.revoked_at > as_of)
---   );
--- $$;
---
--- revoke all on function public.circle_are_friends_as_of(uuid, uuid, timestamptz)
---   from public, anon;
--- grant execute on function public.circle_are_friends_as_of(uuid, uuid, timestamptz)
---   to authenticated;
---
--- ---------------------------------------------------------------------------
--- PASSO 3 — RPCs: trocar EXISTS vivos por circle_are_friends_as_of(..., cutoff_ts)
--- ---------------------------------------------------------------------------
--- Em circle_rank_as_of / circle_board / circle_trajectory, nos blocos
---   scope = 'amigos' or ... exists(circle_friends ...)
--- substituir por:
---   public.circle_are_friends_as_of(uid, members.user_id, cutoff_ts)
--- onde cutoff_ts = fim do bucket (America/Sao_Paulo) ou period_finish - 1s
--- no path use_frozen.
--- Preservar: utime_require_premium, rank(), score>0 → null no client,
--- close_limit, search_path '', SECURITY DEFINER.
--- NÃO criar circle_daily_ranks neste patch.
+select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of.sql — do not apply this DRAFT' as status;

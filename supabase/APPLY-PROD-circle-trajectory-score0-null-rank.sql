@@ -205,35 +205,31 @@ begin
     group by event.user_id, event.occurred_on
   ),
   visible_members as (
-    select members.user_id
-    from members
+    select bucket.ord, bucket.b_key, bucket.b_label, bucket.b_as_of, members.user_id
+    from bucket
+    cross join members
     where scope = 'todos'
       or members.user_id = uid
-      or (
-        exists (
-          select 1 from public.circle_friends friend
-          where friend.owner_id = uid and friend.friend_id = members.user_id
-        )
-        and exists (
-          select 1 from public.circle_friends back
-          where back.owner_id = members.user_id and back.friend_id = uid
-        )
-      )
+      or public.circle_are_friends_as_of(uid, members.user_id, bucket.b_as_of)
   ),
   cumulative as (
     select
-      bucket.ord,
-      bucket.b_key,
-      bucket.b_label,
-      bucket.b_as_of,
+      visible_members.ord,
+      visible_members.b_key,
+      visible_members.b_label,
+      visible_members.b_as_of,
       visible_members.user_id,
       coalesce(sum(day_scores.day_points), 0)::numeric as score
-    from bucket
-    cross join visible_members
+    from visible_members
     left join day_scores
       on day_scores.user_id = visible_members.user_id
-     and day_scores.occurred_on <= bucket.b_as_of
-    group by bucket.ord, bucket.b_key, bucket.b_label, bucket.b_as_of, visible_members.user_id
+     and day_scores.occurred_on <= visible_members.b_as_of
+    group by
+      visible_members.ord,
+      visible_members.b_key,
+      visible_members.b_label,
+      visible_members.b_as_of,
+      visible_members.user_id
   ),
   ranked as (
     select

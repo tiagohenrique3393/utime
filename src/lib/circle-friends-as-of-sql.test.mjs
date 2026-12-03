@@ -1,0 +1,139 @@
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+function assert(condition, label) {
+  if (!condition) throw new Error(label);
+}
+
+const applyPath = 'supabase/APPLY-PROD-circle-friends-as-of.sql';
+const diagnosePath = 'supabase/DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql';
+const verifyPath = 'supabase/VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql';
+const rollbackPath = 'supabase/ROLLBACK-PROD-circle-friends-as-of.sql';
+const draftPath = 'supabase/APPLY-PROD-circle-friends-as-of-DRAFT.sql';
+const permanencePath = 'supabase/ANALISE-PROD-circle-historico-permanence.md';
+const editorPath = 'supabase/APPLY-PROD-circle-ranking-habits-EDITOR.sql';
+const unifiedPath = 'supabase/circle-ranking-habits.sql';
+const unifiedApplyPath = 'supabase/APPLY-PROD-circle-ranking-habits.sql';
+
+for (const p of [applyPath, diagnosePath, verifyPath, rollbackPath, draftPath, permanencePath]) {
+  assert(existsSync(resolve(p)), `${p} exists`);
+}
+
+const apply = readFileSync(resolve(applyPath), 'utf8');
+const diagnose = readFileSync(resolve(diagnosePath), 'utf8');
+const verify = readFileSync(resolve(verifyPath), 'utf8');
+const rollback = readFileSync(resolve(rollbackPath), 'utf8');
+const draft = readFileSync(resolve(draftPath), 'utf8');
+const permanence = readFileSync(resolve(permanencePath), 'utf8');
+const editor = readFileSync(resolve(editorPath), 'utf8');
+const unified = readFileSync(resolve(unifiedPath), 'utf8');
+const unifiedApply = readFileSync(resolve(unifiedApplyPath), 'utf8');
+
+assert(unified === unifiedApply, 'UNIFIED byte-identical ao APPLY-PROD ranking habits');
+
+const applyCode = apply
+  .split('\n')
+  .filter((line) => !/^\s*--/.test(line))
+  .join('\n');
+
+assert((apply.match(/^begin;/gm) || []).length >= 3, 'APPLY tem ≥3 blocos begin');
+assert((apply.match(/^commit;/gm) || []).length >= 3, 'APPLY tem ≥3 commits');
+assert(apply.includes('revoked_at'), 'schema revoked_at');
+assert(apply.includes('edge_id'), 'schema edge_id multi-edge');
+assert(apply.includes('circle_friends_active_uq'), 'unique ativo');
+assert(apply.includes('circle_are_friends_as_of'), 'helper');
+assert(apply.includes('create or replace function public.circle_rank_as_of'), 'rank_as_of');
+assert(apply.includes('create or replace function public.circle_board'), 'board');
+assert(apply.includes('create or replace function public.circle_trajectory'), 'trajectory');
+assert(apply.includes('set revoked_at = pg_catalog.now()'), 'remove soft-delete');
+assert(apply.includes('create or replace function public.circle_search'), 'search active-only via helper');
+assert(apply.includes('circle_are_friends_as_of(uid, profile.user_id, pg_catalog.now())'), 'search usa as_of now');
+assert(!/^\s*truncate\s+/im.test(applyCode), 'sem TRUNCATE');
+assert(!/\bdrop\s+table\b/i.test(applyCode), 'sem DROP TABLE');
+
+// RPCs usam helper — não EXISTS vivo sem revoked_at
+for (const [name, bodyStart, bodyEnd] of [
+  ['rank', 'create or replace function public.circle_rank_as_of', 'create or replace function public.circle_board'],
+  ['board', 'drop function if exists public.circle_board', 'create or replace function public.circle_trajectory'],
+  ['traj', 'create or replace function public.circle_trajectory', 'revoke all on function public.circle_trajectory'],
+]) {
+  const start = apply.indexOf(bodyStart);
+  const end = apply.indexOf(bodyEnd, start + 1);
+  assert(start > 0 && end > start, `${name} body bounds`);
+  const body = apply.slice(start, end);
+  assert(body.includes('circle_are_friends_as_of'), `${name} usa helper`);
+  assert(!/select 1 from public\.circle_friends friend/i.test(body), `${name} sem EXISTS vivo clássico`);
+}
+
+assert(apply.includes('limit 200'), 'board LIMIT 200 preservado');
+assert(apply.includes('my_rank - 5'), 'nearby preservado');
+assert(apply.includes('second_count'), 'second_count preservado');
+assert(apply.includes('day_scores'), 'trajectory single-pass');
+assert(apply.includes("set_config('utime.close_limit', '2', true)"), 'close_limit');
+assert(apply.includes('utime_require_premium'), 'premium gate');
+assert(apply.includes("set search_path = ''"), 'search_path vazio');
+assert(apply.includes('security definer'), 'SECURITY DEFINER');
+assert(apply.includes('IRRECUPERÁVEIS') || apply.includes('irrecuperável') || apply.includes('Backfill honesto'), 'backfill honesty');
+
+assert(diagnose.includes('READ-ONLY') || diagnose.includes('Sem DDL'), 'diagnose read-only');
+assert(diagnose.includes('backfill_honesty'), 'diagnose backfill note');
+assert(verify.includes('FRIENDS_AS_OF_VERIFY'), 'verify id');
+assert(verify.includes('rank_uses_as_of'), 'verify rank');
+assert(verify.includes('remove_is_soft'), 'verify soft remove');
+assert(rollback.includes('drop function if exists public.circle_are_friends_as_of'), 'rollback drops helper');
+assert(draft.includes('SUPERSEDED'), 'DRAFT aponta para APPLY definitivo');
+assert(permanence.includes('from-now-on'), 'permanence from-now-on');
+assert(/irrecuper/i.test(permanence), 'permanence honest backfill');
+
+// EDITOR / UNIFIED alinhados ao helper
+assert(editor.includes('circle_are_friends_as_of'), 'EDITOR usa helper');
+assert(editor.includes('FRIENDS_AS_OF BLOCKED') || editor.includes('circle_are_friends_as_of ausente'), 'EDITOR exige helper');
+assert(unified.includes('circle_are_friends_as_of'), 'UNIFIED usa helper');
+assert(unified.includes('friends_day'), 'UNIFIED board friends_day');
+assert(!/select 1 from public\.circle_friends friend/i.test(editor), 'EDITOR sem EXISTS vivo');
+assert(!/select 1 from public\.circle_friends friend/i.test(unified), 'UNIFIED sem EXISTS vivo');
+
+// Lógica temporal (unitário, espelha o helper SQL)
+function areFriendsAsOf(forward, back, asOf) {
+  const active = (edge) =>
+    edge &&
+    edge.created_at <= asOf &&
+    (edge.revoked_at == null || edge.revoked_at > asOf);
+  return active(forward) && active(back);
+}
+
+const t0 = Date.parse('2026-01-01T12:00:00Z');
+const t1 = Date.parse('2026-02-01T12:00:00Z');
+const t2 = Date.parse('2026-03-01T12:00:00Z');
+const t3 = Date.parse('2026-04-01T12:00:00Z');
+
+assert(
+  areFriendsAsOf({ created_at: t0, revoked_at: null }, { created_at: t0, revoked_at: null }, t1),
+  'amigos ativos no meio',
+);
+assert(
+  !areFriendsAsOf({ created_at: t2, revoked_at: null }, { created_at: t2, revoked_at: null }, t1),
+  'amigo novo NÃO entra no passado',
+);
+assert(
+  areFriendsAsOf({ created_at: t0, revoked_at: t2 }, { created_at: t0, revoked_at: t2 }, t1),
+  'ainda amigos antes do revoke',
+);
+assert(
+  !areFriendsAsOf({ created_at: t0, revoked_at: t2 }, { created_at: t0, revoked_at: t2 }, t3),
+  'após revoke some do ranking futuro',
+);
+
+// Re-friend multi-edge: intervalo antigo + novo
+const edgesFwd = [
+  { created_at: t0, revoked_at: t2 },
+  { created_at: t3, revoked_at: null },
+];
+function anyEdgeActive(edges, asOf) {
+  return edges.some((e) => e.created_at <= asOf && (e.revoked_at == null || e.revoked_at > asOf));
+}
+assert(anyEdgeActive(edgesFwd, t1), 'multi-edge: passado no 1º intervalo');
+assert(!anyEdgeActive(edgesFwd, Date.parse('2026-03-15T12:00:00Z')), 'multi-edge: gap sem amizade');
+assert(anyEdgeActive(edgesFwd, Date.parse('2026-05-01T12:00:00Z')), 'multi-edge: 2º intervalo ativo');
+
+console.log('circle-friends-as-of-sql-ok');
