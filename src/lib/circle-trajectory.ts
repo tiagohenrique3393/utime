@@ -882,12 +882,12 @@ export function comparativeDeltaHint(delta: PositionDelta) {
 /** Legenda da sequência S1–S4 / SEG–DOM / JAN–DEZ. */
 export function constancySequenceCaption(kind: CirclePeriod) {
   if (kind === 'semana') {
-    return 'Dias da semana atual (SEG–DOM)';
+    return 'Dias da semana selecionada (SEG–DOM)';
   }
   if (kind === 'mes') {
-    return 'Últimas 4 semanas do mês (S1–S4)';
+    return 'Semanas do mês selecionado (S1–S4)';
   }
-  return 'Meses do ano (JAN–DEZ)';
+  return 'Meses do ano selecionado (JAN–DEZ)';
 }
 
 /** Copy secundária do strip de evolução (conceito). */

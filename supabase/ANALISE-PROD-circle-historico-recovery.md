@@ -34,9 +34,9 @@ Regras preservadas na reconstrução: `circle_day_points`, membership window (`j
 ## Gaps honestos (não inventar dados)
 
 1. **Série diária multi-semana “arquivo”** — sem storage; UI usa só o período corrente no anel. Passado sob demanda via RPC (custo alto se N semanas em loop) → **não** criar tabela neste PR.
-2. **Arquivo S1–S4 de meses passados na UI** — função **aceita** `period_start` passado; o client pede só o mês corrente por performance. Cards de sequência no filtro MÊS usam `circle_history('semana')` (honors semanais fechados), **não** S-buckets inventados.
-3. **score 0 → rank 1 entre zeros** — backend pode emitir `rk` entre zeros; **client já anula** (`verifiedRank`). Patch opcional de alinhamento backend em `APPLY-PROD-circle-trajectory-score0-null-rank.sql` (**não** necessário para o redesign).
-4. **Honors por scope amigos** — pódios/constância = honors pessoais; trajetória/evolução respeitam `todos|amigos` (intencional).
+2. **Arquivo S1–S4 de meses passados** — RPC já aceita `period_start` passado. **Client (PR #36):** navegação ◀/▶ em CONSTÂNCIA/EVOLUÇÃO reutiliza `circle_trajectory`/`circle_board` no período selecionado (sem tabela nova). Cards de sequência (streak/tempo) continuam em `circle_history` (honors fechados), não S-buckets inventados.
+3. **score 0 → rank 1 entre zeros** — `circle_ranking-habits` / trajectory já nulifica score≤0 em buckets intermediários; **client** aplica `verifiedRank` também no board live / VS. Patch `APPLY-PROD-circle-trajectory-score0-null-rank.sql` permanece **opcional**.
+4. **Honors por scope amigos** — pódios/constância = honors **pessoais** (`circle_history` sem scope); UI de PÓDIOS deixa isso explícito. Trajetória/evolução respeitam `todos|amigos` (intencional — não há honors amigos no contrato).
 5. **Histórico anual fechado** — vazio em prod até fechar o ano (esperado).
 
 ## Por que `circle_daily_ranks` NÃO é mandatório
@@ -48,9 +48,10 @@ Regras preservadas na reconstrução: `circle_day_points`, membership window (`j
 ## Custo / cache (client)
 
 - Não chamar `circle_trajectory` nem boards de comparativo em toda abertura da aba PÓDIOS.
-- History + state: cache curto em memória.
-- Evolução: board atual + board período anterior **no mesmo scope** (igual Ranking).
+- History + trajectory + board: cache curto 30s em memória (`circle-api`).
+- Evolução: board do período (+ anterior) **no mesmo scope**; navegação passada reusa as mesmas RPCs (sem N semanas em loop cego).
 - `close_limit=2` permanece; nunca loopar `circle_close_elapsed` em diagnose.
+- Escala: board já pagina topo/nearby/eu (LIMIT 200); sem teto artificial de participantes no universo rankeado.
 
 ## SQL APPLY para este PR?
 

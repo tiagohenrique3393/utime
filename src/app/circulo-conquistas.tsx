@@ -18,7 +18,7 @@ import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { useAccountPlan } from '@/lib/account-plan';
 import { getSessionUserId } from '@/lib/accounts';
-import { periodLabel, periodStart, type CirclePeriod } from '@/lib/circle';
+import { periodLabel, periodStart, shiftPeriod, type CirclePeriod } from '@/lib/circle';
 import {
   circleErrorMessage,
   fetchCircleBoard,
@@ -52,6 +52,7 @@ import {
   syncTrajectoryLastPoint,
   totalPodiumWeeks,
   trajectoryBuckets,
+  verifiedRank,
   type ConstancyUnit,
   type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
@@ -149,6 +150,7 @@ export default function CircleHistoryScreen() {
   const reduced = useReducedMotion();
   const [tab, setTab] = useState<HistoryTab>('podios');
   const [kind, setKind] = useState<CirclePeriod>('semana');
+  const [start, setStart] = useState(() => periodStart('semana', todayKey()));
   const [scope, setScope] = useState<'todos' | 'amigos'>('todos');
   const [history, setHistory] = useState<CircleHonor[]>([]);
   const [points, setPoints] = useState<TrajectoryPoint[]>([]);
@@ -170,6 +172,7 @@ export default function CircleHistoryScreen() {
     setLoading(true);
     const today = todayKey();
     const uid = getSessionUserId();
+    const selectedStart = start || periodStart(kind, today);
     try {
       // History + state sempre (PÓDIOS / streaks). Cache curto no circle-api.
       const [all, state] = await Promise.all([fetchCircleHistoryAll(), fetchCircleState()]);
@@ -177,7 +180,6 @@ export default function CircleHistoryScreen() {
       setJoinedAt(state.joinedAt);
       setNotice('');
 
-      const start = periodStart(kind, today);
       const deltas: Record<CirclePeriod, ReturnType<typeof rankDelta>> = {
         semana: rankDelta(null, null),
         mes: rankDelta(null, null),
@@ -185,11 +187,12 @@ export default function CircleHistoryScreen() {
       };
 
       if (tab === 'podios') {
-        // Só board do período filtrado (nota provisória) — sem trajectory / 3× boards.
+        // Honors pessoais agregados; board só do período corrente (nota provisória).
+        const currentStart = periodStart(kind, today);
         try {
-          const board = await fetchCircleBoard(kind, start, 'todos');
+          const board = await fetchCircleBoard(kind, currentStart, 'todos');
           const mine = board.find((entry) => entry.userId === uid);
-          setLiveRank(mine?.position ?? null);
+          setLiveRank(verifiedRank(mine?.position, mine?.score));
           setLiveScore(mine?.score ?? 0);
         } catch {
           setLiveRank(null);
@@ -204,10 +207,10 @@ export default function CircleHistoryScreen() {
       let liveBoardScore = 0;
 
       if (tab === 'evolucao') {
-        // Comparativos VS: board atual + board período anterior no MESMO scope (como Ranking).
+        // Comparativos VS: board do período + anterior no MESMO scope (ativo = cursor navegável).
         await Promise.all(
           (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
-            const periodBegin = periodStart(period, today);
+            const periodBegin = period === kind ? selectedStart : periodStart(period, today);
             const priorBegin = previousPeriodStart(period, periodBegin);
             try {
               const [currentBoard, priorBoard] = await Promise.all([
@@ -216,10 +219,13 @@ export default function CircleHistoryScreen() {
               ]);
               const mine = currentBoard.find((entry) => entry.userId === uid);
               const prior = priorBoard?.find((entry) => entry.userId === uid);
-              deltas[period] = rankDelta(prior?.position ?? null, mine?.position ?? null);
+              deltas[period] = rankDelta(
+                verifiedRank(prior?.position, prior?.score),
+                verifiedRank(mine?.position, mine?.score),
+              );
               if (period === kind) {
-                liveBoardPosition = mine?.position ?? null;
                 liveBoardScore = mine?.score ?? 0;
+                liveBoardPosition = verifiedRank(mine?.position, liveBoardScore);
                 setLiveRank(liveBoardPosition);
                 setLiveScore(liveBoardScore);
               }
@@ -230,13 +236,13 @@ export default function CircleHistoryScreen() {
         );
         setPeriodDeltas(deltas);
       } else {
-        // Constância: honors pessoais; board só do kind ativo (provisional / live).
+        // Constância: honors pessoais nos cards; anel/trajetória no período selecionado.
         setPeriodDeltas(deltas);
         try {
-          const board = await fetchCircleBoard(kind, start, 'todos');
+          const board = await fetchCircleBoard(kind, selectedStart, 'todos');
           const mine = board.find((entry) => entry.userId === uid);
-          liveBoardPosition = mine?.position ?? null;
           liveBoardScore = mine?.score ?? 0;
+          liveBoardPosition = verifiedRank(mine?.position, liveBoardScore);
           setLiveRank(liveBoardPosition);
           setLiveScore(liveBoardScore);
         } catch {
@@ -245,10 +251,10 @@ export default function CircleHistoryScreen() {
         }
       }
 
-      const buckets = trajectoryBuckets(kind, start, today);
+      const buckets = trajectoryBuckets(kind, selectedStart, today);
       const trajScope = tab === 'evolucao' ? scope : 'todos';
       try {
-        const series = await fetchCircleTrajectory(kind, start, trajScope);
+        const series = await fetchCircleTrajectory(kind, selectedStart, trajScope);
         const seriesMapped = series.map((row) => ({
           key: row.key,
           label: kind === 'mes' ? String(Number(row.asOf.slice(8, 10))) : row.label,
@@ -265,7 +271,7 @@ export default function CircleHistoryScreen() {
               series: seriesMapped,
               today,
               joinedAt: state.joinedAt,
-              periodStartDay: start,
+              periodStartDay: selectedStart,
             }),
           );
           setSelectedUnit(null);
@@ -281,8 +287,7 @@ export default function CircleHistoryScreen() {
             }
             return -1;
           })();
-          const official =
-            liveBoardScore > 0 && liveBoardPosition != null && liveBoardPosition >= 1 ? liveBoardPosition : null;
+          const official = verifiedRank(liveBoardPosition, liveBoardScore);
           const synced =
             lastLiveIndex >= 0
               ? aligned.map((point, index) =>
@@ -301,7 +306,7 @@ export default function CircleHistoryScreen() {
               series: [],
               today,
               joinedAt: state.joinedAt,
-              periodStartDay: start,
+              periodStartDay: selectedStart,
             }),
           );
         }
@@ -316,7 +321,7 @@ export default function CircleHistoryScreen() {
     } finally {
       setLoading(false);
     }
-  }, [kind, scope, tab]);
+  }, [kind, scope, start, tab]);
 
   useFocusEffect(
     useCallback(() => {
@@ -353,6 +358,9 @@ export default function CircleHistoryScreen() {
   const constancyRate = constancyRateFromUnits(constancyUnits);
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const selected = constancyUnits.find((unit) => unit.key === selectedUnit) ?? null;
+  const todayStart = periodStart(kind, todayKey());
+  const atCurrent = start === todayStart;
+  const showPeriodNav = tab === 'constancia' || tab === 'evolucao';
 
   const yearGrid = kind === 'ano' && tab === 'constancia';
 
@@ -411,7 +419,10 @@ export default function CircleHistoryScreen() {
               key={item.id}
               accessibilityRole="button"
               accessibilityState={{ selected: selectedPeriod }}
-              onPress={() => setKind(item.id)}
+              onPress={() => {
+                setKind(item.id);
+                setStart(periodStart(item.id, todayKey()));
+              }}
               style={[styles.segment, selectedPeriod && styles.segmentOn]}>
               <Text style={[styles.segmentLabel, selectedPeriod && styles.segmentLabelOn]}>{item.label}</Text>
             </Pressable>
@@ -422,6 +433,33 @@ export default function CircleHistoryScreen() {
           return chip;
         })}
       </View>
+
+      {showPeriodNav ? (
+        <View style={styles.range}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Período anterior"
+            onPress={() => setStart((current) => shiftPeriod(kind, current, -1))}
+            style={styles.arrow}>
+            <CircleMark name="chevronLeft" size={18} />
+          </Pressable>
+          <Text style={styles.rangeLabel}>{periodLabel(kind, start)}</Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Próximo período"
+            accessibilityState={{ disabled: atCurrent }}
+            disabled={atCurrent}
+            onPress={() => {
+              if (atCurrent) {
+                return;
+              }
+              setStart((current) => shiftPeriod(kind, current, 1));
+            }}
+            style={styles.arrow}>
+            <CircleMark name="chevron" size={18} color={atCurrent ? palette.faint : palette.champagne} />
+          </Pressable>
+        </View>
+      ) : null}
 
       {tab === 'evolucao' ? (
         <View style={styles.scopeRow}>
@@ -475,7 +513,7 @@ export default function CircleHistoryScreen() {
             </View>
           </View>
 
-          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos`}</Text>
+          <Text style={styles.filterHint}>{`Filtro: ${closedPeriodsPhrase(kind)} · pódios definitivos (escopo Geral)`}</Text>
           {liveRank != null && onPodium(liveRank, liveScore) ? (
             <Text style={styles.provisionalNote}>O período atual no pódio é provisório e ainda não entra no total.</Text>
           ) : null}
@@ -554,6 +592,7 @@ export default function CircleHistoryScreen() {
             title="O QUE É CONSTÂNCIA?"
             body="É a regularidade com que você fecha períodos no pódio (1º–3º com pontuação). Não mede conclusão de hábitos — só presença competitiva em períodos elegíveis já encerrados."
           />
+          <Text style={styles.filterHint}>{`Anel: ${periodLabel(kind, start)} · streaks usam honors pessoais fechados`}</Text>
           {joinedAt ? <Text style={styles.filterHint}>{`Entrada no Círculo: ${joinedAt.slice(0, 10)} · unidades anteriores não entram na taxa.`}</Text> : null}
         </View>
       ) : null}
@@ -612,7 +651,7 @@ export default function CircleHistoryScreen() {
             title="O QUE É EVOLUÇÃO?"
             body="Mostra como sua posição no ranking muda ao longo do período. Menor número é melhor: subir de 4º para 1º conta como +3 posições. Comparativos usam o período anterior já fechado."
           />
-          <Text style={styles.filterHint}>{periodLabel(kind, periodStart(kind, todayKey()))}</Text>
+          <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
       ) : null}
     </AppScreen>
@@ -646,6 +685,16 @@ const styles = StyleSheet.create({
     textShadowRadius: 12,
   },
   subtitle: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1.1, textAlign: 'center' },
+  range: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  arrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  rangeLabel: {
+    flex: 1,
+    color: palette.textChampagne,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 0.8,
+    textAlign: 'center',
+  },
   tabs: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tab: {
     minHeight: 34,

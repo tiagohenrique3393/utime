@@ -401,7 +401,9 @@ assertEqual(comparativeDeltaLabel(rankDelta(3, 1)), '↑ +2 POSIÇÕES', 'compar
 assertEqual(comparativeDeltaLabel(rankDelta(1, 1)), '= MANTEVE', 'comparativo manteve');
 assertEqual(comparativeDeltaLabel(rankDelta(1, 3)), '↓ −2 POSIÇÕES', 'comparativo −2');
 assertEqual(comparativeDeltaHint(rankDelta(1, 1)), 'Mesma posição', 'hint manteve');
-assertEqual(constancySequenceCaption('mes'), 'Últimas 4 semanas do mês (S1–S4)', 'caption mês');
+assertEqual(constancySequenceCaption('semana'), 'Dias da semana selecionada (SEG–DOM)', 'caption semana');
+assertEqual(constancySequenceCaption('mes'), 'Semanas do mês selecionado (S1–S4)', 'caption mês');
+assertEqual(constancySequenceCaption('ano'), 'Meses do ano selecionado (JAN–DEZ)', 'caption ano');
 assertEqual(evolutionStoryHint(rankDelta(3, 1)), 'Você subiu 2 posições no ranking.', 'story +2');
 assertEqual(verifiedRank(1, 0), null, 'score 0 ≠ pódio');
 assertEqual(verifiedRank(1, 10), 1, 'score >0 ok');

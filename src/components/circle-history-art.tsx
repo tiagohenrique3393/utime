@@ -141,17 +141,6 @@ const trophyBronze = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 2
   <circle cx="100" cy="30" r="8.5" fill="url(#bCup)" stroke="#F2D2B4" stroke-width="1.2"/>
 </svg>`;
 
-function InlineSvg({ markup, style }: { markup: string; style?: Record<string, string | number> }) {
-  if (Platform.OS !== 'web') {
-    return null;
-  }
-  return createElement('div', {
-    style: { lineHeight: 0, pointerEvents: 'none', ...(style || {}) },
-    'aria-hidden': true,
-    dangerouslySetInnerHTML: { __html: markup },
-  });
-}
-
 function trophyMarkup(tone: 'gold' | 'silver' | 'bronze') {
   if (tone === 'gold') {
     return trophyGold;

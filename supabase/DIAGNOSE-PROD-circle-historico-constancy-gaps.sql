@@ -14,15 +14,16 @@
 -- Gaps honestos (documentados; NÃO inventar dados no client):
 --   1) Não há storage de “todos os ranks diários históricos” multi-semana.
 --      circle_trajectory(semana, start) / circle_rank_as_of ACEITAM período passado
---      (reconstrução events + frozen end). UI pede só o período corrente (perf).
---      Cards SEMANA usam circle_history('semana'); anel = buckets do período atual.
---   2) S1–S4: RPC aceita month_start passado; UI usa mês corrente. Cards MÊS usam
---      semanas fechadas (circle_history('semana')) — NÃO substituir S-buckets por
---      honors semanais no anel. Ver ANALISE-PROD-circle-historico-recovery.md.
---   3) score 0 → rank NULL: client verifiedRank; patch backend OPCIONAL
---      APPLY-PROD-circle-trajectory-score0-null-rank.sql (NÃO obrigatório).
+--      (reconstrução events + frozen end). UI: navegação ◀/▶ reutiliza as RPCs
+--      (CONSTÂNCIA/EVOLUÇÃO). Cards SEMANA usam circle_history('semana');
+--      anel = buckets do período selecionado.
+--   2) S1–S4: RPC aceita month_start passado; client navega meses passados via
+--      o mesmo circle_trajectory. Cards de streak MÊS usam semanas fechadas
+--      (circle_history('semana')) — NÃO substituir S-buckets por honors no anel.
+--   3) score 0 → rank NULL: client verifiedRank (board live + trajetória); patch
+--      backend OPCIONAL APPLY-PROD-circle-trajectory-score0-null-rank.sql.
 --   4) Amigos vs Todos: trajetória/evolução respeitam scope; pódios/constância =
---      honors pessoais — não há honors por scope.
+--      honors pessoais — não há honors por scope (regra de produto).
 --
 -- Veredicto PR #36: SQL APPLY NÃO necessário. circle_daily_ranks NÃO mandatório.
 -- Tabela diária só se produto quiser arquivo multi-semana barato (futuro).

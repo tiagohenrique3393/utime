@@ -101,18 +101,24 @@ type HonorRow = {
 
 const emptyState = { enrolled: false, handle: '', joinedAt: null, alta: 0, media: 0, baixa: 0, ready: false, returning: false } satisfies CircleState;
 
-/** Cache curto em memória — evita reconsultar history/trajectory a cada troca de aba. */
+/** Cache curto em memória — evita reconsultar history/trajectory/board a cada troca de aba. */
 const HISTORY_CACHE_MS = 30_000;
 let historyCache: { at: number; rows: CircleHonor[] } | null = null;
 const trajectoryCache = new Map<string, { at: number; rows: CircleTrajectoryRow[] }>();
+const boardCache = new Map<string, { at: number; rows: CircleEntry[] }>();
 
 function trajectoryCacheKey(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
   return `${kind}|${start}|${scope}`;
 }
 
+function boardCacheKey(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
+  return `board|${kind}|${start}|${scope}`;
+}
+
 export function clearCircleHistoryCaches() {
   historyCache = null;
   trajectoryCache.clear();
+  boardCache.clear();
 }
 
 function friendRelation(row: PersonRow): FriendRelation {
@@ -178,6 +184,11 @@ export async function leaveCircle() {
 }
 
 export async function fetchCircleBoard(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
+  const key = boardCacheKey(kind, start, scope);
+  const hit = boardCache.get(key);
+  if (hit && Date.now() - hit.at < HISTORY_CACHE_MS) {
+    return hit.rows;
+  }
   const { data, error } = await supabase.rpc('circle_board', {
     period_kind: kind,
     period_start: start,
@@ -186,7 +197,7 @@ export async function fetchCircleBoard(kind: CirclePeriod, start: string, scope:
   if (error) {
     throw error;
   }
-  return ((data ?? []) as BoardRow[]).map((row) => ({
+  const rows = ((data ?? []) as BoardRow[]).map((row) => ({
     userId: row.user_id,
     name: row.display_name,
     handle: row.handle ?? '',
@@ -197,6 +208,8 @@ export async function fetchCircleBoard(kind: CirclePeriod, start: string, scope:
     seconds: Number(row.second_count) || 0,
     thirds: Number(row.third_count) || 0,
   })) satisfies CircleEntry[];
+  boardCache.set(key, { at: Date.now(), rows });
+  return rows;
 }
 
 export async function fetchCircleTrajectory(kind: CirclePeriod, start: string, scope: 'todos' | 'amigos') {
