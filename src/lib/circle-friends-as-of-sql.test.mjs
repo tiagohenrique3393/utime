@@ -10,12 +10,13 @@ const diagnosePath = 'supabase/DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql'
 const verifyPath = 'supabase/VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql';
 const rollbackPath = 'supabase/ROLLBACK-PROD-circle-friends-as-of.sql';
 const draftPath = 'supabase/APPLY-PROD-circle-friends-as-of-DRAFT.sql';
+const fixPath = 'supabase/APPLY-PROD-circle-friends-as-of-FIX.sql';
 const permanencePath = 'supabase/ANALISE-PROD-circle-historico-permanence.md';
 const editorPath = 'supabase/APPLY-PROD-circle-ranking-habits-EDITOR.sql';
 const unifiedPath = 'supabase/circle-ranking-habits.sql';
 const unifiedApplyPath = 'supabase/APPLY-PROD-circle-ranking-habits.sql';
 
-for (const p of [applyPath, diagnosePath, verifyPath, rollbackPath, draftPath, permanencePath]) {
+for (const p of [applyPath, diagnosePath, verifyPath, rollbackPath, draftPath, fixPath, permanencePath]) {
   assert(existsSync(resolve(p)), `${p} exists`);
 }
 
@@ -82,6 +83,30 @@ assert(verify.includes('rank_uses_as_of'), 'verify rank');
 assert(verify.includes('remove_is_soft'), 'verify soft remove');
 assert(rollback.includes('drop function if exists public.circle_are_friends_as_of'), 'rollback drops helper');
 assert(draft.includes('SUPERSEDED'), 'DRAFT aponta para APPLY definitivo');
+assert(draft.includes('APPLY-PROD-circle-friends-as-of-FIX.sql'), 'DRAFT aponta para FIX');
+
+const fix = readFileSync(resolve(fixPath), 'utf8');
+assert((fix.match(/^begin;/gm) || []).length === 1, 'FIX single begin');
+assert((fix.match(/^commit;/gm) || []).length === 1, 'FIX single commit');
+assert(fix.includes('COPIE ESTE ARQUIVO'), 'FIX labeled for owner copy');
+assert(fix.includes('FRIENDS_AS_OF FIX BLOCKED'), 'FIX precheck bloco 1');
+assert(fix.includes('viewer uuid') && fix.includes('as_of timestamptz'), 'FIX helper timestamptz names');
+assert(fix.includes('as_of_day date'), 'FIX helper date overload');
+assert(fix.includes("pg_get_function_identity_arguments(p.oid) = 'viewer uuid, peer uuid, as_of timestamp with time zone'"), 'FIX postcheck identity ts');
+assert(fix.includes("pg_get_function_identity_arguments(p.oid) = 'viewer uuid, peer uuid, as_of_day date'"), 'FIX postcheck identity date');
+assert(fix.includes('create or replace function public.circle_rank_as_of'), 'FIX rank');
+assert(fix.includes('create or replace function public.circle_board'), 'FIX board');
+assert(fix.includes('create or replace function public.circle_trajectory'), 'FIX traj');
+assert(fix.includes('set revoked_at = pg_catalog.now()'), 'FIX soft remove');
+assert(fix.includes('limit 200'), 'FIX LIMIT 200');
+assert(fix.includes('day_scores'), 'FIX day_scores');
+assert(fix.includes("set_config('utime.close_limit', '2', true)"), 'FIX close_limit');
+assert(fix.includes('utime_require_premium'), 'FIX premium');
+assert(!/create\s+table[\s\S]*circle_daily_ranks/i.test(fix), 'FIX does not create daily_ranks');
+assert(fix.includes("to_regclass('public.circle_daily_ranks') is not null"), 'FIX postcheck daily_ranks absent');
+assert(verify.includes("pg_get_function_identity_arguments(oid) = 'viewer uuid, peer uuid, as_of timestamp with time zone'"), 'VERIFY identity ts');
+assert(verify.includes("pg_get_function_identity_arguments(oid) = 'viewer uuid, peer uuid, as_of_day date'"), 'VERIFY identity date');
+
 assert(permanence.includes('from-now-on'), 'permanence from-now-on');
 assert(/irrecuper/i.test(permanence), 'permanence honest backfill');
 

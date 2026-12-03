@@ -1,11 +1,14 @@
 -- =============================================================================
--- SUPERSEDED — use o CONSOLIDATED (recomendado) ou split 01/02/03
--- Este arquivo permanece só como ponteiro histórico do DRAFT documentado em #36.
--- NÃO EXECUTAR. Pacote definitivo (estado atual de prod = bloco 1 DONE):
---   1) DIAGNOSE-PROD-circle-friends-as-of-STATE-READ-ONLY.sql (opcional)
---   2) APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql  ← UMA TX (recomendado)
---      (alternativa: 01→02→03 ou monolítico legado)
+-- SUPERSEDED — ponteiro histórico do DRAFT documentado em #36.
+-- NÃO EXECUTAR este arquivo.
+--
+-- Estado atual de prod = BLOCO 1 DONE (schema temporal). Helpers/RPCs AUSENTES.
+-- Pacote definitivo para o owner (desktop SQL Editor):
+--   1) (opc) DIAGNOSE-PROD-circle-friends-as-of-STATE-READ-ONLY.sql
+--   2) APPLY-PROD-circle-friends-as-of-FIX.sql  ← COPIE ESTE (1 TX; bloco 2+3)
+--      Alternativa full: APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql
 --   3) VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql → verdict PASS
+--      (has_helper_timestamptz/date = true, não NULL)
 --   Rollback: ROLLBACK-PROD-circle-friends-as-of.sql
 -- =============================================================================
-select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql — do not apply this DRAFT' as status;
+select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of-FIX.sql — do not apply this DRAFT' as status;
