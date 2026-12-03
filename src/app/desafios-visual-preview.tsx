@@ -35,11 +35,7 @@ const blank: ChallengeSnapshot = {
   message: '',
 };
 
-export default function DesafiosVisualPreview() {
-  if (!__DEV__) {
-    return <Redirect href="/desafios" />;
-  }
-
+function DesafiosVisualPreviewDev() {
   const initial = useMemo(() => queryJourney(), []);
   const [journey, setJourney] = useState<JourneyId>(initial);
   const [draft, setDraft] = useState(blank.draft);
@@ -81,6 +77,13 @@ export default function DesafiosVisualPreview() {
       />
     </View>
   );
+}
+
+export default function DesafiosVisualPreview() {
+  if (!__DEV__) {
+    return <Redirect href="/desafios" />;
+  }
+  return <DesafiosVisualPreviewDev />;
 }
 
 const styles = StyleSheet.create({
