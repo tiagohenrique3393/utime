@@ -45,6 +45,7 @@ export default function CircleScreen() {
   const [entries, setEntries] = useState<CircleEntry[]>([]);
   const [faces, setFaces] = useState<CirclePerson[]>([]);
   const [previousRank, setPreviousRank] = useState<number | null>(null);
+  const [priorRankSource, setPriorRankSource] = useState<'found' | 'absent' | 'unavailable'>('unavailable');
   const [notice, setNotice] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -77,6 +78,7 @@ export default function CircleScreen() {
         setEntries([]);
         setFaces([]);
         setPreviousRank(null);
+        setPriorRankSource('unavailable');
         setNotice('');
         return;
       }
@@ -103,9 +105,16 @@ export default function CircleScreen() {
       if (priorOutcome.status === 'fulfilled') {
         const uid = getSessionUserId();
         const prior = priorOutcome.value.find((entry) => entry.userId === uid);
-        setPreviousRank(prior?.position ?? null);
+        if (prior?.position != null && prior.position >= 1) {
+          setPreviousRank(prior.position);
+          setPriorRankSource('found');
+        } else {
+          setPreviousRank(null);
+          setPriorRankSource('absent');
+        }
       } else {
         setPreviousRank(null);
+        setPriorRankSource('unavailable');
       }
       setNotice(notices.join(' '));
       const visible = [
@@ -231,6 +240,7 @@ export default function CircleScreen() {
           faces={faces}
           notice={notice}
           previousRank={previousRank}
+          priorRankSource={priorRankSource}
           onKind={(next) => {
             setKind(next);
             setStart(periodStart(next, todayKey()));
