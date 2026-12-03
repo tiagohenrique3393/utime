@@ -1,9 +1,25 @@
-import { createElement } from 'react';
+import { createElement, useId } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
+import Svg, {
+  Circle,
+  Defs,
+  LinearGradient,
+  RadialGradient,
+  Stop,
+  SvgXml,
+  Text as SvgText,
+} from 'react-native-svg';
 
 import { OrbitalPlatform, PodiumHorizonFlare } from '@/components/circle-orbital-art';
-import { circlePalette as palette } from '@/components/circle-palette';
 import { fonts } from '@/constants/theme';
+
+/** Evita colisão de ids SVG quando vários troféus do mesmo tom aparecem juntos. */
+function withScopedSvgIds(markup: string, scope: string) {
+  const safe = scope.replace(/[^a-zA-Z0-9_-]/g, '') || 't';
+  return markup
+    .replace(/\bid="([^"]+)"/g, (_match, id: string) => `id="${safe}-${id}"`)
+    .replace(/url\(#([^)]+)\)/g, (_match, id: string) => `url(#${safe}-${id})`);
+}
 
 const metal = {
   gold: '#E8C88E',
@@ -160,7 +176,8 @@ function TrophyAsset({
   featured?: boolean;
   size?: 'stage' | 'mini' | 'total';
 }) {
-  const markup = trophyMarkup(tone);
+  const reactId = useId();
+  const markup = withScopedSvgIds(trophyMarkup(tone), `tr-${tone}-${reactId}`);
   const dims =
     size === 'mini'
       ? { width: 36, height: 46 }
@@ -169,6 +186,30 @@ function TrophyAsset({
         : featured
           ? { width: 108, height: 138 }
           : { width: 84, height: 108 };
+
+  const glowColor =
+    tone === 'gold' ? 'rgba(240,215,140,0.88)' : tone === 'silver' ? 'rgba(197,200,206,0.55)' : 'rgba(196,138,90,0.55)';
+
+  const trophy = (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.trophyShell,
+        {
+          width: dims.width,
+          height: dims.height,
+          shadowColor: glowColor,
+          shadowOpacity: size === 'stage' ? (featured ? 0.95 : 0.55) : 0.35,
+          shadowRadius: size === 'stage' ? (featured ? 22 : 12) : 8,
+          shadowOffset: { width: 0, height: size === 'stage' ? 8 : 4 },
+          elevation: size === 'stage' ? (featured ? 14 : 8) : 4,
+        },
+      ]}>
+      <SvgXml xml={markup} width={dims.width} height={dims.height} />
+    </View>
+  );
 
   if (Platform.OS === 'web') {
     return createElement(
@@ -187,26 +228,17 @@ function TrophyAsset({
             size === 'stage' && featured
               ? 'drop-shadow(0 0 28px rgba(240,215,140,0.88)) drop-shadow(0 8px 18px rgba(0,0,0,0.55))'
               : size === 'stage'
-                ? 'drop-shadow(0 0 14px rgba(232,200,142,0.38)) drop-shadow(0 6px 12px rgba(0,0,0,0.45))'
+                ? `drop-shadow(0 0 14px ${glowColor}) drop-shadow(0 6px 12px rgba(0,0,0,0.45))`
                 : undefined,
+          lineHeight: 0,
         },
         'aria-hidden': true,
       },
-      createElement('div', {
-        dangerouslySetInnerHTML: { __html: markup },
-        style: { width: '100%', height: '100%' },
-      }),
+      trophy,
     );
   }
 
-  const color = tone === 'gold' ? metal.goldHot : tone === 'silver' ? metal.silver : metal.bronze;
-  return (
-    <View style={[styles.nativeTrophy, featured && styles.nativeTrophyFeatured, size === 'mini' && styles.nativeTrophyMini, { borderColor: color }]}>
-      <View style={[styles.nativeCup, { backgroundColor: color }]} />
-      <View style={[styles.nativeStem, { backgroundColor: color }]} />
-      <View style={[styles.nativeBase, { backgroundColor: color }]} />
-    </View>
-  );
+  return trophy;
 }
 
 /** Pedestal metálico com altura diferenciada (1º alto · 2º médio · 3º baixo). */
@@ -287,6 +319,8 @@ export function ConstancyRing({
   showSubtitle?: boolean;
   size?: number;
 }) {
+  const reactId = useId();
+  const scope = `ring-${reactId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const value = percent == null ? 0 : Math.max(0, Math.min(100, percent));
   const scale = size / 168;
   const r = 58 * scale;
@@ -294,51 +328,83 @@ export function ConstancyRing({
   const dash = (value / 100) * c;
   const label = percent == null ? '—' : `${Math.round(percent)}%`;
   const cx = size / 2;
+  const coreId = `${scope}-core`;
+  const strokeId = `${scope}-stroke`;
 
-  if (Platform.OS === 'web') {
-    const svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
-      <defs>
-        <radialGradient id="ringCore" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="#FFF8E8" stop-opacity="0.34"/>
-          <stop offset="42%" stop-color="#F0D78C" stop-opacity="0.14"/>
-          <stop offset="100%" stop-color="#050505" stop-opacity="0"/>
-        </radialGradient>
-        <linearGradient id="ringStroke" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#FFFDF6"/>
-          <stop offset="40%" stop-color="#F0D78C"/>
-          <stop offset="100%" stop-color="#C9A045"/>
-        </linearGradient>
-        <filter id="ringGlow" x="-45%" y="-45%" width="190%" height="190%">
-          <feGaussianBlur stdDeviation="${6.5 * scale}" result="b"/>
-          <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-        </filter>
-      </defs>
-      <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#ringCore)"/>
-      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(232,200,142,0.2)" stroke-width="${13 * scale}"/>
-      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#ringStroke)" stroke-width="${12 * scale}" stroke-linecap="round"
-        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"
-        filter="url(#ringGlow)" style="filter: drop-shadow(0 0 18px rgba(240,215,140,0.9))"/>
-      <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="rgba(240,215,140,0.28)" stroke-width="${1.4 * scale}"/>
-      <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
-    </svg>`;
-    return (
-      <View style={styles.ringWrap}>
-        {createElement('div', {
-          className: 'utime-hist-ring',
-          style: { width: size, height: size, lineHeight: 0 },
-          'aria-hidden': true,
-          dangerouslySetInnerHTML: { __html: svg },
-        })}
-        {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
-      </View>
-    );
-  }
+  const ring = (
+    <View
+      style={[
+        styles.ringShell,
+        {
+          width: size,
+          height: size,
+          shadowColor: 'rgba(240,215,140,0.95)',
+          shadowOpacity: 0.75,
+          shadowRadius: 18 * scale,
+          shadowOffset: { width: 0, height: 0 },
+          elevation: 10,
+        },
+      ]}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} accessibilityElementsHidden>
+        <Defs>
+          <RadialGradient id={coreId} cx="50%" cy="50%" r="50%">
+            <Stop offset="0%" stopColor="#FFF8E8" stopOpacity={0.34} />
+            <Stop offset="42%" stopColor="#F0D78C" stopOpacity={0.14} />
+            <Stop offset="100%" stopColor="#050505" stopOpacity={0} />
+          </RadialGradient>
+          <LinearGradient id={strokeId} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0%" stopColor="#FFFDF6" />
+            <Stop offset="40%" stopColor="#F0D78C" />
+            <Stop offset="100%" stopColor="#C9A045" />
+          </LinearGradient>
+        </Defs>
+        <Circle cx={cx} cy={cx} r={74 * scale} fill={`url(#${coreId})`} />
+        <Circle
+          cx={cx}
+          cy={cx}
+          r={r}
+          fill="none"
+          stroke="rgba(232,200,142,0.2)"
+          strokeWidth={13 * scale}
+        />
+        <Circle
+          cx={cx}
+          cy={cx}
+          r={r}
+          fill="none"
+          stroke={`url(#${strokeId})`}
+          strokeWidth={12 * scale}
+          strokeLinecap="round"
+          strokeDasharray={`${dash} ${Math.max(0.01, c - dash)}`}
+          transform={`rotate(-90 ${cx} ${cx})`}
+        />
+        <Circle
+          cx={cx}
+          cy={cx}
+          r={46 * scale}
+          fill="none"
+          stroke="rgba(240,215,140,0.28)"
+          strokeWidth={1.4 * scale}
+        />
+        <SvgText
+          x={cx}
+          y={cx + 8 * scale}
+          textAnchor="middle"
+          fill="#FFF6DC"
+          fontSize={36 * scale}
+          fontFamily="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif"
+          letterSpacing={1.4}>
+          {label}
+        </SvgText>
+      </Svg>
+    </View>
+  );
 
   return (
     <View style={styles.ringWrap}>
-      <View style={[styles.ringNative, { width: size * 0.9, height: size * 0.9 }]}>
-        <Text style={[styles.ringNativeValue, { fontSize: 34 * scale }]}>{label}</Text>
-      </View>
+      {Platform.OS === 'web'
+        ? createElement('div', { className: 'utime-hist-ring', style: { width: size, height: size, lineHeight: 0 } }, ring)
+        : ring}
       {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
     </View>
   );
@@ -426,23 +492,9 @@ const styles = StyleSheet.create({
   },
   podiumPlace: { fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.7 },
   podiumCount: { fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.4 },
-  nativeTrophy: {
-    width: 72,
-    height: 96,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: 8,
-    backgroundColor: 'rgba(12,12,14,0.9)',
-    gap: 4,
-  },
-  nativeTrophyFeatured: { width: 88, height: 116, boxShadow: '0 0 18px rgba(240,215,140,0.4)' },
-  nativeTrophyMini: { width: 34, height: 44, paddingBottom: 4 },
-  nativeCup: { width: 28, height: 28, borderRadius: 8, opacity: 0.9 },
-  nativeStem: { width: 8, height: 14, borderRadius: 2, opacity: 0.85 },
-  nativeBase: { width: 34, height: 8, borderRadius: 3, opacity: 0.9 },
+  trophyShell: { alignItems: 'center', justifyContent: 'center' },
   ringWrap: { alignItems: 'center', gap: 12 },
+  ringShell: { alignItems: 'center', justifyContent: 'center' },
   ringSub: {
     color: '#C4BEB6',
     fontFamily: fonts.text,
@@ -451,16 +503,4 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingHorizontal: 8,
   },
-  ringNative: {
-    width: 152,
-    height: 152,
-    borderRadius: 999,
-    borderWidth: 10,
-    borderColor: metal.goldHot,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(10,10,12,0.9)',
-    boxShadow: '0 0 28px rgba(240,215,140,0.45)',
-  },
-  ringNativeValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 34 },
 });
