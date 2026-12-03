@@ -89,3 +89,34 @@ from pg_indexes
 where schemaname = 'public'
   and tablename in ('circle_results', 'circle_closures')
 order by 1;
+
+-- =============================================================================
+-- G) Checklist de classificação de gaps (preencher após SELECT read-only)
+-- =============================================================================
+-- | Necessidade                         | Classificação candidata              |
+-- |-------------------------------------|--------------------------------------|
+-- | Ranks diários multi-semana longos   | missing storage (sem série diária)   |
+-- | Week-as-of day close histórico      | query limit / só período corrente    |
+-- | Month S-bucket closes passados      | function gap (só mês corrente)       |
+-- | Year month-end ranks longos         | ok via circle_trajectory(ano) atual  |
+-- | Join / eligibility (joined_at)      | ok via circle_state                  |
+-- | Pre-implementation gaps             | unknown (neutro — nunca vermelho)    |
+-- | Current / best streak               | ok via circle_history fechado        |
+-- | Tempo no pódio                      | ok via circle_history fechado        |
+-- | Constancy %                         | ok (podium|miss ÷ elegíveis)         |
+-- | Evolution comparatives              | ok via board + history prior         |
+-- | Geral vs Amigos history             | trajetória/evolução ok; pódios = user|
+-- | Pagination / LIMIT honors           | verificar close_limit / LIMIT 200    |
+--
+-- H) joined_at / pré-entrada (amostra — descomentar se autenticado)
+-- select joined_at from public.circle_state(); -- se existir coluna/RPC equivalente
+--
+-- I) Amostra honors recentes do usuário autenticado (read-only)
+-- select period_kind, period_start, rank_position, score
+-- from public.circle_results
+-- where user_id = auth.uid()
+-- order by period_start desc
+-- limit 30;
+--
+-- J) Confirmar score 0 nunca vira pódio na trajetória
+-- Ver também: DIAGNOSE-PROD-circle-trajectory-score0-null-rank.sql

@@ -850,7 +850,7 @@ export function constancyHistoryKind(kind: CirclePeriod): CirclePeriod {
   return 'semana';
 }
 
-/** Rótulo dos cards VS período anterior (conceito: +2 POSIÇÕES / = MANTEVE / −2 POSIÇÕES). */
+/** Rótulo dos cards VS período anterior (conceito: ↑ +2 POSIÇÕES / = MANTEVE / ↓ −2 POSIÇÕES). */
 export function comparativeDeltaLabel(delta: PositionDelta) {
   if (delta.kind === 'none') {
     return 'SEM HISTÓRICO';
@@ -859,10 +859,35 @@ export function comparativeDeltaLabel(delta: PositionDelta) {
     return '= MANTEVE';
   }
   if (delta.kind === 'up') {
-    return delta.amount === 1 ? '+1 POSIÇÃO' : `+${delta.amount} POSIÇÕES`;
+    return delta.amount === 1 ? '↑ +1 POSIÇÃO' : `↑ +${delta.amount} POSIÇÕES`;
   }
   const lost = Math.abs(delta.amount ?? 0);
-  return lost === 1 ? '−1 POSIÇÃO' : `−${lost} POSIÇÕES`;
+  return lost === 1 ? '↓ −1 POSIÇÃO' : `↓ −${lost} POSIÇÕES`;
+}
+
+/** Subtítulo dos cards comparativos (conceito: Mesma posição). */
+export function comparativeDeltaHint(delta: PositionDelta) {
+  if (delta.kind === 'same') {
+    return 'Mesma posição';
+  }
+  if (delta.kind === 'up') {
+    return 'Melhor que o anterior';
+  }
+  if (delta.kind === 'down') {
+    return 'Abaixo do anterior';
+  }
+  return 'Sem comparativo';
+}
+
+/** Legenda da sequência S1–S4 / SEG–DOM / JAN–DEZ. */
+export function constancySequenceCaption(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'Dias da semana atual (SEG–DOM)';
+  }
+  if (kind === 'mes') {
+    return 'Últimas 4 semanas do mês (S1–S4)';
+  }
+  return 'Meses do ano (JAN–DEZ)';
 }
 
 /** Copy secundária do strip de evolução (conceito). */

@@ -9,11 +9,13 @@ import {
   chartPadX,
   closedPeriodsCountedPhrase,
   closedPeriodsPhrase,
+  comparativeDeltaHint,
   comparativeDeltaLabel,
   constancyAxisLabel,
   constancyHistoryKind,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
   currentPodiumStreak,
@@ -395,10 +397,18 @@ assertEqual(constancyHistoryKind('mes'), 'semana', 'hist mês → semanas');
 assertEqual(constancyHistoryKind('ano'), 'mes', 'hist ano → meses');
 assertEqual(constancyUnitWord('mes', 4), '4 semanas', 'unidade mês');
 assertEqual(constancyUnitWord('ano', 1), '1 mês', 'unidade ano singular');
-assertEqual(comparativeDeltaLabel(rankDelta(3, 1)), '+2 POSIÇÕES', 'comparativo +2');
+assertEqual(comparativeDeltaLabel(rankDelta(3, 1)), '↑ +2 POSIÇÕES', 'comparativo +2');
 assertEqual(comparativeDeltaLabel(rankDelta(1, 1)), '= MANTEVE', 'comparativo manteve');
-assertEqual(comparativeDeltaLabel(rankDelta(1, 3)), '−2 POSIÇÕES', 'comparativo −2');
+assertEqual(comparativeDeltaLabel(rankDelta(1, 3)), '↓ −2 POSIÇÕES', 'comparativo −2');
+assertEqual(comparativeDeltaHint(rankDelta(1, 1)), 'Mesma posição', 'hint manteve');
+assertEqual(constancySequenceCaption('mes'), 'Últimas 4 semanas do mês (S1–S4)', 'caption mês');
 assertEqual(evolutionStoryHint(rankDelta(3, 1)), 'Você subiu 2 posições no ranking.', 'story +2');
+assertEqual(verifiedRank(1, 0), null, 'score 0 ≠ pódio');
+assertEqual(verifiedRank(1, 10), 1, 'score >0 ok');
+assertEqual(onPodium(1, 0), false, 'onPodium score 0');
+assertEqual(onPodium(2, 5), true, 'onPodium 2º');
+assertEqual(placeCounts([{ position: 1, score: 0 }, { position: 1, score: 10 }]).first, 1, 'placeCounts ignora score 0');
+assertEqual(placeCounts([{ position: 1, score: 10 }, { position: 2, score: 8 }]).total, 2, 'total = first+second+third');
 
 const monthBuckets = trajectoryBuckets('mes', '2026-11-01', '2026-11-26');
 const constancyFull = buildConstancyUnits({

@@ -2,8 +2,13 @@ import { createElement, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
-import { ConstancyRing, HistoryPodiumStage, historyMotionCss } from '@/components/circle-history-art';
-import { CircleMark } from '@/components/circle-icons';
+import {
+  ConstancyRing,
+  HistoryMiniTrophy,
+  HistoryPodiumStage,
+  HistoryTotalTrophy,
+  historyMotionCss,
+} from '@/components/circle-history-art';
 import { circlePalette as palette } from '@/components/circle-palette';
 import { CirclePlanet } from '@/components/circle-planet';
 import { CircleTrajectoryChart } from '@/components/circle-trajectory-chart';
@@ -11,9 +16,11 @@ import { fonts } from '@/constants/theme';
 import type { CirclePeriod } from '@/lib/circle';
 import {
   buildConstancyUnits,
+  comparativeDeltaHint,
   comparativeDeltaLabel,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
   evolutionPeriodTitle,
@@ -71,11 +78,12 @@ function fixtureHonors(kind: CirclePeriod) {
   ];
 }
 
-function fixtureTrajectory(kind: CirclePeriod, today: string): TrajectoryPoint[] {
+function fixtureTrajectory(kind: CirclePeriod, today: string, evo: 'up' | 'down' | 'neutral' = 'up'): TrajectoryPoint[] {
   const start = kind === 'semana' ? '2026-11-23' : kind === 'mes' ? '2026-11-01' : '2026-01-01';
   const buckets = trajectoryBuckets(kind, start, today);
   if (kind === 'semana') {
-    const ranks = [4, 3, 3, 2, 2, 1, null];
+    const ranks =
+      evo === 'down' ? [1, 1, 2, 2, 3, 4, null] : evo === 'neutral' ? [2, 2, 2, 2, 2, 2, null] : [4, 3, 3, 2, 2, 1, null];
     return buckets.map((bucket, index) => ({
       key: bucket.key,
       label: bucket.label,
@@ -84,7 +92,7 @@ function fixtureTrajectory(kind: CirclePeriod, today: string): TrajectoryPoint[]
     }));
   }
   if (kind === 'mes') {
-    const ranks = [2, 1, 1, null];
+    const ranks = evo === 'down' ? [1, 1, 3, null] : evo === 'neutral' ? [2, 2, 2, null] : [2, 1, 1, null];
     return buckets.map((bucket, index) => ({
       key: bucket.key,
       label: bucket.label,
@@ -92,7 +100,12 @@ function fixtureTrajectory(kind: CirclePeriod, today: string): TrajectoryPoint[]
       rank: ranks[index] ?? null,
     }));
   }
-  const ranks = [3, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, null];
+  const ranks =
+    evo === 'down'
+      ? [1, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, null]
+      : evo === 'neutral'
+        ? [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, null]
+        : [3, 2, 2, 1, 1, 1, 2, 1, 1, 1, 1, null];
   return buckets.map((bucket, index) => ({
     key: bucket.key,
     label: bucket.label,
@@ -157,7 +170,7 @@ function fixtureConstancy(kind: CirclePeriod, scenario: string, today: string): 
 
 /**
  * Harness visual (QA) — histórico PÓDIOS / CONSTÂNCIA / EVOLUÇÃO sem auth.
- * Query: ?tab=podios|constancia|evolucao&period=semana|mes|ano&scope=todos|amigos&scenario=mix
+ * Query: ?tab=podios|constancia|evolucao&period=semana|mes|ano&scope=todos|amigos&scenario=mix&evo=up|down|neutral
  * Dados rotulados como simulados quando scenario=mix.
  */
 export default function CircleHistoryPreview() {
@@ -165,6 +178,8 @@ export default function CircleHistoryPreview() {
   const initialPeriod = (queryParam('period') as CirclePeriod | null) ?? 'semana';
   const initialScope = queryParam('scope') === 'amigos' ? 'amigos' : 'todos';
   const scenario = queryParam('scenario') === 'mix' ? 'mix' : 'full';
+  const evoParam = queryParam('evo');
+  const evoScenario = evoParam === 'down' || evoParam === 'neutral' ? evoParam : 'up';
   const today = '2026-11-26';
 
   const [tab, setTab] = useState<HistoryTab>(initialTab);
@@ -173,15 +188,15 @@ export default function CircleHistoryPreview() {
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
 
   const counts = useMemo(() => placeCounts(fixtureHonors(kind)), [kind]);
-  const points = useMemo(() => fixtureTrajectory(kind, today), [kind]);
+  const points = useMemo(() => fixtureTrajectory(kind, today, evoScenario), [kind, evoScenario]);
   const units = useMemo(() => fixtureConstancy(kind, scenario, today), [kind, scenario]);
   const rate = constancyRateFromUnits(units);
-  const liveRank = 1;
+  const liveRank = evoScenario === 'down' ? 4 : evoScenario === 'neutral' ? 2 : 1;
   const evoDelta = intraPeriodEvolution(points, liveRank);
   const deltas = {
-    semana: rankDelta(3, 1),
-    mes: rankDelta(1, 1),
-    ano: rankDelta(1, 3),
+    semana: evoScenario === 'down' ? rankDelta(1, 3) : evoScenario === 'neutral' ? rankDelta(2, 2) : rankDelta(3, 1),
+    mes: evoScenario === 'down' ? rankDelta(1, 2) : rankDelta(1, 1),
+    ano: evoScenario === 'neutral' ? rankDelta(3, 3) : evoScenario === 'down' ? rankDelta(1, 4) : rankDelta(1, 3),
   };
   const selected = units.find((unit) => unit.key === selectedUnit) ?? null;
 
@@ -250,20 +265,23 @@ export default function CircleHistoryPreview() {
           <Text style={styles.sectionEyebrow}>RESUMO DE PÓDIOS NO PERÍODO</Text>
           <View style={styles.resumoRow}>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="gold" />
               <Text style={[styles.resumoValue, { color: metal.goldHot }]}>{String(counts.first)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.gold }]}>OURO</Text>
+              <Text style={[styles.resumoLabel, { color: metal.gold }]}>1º LUGAR</Text>
             </View>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="silver" />
               <Text style={[styles.resumoValue, { color: metal.silver }]}>{String(counts.second)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.silver }]}>PRATA</Text>
+              <Text style={[styles.resumoLabel, { color: metal.silver }]}>2º LUGAR</Text>
             </View>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="bronze" />
               <Text style={[styles.resumoValue, { color: metal.bronze }]}>{String(counts.third)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.bronze }]}>BRONZE</Text>
+              <Text style={[styles.resumoLabel, { color: metal.bronze }]}>3º LUGAR</Text>
             </View>
           </View>
           <View style={styles.totalCard}>
-            <CircleMark name="trophy" size={26} color={metal.goldHot} />
+            <HistoryTotalTrophy />
             <View style={{ flex: 1 }}>
               <Text style={styles.totalLabel}>TOTAL DE PÓDIOS</Text>
               <Text style={styles.totalValue}>{String(counts.total)}</Text>
@@ -314,6 +332,7 @@ export default function CircleHistoryPreview() {
               </Pressable>
             ))}
           </View>
+          <Text style={styles.seqCaption}>{constancySequenceCaption(kind)}</Text>
           {selected ? <Text style={styles.seqSummary}>{constancyUnitSummary(selected)}</Text> : null}
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
@@ -341,11 +360,24 @@ export default function CircleHistoryPreview() {
           <View style={styles.evoHead}>
             <View style={{ flex: 1 }}>
               <Text style={styles.mineEyebrow}>SUA POSIÇÃO ATUAL</Text>
-              <Text style={styles.evoRankValue}>1º</Text>
+              <Text style={styles.evoRankValue}>{`${liveRank}º`}</Text>
             </View>
             <View style={{ flex: 1.2 }}>
               <Text style={styles.mineEyebrow}>{evolutionPeriodTitle(kind)}</Text>
-              <Text style={[styles.evoDeltaValue, { color: metal.up }]}>{comparativeDeltaLabel(evoDelta)}</Text>
+              <Text
+                style={[
+                  styles.evoDeltaValue,
+                  {
+                    color:
+                      evoDelta.kind === 'up'
+                        ? metal.up
+                        : evoDelta.kind === 'down'
+                          ? metal.down
+                          : metal.goldHot,
+                  },
+                ]}>
+                {comparativeDeltaLabel(evoDelta)}
+              </Text>
               <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
             </View>
           </View>
@@ -373,6 +405,7 @@ export default function CircleHistoryPreview() {
                   ]}>
                   {comparativeDeltaLabel(delta)}
                 </Text>
+                <Text style={styles.deltaCardHint}>{comparativeDeltaHint(delta)}</Text>
               </View>
             ))}
           </View>
@@ -430,12 +463,22 @@ const styles = StyleSheet.create({
   block: { marginTop: 14, gap: 12 },
   sectionEyebrow: { color: '#C4BEB6', fontFamily: fonts.display, fontSize: 11, letterSpacing: 1, textAlign: 'center' },
   resumoRow: { flexDirection: 'row', borderRadius: 16, borderWidth: 1, borderColor: palette.lineStrong, paddingVertical: 14, backgroundColor: 'rgba(10,10,12,0.9)' },
-  resumoCol: { flex: 1, alignItems: 'center', gap: 4 },
-  resumoValue: { fontFamily: fonts.display, fontSize: 28 },
-  resumoLabel: { fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
-  totalCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, borderWidth: 1, borderColor: palette.lineStrong, padding: 14, backgroundColor: 'rgba(10,10,12,0.9)' },
+  resumoCol: { flex: 1, alignItems: 'center', gap: 6 },
+  resumoValue: { fontFamily: fonts.display, fontSize: 26 },
+  resumoLabel: { fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.7 },
+  totalCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(240,215,140,0.55)',
+    padding: 16,
+    backgroundColor: 'rgba(10,10,12,0.94)',
+    boxShadow: '0 0 22px rgba(232,200,142,0.28)',
+  },
   totalLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
-  totalValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 32 },
+  totalValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 36 },
   constancyHero: { borderRadius: 18, borderWidth: 1, borderColor: palette.lineStrong, paddingVertical: 16, backgroundColor: 'rgba(10,10,12,0.92)', gap: 10 },
   seqRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 4 },
   seqGridYear: { rowGap: 10 },
@@ -444,6 +487,7 @@ const styles = StyleSheet.create({
   seqDot: { width: 32, height: 32, borderRadius: 999, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   seqGlyph: { color: '#050505', fontFamily: fonts.display, fontSize: 14 },
   seqLabel: { color: '#C4BEB6', fontFamily: fonts.display, fontSize: 10 },
+  seqCaption: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 11, textAlign: 'center' },
   seqSummary: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 12, textAlign: 'center' },
   statGrid: { flexDirection: 'row', gap: 8 },
   statCard: { flex: 1, borderRadius: 16, borderWidth: 1, borderColor: palette.line, backgroundColor: '#09090B', paddingVertical: 12, paddingHorizontal: 4, alignItems: 'center', gap: 6 },
@@ -461,7 +505,8 @@ const styles = StyleSheet.create({
   chartTitle: { marginBottom: 8, color: palette.text, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1, textAlign: 'center' },
   deltaSectionLabel: { color: '#C4BEB6', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8, textAlign: 'center' },
   deltaCards: { flexDirection: 'row', gap: 8 },
-  deltaCard: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: '#09090B', paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 6 },
+  deltaCard: { flex: 1, borderRadius: 14, borderWidth: 1, borderColor: palette.line, backgroundColor: '#09090B', paddingVertical: 12, paddingHorizontal: 6, alignItems: 'center', gap: 4 },
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center' },
+  deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center' },
 });

@@ -3,7 +3,13 @@ import { createElement, useCallback, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
-import { ConstancyRing, HistoryPodiumStage, historyMotionCss } from '@/components/circle-history-art';
+import {
+  ConstancyRing,
+  HistoryMiniTrophy,
+  HistoryPodiumStage,
+  HistoryTotalTrophy,
+  historyMotionCss,
+} from '@/components/circle-history-art';
 import { CircleMark } from '@/components/circle-icons';
 import { circlePalette as palette } from '@/components/circle-palette';
 import { CirclePlanet } from '@/components/circle-planet';
@@ -27,10 +33,12 @@ import {
   bestPodiumStreak,
   buildConstancyUnits,
   closedPeriodsPhrase,
+  comparativeDeltaHint,
   comparativeDeltaLabel,
   constancyHistoryKind,
   constancyRateFromUnits,
   constancyRatePhrase,
+  constancySequenceCaption,
   constancyUnitSummary,
   constancyUnitWord,
   currentPodiumStreak,
@@ -408,21 +416,24 @@ export default function CircleHistoryScreen() {
           <Text style={styles.sectionEyebrow}>RESUMO DE PÓDIOS NO PERÍODO</Text>
           <View style={styles.resumoRow}>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="gold" />
               <Text style={[styles.resumoValue, { color: metal.goldHot }]}>{String(counts.first)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.gold }]}>OURO</Text>
+              <Text style={[styles.resumoLabel, { color: metal.gold }]}>1º LUGAR</Text>
             </View>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="silver" />
               <Text style={[styles.resumoValue, { color: metal.silver }]}>{String(counts.second)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.silver }]}>PRATA</Text>
+              <Text style={[styles.resumoLabel, { color: metal.silver }]}>2º LUGAR</Text>
             </View>
             <View style={styles.resumoCol}>
+              <HistoryMiniTrophy tone="bronze" />
               <Text style={[styles.resumoValue, { color: metal.bronze }]}>{String(counts.third)}</Text>
-              <Text style={[styles.resumoLabel, { color: metal.bronze }]}>BRONZE</Text>
+              <Text style={[styles.resumoLabel, { color: metal.bronze }]}>3º LUGAR</Text>
             </View>
           </View>
 
           <View style={styles.totalCard}>
-            <CircleMark name="trophy" size={26} color={metal.goldHot} />
+            <HistoryTotalTrophy />
             <View style={styles.totalCopy}>
               <Text style={styles.totalLabel}>TOTAL DE PÓDIOS</Text>
               <Text style={styles.totalValue}>{String(counts.total)}</Text>
@@ -483,18 +494,22 @@ export default function CircleHistoryScreen() {
               </View>
             ))}
           </View>
+          <Text style={styles.seqCaption}>{constancySequenceCaption(kind)}</Text>
           {selected ? <Text style={styles.seqSummary}>{constancyUnitSummary(selected)}</Text> : null}
 
           <View style={styles.statGrid}>
             <View style={styles.statCard}>
+              <CircleMark name="star" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>SEQUÊNCIA ATUAL</Text>
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakNow) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
+              <CircleMark name="trophy" size={16} color={metal.goldHot} />
               <Text style={styles.statLabel}>MELHOR SEQUÊNCIA</Text>
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, streakBest) : '—'}</Text>
             </View>
             <View style={styles.statCard}>
+              <CircleMark name="laurel" size={16} color={metal.gold} />
               <Text style={styles.statLabel}>TEMPO NO PÓDIO</Text>
               <Text style={styles.statValue}>{streakSource.length > 0 ? constancyUnitWord(kind, periodsOnPodium) : '—'}</Text>
             </View>
@@ -552,6 +567,7 @@ export default function CircleHistoryScreen() {
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
                   <Text style={[styles.deltaCardValue, { color: tone }]}>{comparativeDeltaLabel(delta)}</Text>
+                  <Text style={styles.deltaCardHint}>{comparativeDeltaHint(delta)}</Text>
                 </View>
               );
             })}
@@ -660,24 +676,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10,10,12,0.9)',
     paddingVertical: 14,
   },
-  resumoCol: { flex: 1, alignItems: 'center', gap: 4 },
-  resumoValue: { fontFamily: fonts.display, fontSize: 28, lineHeight: 32 },
-  resumoLabel: { fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
+  resumoCol: { flex: 1, alignItems: 'center', gap: 6 },
+  resumoValue: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  resumoLabel: { fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.7 },
   totalCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 14,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10, 10, 12, 0.9)',
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    boxShadow: '0 0 16px rgba(232,200,142,0.16)',
+    borderColor: 'rgba(240,215,140,0.55)',
+    backgroundColor: 'rgba(10, 10, 12, 0.94)',
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    boxShadow: '0 0 22px rgba(232,200,142,0.28)',
   },
   totalCopy: { flex: 1 },
   totalLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
-  totalValue: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 32, lineHeight: 36 },
+  totalValue: {
+    color: palette.textChampagne,
+    fontFamily: fonts.display,
+    fontSize: 36,
+    lineHeight: 40,
+    textShadowColor: 'rgba(240,215,140,0.4)',
+    textShadowRadius: 10,
+  },
   constancyHero: {
     borderRadius: 18,
     borderWidth: 1,
@@ -714,6 +737,12 @@ const styles = StyleSheet.create({
   seqX: { color: '#050505', fontFamily: fonts.display, fontSize: 14, lineHeight: 16 },
   seqLabel: { color: '#C4BEB6', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.4 },
   seqLabelOn: { color: metal.goldHot },
+  seqCaption: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    textAlign: 'center',
+  },
   seqSummary: {
     color: palette.textChampagne,
     fontFamily: fonts.text,
@@ -811,4 +840,5 @@ const styles = StyleSheet.create({
   },
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center', lineHeight: 15 },
+  deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center', lineHeight: 13 },
 });
