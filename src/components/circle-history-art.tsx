@@ -479,8 +479,8 @@ export const historyMotionCss = `
   50% { filter: drop-shadow(0 0 34px rgba(240,215,140,0.95)) drop-shadow(0 12px 20px rgba(0,0,0,0.5)); opacity: 1; }
 }
 @keyframes utime-hist-ring-pulse {
-  0%, 100% { opacity: 0.92; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.015); }
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
 }
 @keyframes utime-hist-flare {
   0%, 100% { opacity: 0.72; transform: translateX(-50%) scale(1); }
