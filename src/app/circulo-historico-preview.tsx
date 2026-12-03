@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     backgroundColor: 'rgba(10,10,12,0.92)',
     gap: 14,
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   constancyCopy: { flex: 1, gap: 8 },
   constancyTitle: { color: palette.text, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.9, lineHeight: 20 },

@@ -379,8 +379,7 @@ export function ConstancyRing({
       <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#${coreId})"/>
       <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="${palette.track}" stroke-width="${13 * scale}"/>
       <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#${strokeId})" stroke-width="${12 * scale}" stroke-linecap="round"
-        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"
-        style="filter: drop-shadow(0 0 16px ${palette.glow})"/>
+        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"/>
       <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="${palette.track}" stroke-width="${1.4 * scale}"/>
       ${starMark}
       <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
@@ -492,7 +491,14 @@ export const historyMotionCss = `
 .utime-hist-ring {
   animation: utime-hist-ring-pulse 3.6s ease-in-out infinite;
   background: transparent !important;
-  overflow: visible;
+  overflow: visible !important;
+  filter: none !important;
+  box-shadow: none !important;
+}
+.utime-hist-ring svg {
+  display: block;
+  background: transparent !important;
+  overflow: visible !important;
 }
 /* Sem border no wrapper — a borda única fica no Pressable (evita borda dupla). */
 .utime-hist-tab-on {

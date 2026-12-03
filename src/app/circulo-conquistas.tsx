@@ -873,7 +873,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 14,
     boxShadow: '0 0 20px rgba(232,200,142,0.18)',
-    overflow: 'hidden',
+    overflow: 'visible',
   },
   constancyCopy: { flex: 1, gap: 8, paddingRight: 4 },
   constancyTitle: {
