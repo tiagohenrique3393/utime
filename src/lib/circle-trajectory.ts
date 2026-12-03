@@ -821,7 +821,11 @@ export function constancyRatePhrase(kind: CirclePeriod, rate: ConstancyRate) {
   return `${rate.onPodium} de ${rate.eligible} ${unit} no pódio`;
 }
 
-/** Unidade gramatical dos cards de sequência (filtro ativo). */
+/**
+ * Unidade gramatical da sequência do período selecionado (anel/eixo):
+ * semana → dias na frase de taxa; mês → semanas (S1–S4); ano → meses.
+ * Para cartões de carreira (honors), use `careerStreakUnitWord`.
+ */
 export function constancyUnitWord(kind: CirclePeriod, count: number, form: 'short' | 'long' = 'long') {
   if (kind === 'semana') {
     if (form === 'short') {
@@ -842,14 +846,41 @@ export function constancyUnitWord(kind: CirclePeriod, count: number, form: 'shor
 }
 
 /**
+ * Unidade dos cartões Sequência/Tempo no pódio conforme o grain dos honors.
+ * `constancyHistoryKind(ano)` → mes → meses; semana → semanas.
+ */
+export function careerStreakUnitWord(honorKind: CirclePeriod, count: number) {
+  if (honorKind === 'mes') {
+    return count === 1 ? '1 mês' : `${count} meses`;
+  }
+  if (honorKind === 'ano') {
+    return count === 1 ? '1 ano' : `${count} anos`;
+  }
+  return count === 1 ? '1 semana' : `${count} semanas`;
+}
+
+/**
  * Fonte dos cards de sequência/tempo no pódio (histórico fechado).
- * Mês usa semanas fechadas (S-buckets ≈ grain semanal); ano usa meses; semana usa semanas.
+ * Semana/mês: honors semanais; ano: honors mensais.
  */
 export function constancyHistoryKind(kind: CirclePeriod): CirclePeriod {
   if (kind === 'ano') {
     return 'mes';
   }
   return 'semana';
+}
+
+/** Data ISO YYYY-MM-DD → DD/MM/YYYY (exibição BR). */
+export function formatCircleDateBr(isoDay: string | null | undefined) {
+  if (!isoDay) {
+    return null;
+  }
+  const day = isoDay.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) {
+    return day;
+  }
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 /** Rótulo dos cards VS período anterior (conceito: ↑ +2 POSIÇÕES / = MANTEVE / ↓ −2 POSIÇÕES). */
@@ -945,24 +976,26 @@ export function effectiveParticipationStart(
 /** Interpretação honestas: ciclo atual vs carreira com honors anteriores. */
 export function circleTenureCopy(joinedAt: string | null | undefined, earliestHonor: string | null) {
   const joinDay = joinedAt ? joinedAt.slice(0, 10) : null;
+  const joinBr = formatCircleDateBr(joinDay);
+  const honorBr = formatCircleDateBr(earliestHonor);
   if (!joinDay && !earliestHonor) {
     return { primary: null as string | null, detail: null as string | null };
   }
   if (earliestHonor && joinDay && earliestHonor < joinDay) {
     return {
-      primary: `Participação desde ${earliestHonor}`,
-      detail: `Ciclo atual desde ${joinDay} · conquistas anteriores ao retorno continuam válidas`,
+      primary: `Participação desde ${honorBr}`,
+      detail: `Ciclo atual desde ${joinBr} · conquistas anteriores ao retorno continuam válidas`,
     };
   }
   if (joinDay) {
     return {
-      primary: `Participação desde ${joinDay}`,
-      detail: 'Indicadores de sequência e tempo no pódio acumulam toda a participação',
+      primary: `Participação desde ${joinBr}`,
+      detail: 'Sequência e tempo no pódio acumulam toda a participação',
     };
   }
   return {
-    primary: earliestHonor ? `Participação desde ${earliestHonor}` : null,
-    detail: 'Indicadores de sequência e tempo no pódio acumulam toda a participação',
+    primary: honorBr ? `Participação desde ${honorBr}` : null,
+    detail: 'Sequência e tempo no pódio acumulam toda a participação',
   };
 }
 

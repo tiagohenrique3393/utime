@@ -27,8 +27,10 @@ import {
   evolutionStoryHint,
   earliestHonorStart,
   effectiveParticipationStart,
+  careerStreakUnitWord,
   circleTenureCopy,
   constancyRingTone,
+  formatCircleDateBr,
   intraPeriodEvolution,
   lastContiguousValidRun,
   onPodium,
@@ -607,13 +609,21 @@ assertDeep(placeCounts(eightFirsts), { first: 8, second: 0, third: 0, total: 8 }
 assertEqual(currentPodiumStreak([...eightFirsts].reverse()), 8, 'sequência atual 8');
 assertEqual(bestPodiumStreak(eightFirsts), 8, 'melhor sequência 8');
 assertEqual(totalPodiumWeeks(eightFirsts), 8, 'tempo no pódio 8');
+assertEqual(formatCircleDateBr('2026-10-30'), '30/10/2026', 'data BR');
 const tenure = circleTenureCopy('2026-10-30', '2026-09-01');
-assertEqual(tenure.primary, 'Participação desde 2026-09-01', 'copy carreira');
+assertEqual(tenure.primary, 'Participação desde 01/09/2026', 'copy carreira BR');
 assertEqual(
-  tenure.detail?.includes('Ciclo atual desde 2026-10-30') === true,
+  tenure.detail?.includes('Ciclo atual desde 30/10/2026') === true,
   true,
-  'copy distingue ciclo atual',
+  'copy distingue ciclo atual BR',
 );
+assertEqual(careerStreakUnitWord('semana', 8), '8 semanas', 'streak semana');
+assertEqual(careerStreakUnitWord('mes', 2), '2 meses', 'streak mês honors → meses');
+assertEqual(careerStreakUnitWord('mes', 1), '1 mês', 'streak 1 mês');
+assertEqual(careerStreakUnitWord('ano', 1), '1 ano', 'streak ano');
+// Filtro ANO usa historyKind=mes → cartões em meses (não semanas)
+assertEqual(constancyHistoryKind('ano'), 'mes', 'ano → honors mensais');
+assertEqual(careerStreakUnitWord(constancyHistoryKind('ano'), 2), '2 meses', 'ANO cards = meses');
 
 // Anel: faixas oficiais
 assertEqual(constancyRingTone(null), 'neutral', 'anel sem histórico');

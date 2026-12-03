@@ -68,17 +68,17 @@ const rankingCss = `
   transform: translateX(-50%);
   pointer-events: none;
   user-select: none;
-  filter: brightness(0.42) saturate(0.72) contrast(1.05);
-  mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
+  filter: brightness(0.34) saturate(0.62) contrast(1.02);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 52%, transparent 86%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 8%, #000 52%, transparent 86%);
 }
 .circle-planet-veil-ranking {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 62% 18%, rgba(255,243,208,0.14) 0%, rgba(232,200,142,0.04) 26%, transparent 54%),
-    linear-gradient(180deg, rgba(5,5,5,0.55) 0%, rgba(5,5,5,0.32) 14%, rgba(5,5,5,0.28) 40%, rgba(5,5,5,0.78) 72%, #050505 100%);
+    radial-gradient(ellipse at 64% 12%, rgba(255,243,208,0.08) 0%, rgba(232,200,142,0.02) 22%, transparent 48%),
+    linear-gradient(180deg, rgba(5,5,5,0.72) 0%, rgba(5,5,5,0.48) 12%, rgba(5,5,5,0.36) 34%, rgba(5,5,5,0.62) 58%, rgba(5,5,5,0.88) 78%, #050505 100%);
 }
 `;
 

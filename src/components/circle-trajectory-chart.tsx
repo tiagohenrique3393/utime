@@ -20,11 +20,11 @@ const gold = '#E8C88E';
 const goldHot = '#F2C56A';
 const upTone = '#3DDC84';
 const downTone = '#E07A7A';
-const chartWidth = 320;
-/** Proporção próxima à referência: trajetória legível sem inflar o card. */
-const chartHeight = 132;
-const padY = 14;
-const labelBand = 18;
+const chartWidth = 336;
+/** Altura maior para trajetória legível e fill sem bloco retangular. */
+const chartHeight = 156;
+const padY = 16;
+const labelBand = 20;
 
 function node(type: string, props: Record<string, unknown> | null, ...children: ReactNode[]) {
   return createElement(type, props, ...children);
@@ -244,9 +244,9 @@ export function CircleTrajectoryChart({
                 node(
                   'linearGradient',
                   { id: 'utimeEvoFill', x1: '0', y1: '0', x2: '0', y2: '1' },
-                  node('stop', { offset: '0%', stopColor: '#F0D78C', stopOpacity: 0.42 }),
-                  node('stop', { offset: '55%', stopColor: '#E8C88E', stopOpacity: 0.16 }),
-                  node('stop', { offset: '100%', stopColor: '#E8C88E', stopOpacity: 0 }),
+                  node('stop', { offset: '0%', stopColor: '#F0D78C', stopOpacity: 0.34 }),
+                  node('stop', { offset: '48%', stopColor: '#E8C88E', stopOpacity: 0.12 }),
+                  node('stop', { offset: '100%', stopColor: '#050505', stopOpacity: 0 }),
                 ),
               )
             : null,
@@ -288,8 +288,8 @@ export function CircleTrajectoryChart({
             }
             const isLast = point === last;
             const isActive = activeIndex === point.index;
-            const showDot = isLast || isActive || (fillArea && point.rank === 1);
-            const showPeakBadge = fillArea && point.rank === 1 && (isLast || isActive);
+            const showDot = true;
+            const showPeakBadge = fillArea && isLast && point.rank === 1;
             return node(
               'g',
               {
@@ -335,10 +335,11 @@ export function CircleTrajectoryChart({
                 ? node('circle', {
                     cx: point.x,
                     cy: point.y,
-                    r: isLast ? 4.25 : 3.75,
+                    r: isLast ? 4.5 : isActive ? 3.8 : 2.8,
                     fill: isLast || isActive ? goldHot : gold,
                     stroke: '#050505',
-                    strokeWidth: 1.2,
+                    strokeWidth: isLast ? 1.35 : 1,
+                    opacity: isLast || isActive ? 1 : 0.88,
                   })
                 : null,
             );
