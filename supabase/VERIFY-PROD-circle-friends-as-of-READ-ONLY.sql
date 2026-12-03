@@ -1,13 +1,17 @@
 -- =============================================================================
 -- VERIFY READ-ONLY · friends-as-of
 -- =============================================================================
--- SOMENTE PÓS-APPLY (blocos 01→02→03 ou monolítico). Não substitui o DIAGNOSE.
--- Pré-APPLY use: DIAGNOSE-PROD-circle-friends-as-of-READ-ONLY.sql
+-- SOMENTE PÓS-APPLY. Preferir após:
+--   APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql  (1 TX — recomendado)
+-- ou blocos 01→02→03 / monolítico legado.
+-- Não substitui o DIAGNOSE/STATE. Pré-APPLY: DIAGNOSE-…-READ-ONLY.sql ou STATE.
 --
 -- Este script NÃO referencia estaticamente colunas revoked_at/edge_id em queries
 -- contra public.circle_friends — só information_schema / pg_catalog / pg_get_functiondef
--- (match textual). Assim não dispara ERROR 42703; pré-APPLY retorna verdict FAIL.
+-- (match textual). Assim não dispara ERROR 42703; pré-APPLY (ou só bloco 1)
+-- retorna verdict FAIL (ex.: rank_as_of sem helper).
 -- Cole no SQL Editor. Sem DDL/DML. Catálogo + definição de funções.
+-- Esperado após CONSOLIDATED completo: verdict = PASS.
 -- =============================================================================
 begin;
 set local statement_timeout = '20s';

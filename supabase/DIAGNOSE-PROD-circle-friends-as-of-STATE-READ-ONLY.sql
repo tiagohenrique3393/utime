@@ -8,10 +8,10 @@
 -- public.circle_friends (parse quebraria pré-bloco-1). Catálogo + EXECUTE.
 --
 -- Interpretação rápida:
---   bloco1_schema = DONE  → NÃO rode o bloco 1 de novo
---   bloco2_helper = PENDING → rode APPLY-PROD-…-02-helper-rpc.sql
---   bloco3_board  = PENDING → rode APPLY-PROD-…-03-board-rpc.sql
---   depois: VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql
+--   bloco1_schema = DONE  → schema OK (não precisa reaplicar isolado)
+--   bloco2_helper / bloco3_board = PENDING → rode
+--     APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql (1 TX, idempotente)
+--   depois: VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql → PASS
 -- =============================================================================
 select set_config('statement_timeout', '8s', true);
 select set_config('lock_timeout', '2s', true);
@@ -321,11 +321,9 @@ begin
   end if;
 
   if b1 <> 'DONE' then
-    next_step := 'Rodar BLOCO 1 (schema) — NÃO esperado se notice BLOCO 1/3 OK já apareceu; reavalie PARTIAL';
-  elsif b2 <> 'DONE' then
-    next_step := 'Rodar SOMENTE BLOCO 2: APPLY-PROD-circle-friends-as-of-02-helper-rpc.sql';
-  elsif b3 <> 'DONE' then
-    next_step := 'Rodar SOMENTE BLOCO 3: APPLY-PROD-circle-friends-as-of-03-board-rpc.sql';
+    next_step := 'Rodar CONSOLIDATED (ou BLOCO 1) — schema incompleto';
+  elsif b2 <> 'DONE' or b3 <> 'DONE' then
+    next_step := 'Rodar APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql (1 TX; idempotente se bloco 1 já OK), depois VERIFY';
   else
     next_step := 'Tudo aplicado — rodar VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql (esperar verdict=PASS)';
   end if;
@@ -340,9 +338,8 @@ begin
     (99, 'next_action', 'all',
       case
         when b1 = 'DONE' and b2 = 'DONE' and b3 = 'DONE' then 'VERIFY'
-        when b1 = 'DONE' and b2 <> 'DONE' then 'APPLY_BLOCK_2'
-        when b1 = 'DONE' and b2 = 'DONE' and b3 <> 'DONE' then 'APPLY_BLOCK_3'
-        when b1 <> 'DONE' then 'APPLY_BLOCK_1'
+        when b1 = 'DONE' and (b2 <> 'DONE' or b3 <> 'DONE') then 'APPLY_CONSOLIDATED'
+        when b1 <> 'DONE' then 'APPLY_CONSOLIDATED'
         else 'REVIEW'
       end,
       next_step);
