@@ -459,7 +459,6 @@ export const historyMotionCss = `
   animation: utime-hist-ring-pulse 3.6s ease-in-out infinite;
   background: transparent !important;
   overflow: visible;
-  filter: drop-shadow(0 0 16px rgba(240,215,140,0.55));
 }
 .utime-hist-tab-on {
   border: 1px solid rgba(240,215,140,0.95) !important;
