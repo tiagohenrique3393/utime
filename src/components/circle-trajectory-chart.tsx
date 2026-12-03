@@ -117,14 +117,27 @@ function pointX(index: number, count: number, padX: number) {
   return padX + (index * (chartWidth - padX * 2)) / (count - 1);
 }
 
+function areaPath(run: { x: number; y: number }[], baseline: number) {
+  if (run.length === 0) {
+    return '';
+  }
+  const line = monotoneCubicPath(run);
+  const first = run[0]!;
+  const last = run[run.length - 1]!;
+  return `${line} L ${last.x} ${baseline} L ${first.x} ${baseline} Z`;
+}
+
 export function CircleTrajectoryChart({
   points,
   building,
   period = 'semana',
+  fillArea = false,
 }: {
   points: readonly TrajectoryPoint[];
   building?: boolean;
   period?: CirclePeriod;
+  /** Conceito Evolução: fill dourado sob a linha (não usar no Ranking orbital). */
+  fillArea?: boolean;
 }) {
   const [selected, setSelected] = useState<number | null>(null);
 
@@ -226,10 +239,18 @@ export function CircleTrajectoryChart({
           }),
           ...runs.map((run, runIndex) => {
             const line = monotoneCubicPath(run);
+            const baseline = chartHeight - padY + 4;
             return node(
               'g',
               { key: `run-${runIndex}` },
-              // Glow sutil sob a linha (sem fill retangular até a base).
+              fillArea
+                ? node('path', {
+                    d: areaPath(run, baseline),
+                    fill: 'rgba(232, 200, 142, 0.18)',
+                    stroke: 'none',
+                  })
+                : null,
+              // Glow sutil sob a linha (sem fill retangular até a base no Ranking).
               node('path', {
                 d: line,
                 fill: 'none',

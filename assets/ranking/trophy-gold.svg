@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="gCup" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFF8E8"/>
+      <stop offset="28%" stop-color="#F6E7C8"/>
+      <stop offset="55%" stop-color="#E8C88E"/>
+      <stop offset="78%" stop-color="#C9A045"/>
+      <stop offset="100%" stop-color="#8A6828"/>
+    </linearGradient>
+    <linearGradient id="gShine" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.75"/>
+      <stop offset="45%" stop-color="#FFF3D0" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gStem" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F0D78C"/>
+      <stop offset="100%" stop-color="#7A5A28"/>
+    </linearGradient>
+    <linearGradient id="gBase" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F6E7C8"/>
+      <stop offset="40%" stop-color="#C9A045"/>
+      <stop offset="100%" stop-color="#5A4018"/>
+    </linearGradient>
+    <filter id="gGlow" x="-30%" y="-20%" width="160%" height="150%">
+      <feGaussianBlur stdDeviation="4.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <ellipse cx="80" cy="188" rx="42" ry="7" fill="#F0D78C" opacity="0.28"/>
+  <path d="M48 168h64l-6 16H54l-6-16Z" fill="url(#gBase)" stroke="#FFF3D0" stroke-opacity="0.45" stroke-width="1"/>
+  <rect x="62" y="148" width="36" height="22" rx="4" fill="url(#gStem)"/>
+  <path d="M58 148h44c-2 10-10 16-22 16s-20-6-22-16Z" fill="#8A6828" opacity="0.55"/>
+  <path d="M42 36h76v40c0 28-18 48-38 48S42 104 42 76V36Z" fill="url(#gCup)" filter="url(#gGlow)" stroke="#FFF8E8" stroke-opacity="0.55" stroke-width="1.4"/>
+  <path d="M48 40h18c2 18 2 34-2 48-8 2-14-8-16-22V40Z" fill="url(#gShine)"/>
+  <path d="M42 44H28c-6 0-10 5-10 12 0 14 10 24 24 26" stroke="url(#gCup)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M118 44h14c6 0 10 5 10 12 0 14-10 24-24 26" stroke="url(#gCup)" stroke-width="7" stroke-linecap="round"/>
+  <path d="M54 28h52c2 0 4 2 4 4v6H50v-6c0-2 2-4 4-4Z" fill="#FFF3D0" stroke="#C9A045" stroke-width="1"/>
+  <circle cx="80" cy="22" r="7" fill="url(#gCup)" stroke="#FFF8E8" stroke-width="1.2"/>
+  <path d="M80 12v5" stroke="#F6E7C8" stroke-width="2" stroke-linecap="round"/>
+</svg>

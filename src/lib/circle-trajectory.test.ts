@@ -4,16 +4,25 @@ import {
   bestPodiumStreak,
   bestRank,
   boardEvolution,
+  buildConstancyUnits,
   buildTrajectoryPoints,
   chartPadX,
   closedPeriodsCountedPhrase,
   closedPeriodsPhrase,
+  comparativeDeltaLabel,
+  constancyAxisLabel,
+  constancyHistoryKind,
+  constancyRateFromUnits,
+  constancyRatePhrase,
+  constancyUnitSummary,
+  constancyUnitWord,
   currentPodiumStreak,
   deepestRank,
   deltaCardHint,
   evolutionDeltaHint,
   evolutionPeriodTitle,
   evolutionRelationHint,
+  evolutionStoryHint,
   intraPeriodEvolution,
   lastContiguousValidRun,
   onPodium,
@@ -377,5 +386,107 @@ assertEqual(weekAligned[1]?.rank, null, 'TER missing');
 assertEqual(weekAligned[2]?.rank, 2, 'QUA ok');
 assertEqual(weekAligned[4]?.rank, null, 'SEX futuro null');
 assertEqual(weekAligned[6]?.rank, null, 'DOM futuro null');
+
+// --- Constância competitiva (histórico redesign) ---
+assertEqual(constancyAxisLabel('mes', { label: 'SEM 1', asOf: '2026-11-07' }), 'S1', 'S1 curto');
+assertEqual(constancyAxisLabel('mes', { label: 'SEM 4', asOf: '2026-11-30' }), 'S4', 'S4 curto');
+assertEqual(constancyHistoryKind('semana'), 'semana', 'hist semana');
+assertEqual(constancyHistoryKind('mes'), 'semana', 'hist mês → semanas');
+assertEqual(constancyHistoryKind('ano'), 'mes', 'hist ano → meses');
+assertEqual(constancyUnitWord('mes', 4), '4 semanas', 'unidade mês');
+assertEqual(constancyUnitWord('ano', 1), '1 mês', 'unidade ano singular');
+assertEqual(comparativeDeltaLabel(rankDelta(3, 1)), '+2 POSIÇÕES', 'comparativo +2');
+assertEqual(comparativeDeltaLabel(rankDelta(1, 1)), '= MANTEVE', 'comparativo manteve');
+assertEqual(comparativeDeltaLabel(rankDelta(1, 3)), '−2 POSIÇÕES', 'comparativo −2');
+assertEqual(evolutionStoryHint(rankDelta(3, 1)), 'Você subiu 2 posições no ranking.', 'story +2');
+
+const monthBuckets = trajectoryBuckets('mes', '2026-11-01', '2026-11-26');
+const constancyFull = buildConstancyUnits({
+  kind: 'mes',
+  buckets: monthBuckets,
+  series: [
+    { key: monthBuckets[0]!.key, label: 'SEM 1', asOf: monthBuckets[0]!.asOf, rank: 1, score: 40 },
+    { key: monthBuckets[1]!.key, label: 'SEM 2', asOf: monthBuckets[1]!.asOf, rank: 2, score: 30 },
+    { key: monthBuckets[2]!.key, label: 'SEM 3', asOf: '2026-11-21', rank: 1, score: 35 },
+  ],
+  today: '2026-11-26',
+  joinedAt: '2026-01-01',
+  periodStartDay: '2026-11-01',
+});
+assertEqual(constancyFull[0]?.state, 'podium', 'S1 pódio');
+assertEqual(constancyFull[1]?.state, 'podium', 'S2 pódio');
+assertEqual(constancyFull[2]?.state, 'podium', 'S3 pódio');
+assertEqual(constancyFull[3]?.state, 'provisional', 'S4 em andamento');
+assertEqual(constancyFull[3]?.label, 'S4', 'rótulo S4');
+const rate100 = constancyRateFromUnits(constancyFull);
+assertEqual(rate100.percent, 100, 'taxa 100%');
+assertEqual(rate100.eligible, 3, '3 elegíveis fechadas');
+assertEqual(constancyRatePhrase('mes', rate100), '3 de 3 semanas no pódio', 'frase 100%');
+
+const rate0 = constancyRateFromUnits([
+  { key: 'a', label: 'S1', asOf: '2026-11-07', state: 'miss', rank: 5, score: 10 },
+  { key: 'b', label: 'S2', asOf: '2026-11-14', state: 'miss', rank: 8, score: 8 },
+  { key: 'c', label: 'S3', asOf: '2026-11-21', state: 'miss', rank: 4, score: 12 },
+  { key: 'd', label: 'S4', asOf: '2026-11-26', state: 'provisional', rank: 2, score: 20 },
+]);
+assertEqual(rate0.percent, 0, 'taxa 0%');
+assertEqual(rate0.eligible, 3, '0% ainda tem denom');
+
+const rate25 = constancyRateFromUnits([
+  { key: 'a', label: 'S1', asOf: '2026-11-07', state: 'podium', rank: 1, score: 10 },
+  { key: 'b', label: 'S2', asOf: '2026-11-14', state: 'miss', rank: 5, score: 8 },
+  { key: 'c', label: 'S3', asOf: '2026-11-21', state: 'miss', rank: 4, score: 8 },
+  { key: 'd', label: 'S4', asOf: '2026-11-26', state: 'miss', rank: 6, score: 8 },
+]);
+assertEqual(rate25.percent, 25, 'taxa 25%');
+
+const rate50 = constancyRateFromUnits([
+  { key: 'a', label: 'S1', asOf: '2026-11-07', state: 'podium', rank: 1, score: 10 },
+  { key: 'b', label: 'S2', asOf: '2026-11-14', state: 'podium', rank: 2, score: 8 },
+  { key: 'c', label: 'S3', asOf: '2026-11-21', state: 'miss', rank: 4, score: 8 },
+  { key: 'd', label: 'S4', asOf: '2026-11-26', state: 'miss', rank: 6, score: 8 },
+]);
+assertEqual(rate50.percent, 50, 'taxa 50%');
+
+const rate75 = constancyRateFromUnits([
+  { key: 'a', label: 'S1', asOf: '2026-11-07', state: 'podium', rank: 1, score: 10 },
+  { key: 'b', label: 'S2', asOf: '2026-11-14', state: 'podium', rank: 2, score: 8 },
+  { key: 'c', label: 'S3', asOf: '2026-11-21', state: 'podium', rank: 3, score: 8 },
+  { key: 'd', label: 'S4', asOf: '2026-11-26', state: 'miss', rank: 6, score: 8 },
+]);
+assertEqual(rate75.percent, 75, 'taxa 75%');
+
+const rateEmpty = constancyRateFromUnits([
+  { key: 'a', label: 'S1', asOf: '2026-11-07', state: 'future', rank: null, score: null },
+  { key: 'b', label: 'S2', asOf: '2026-11-14', state: 'unknown', rank: null, score: null },
+  { key: 'c', label: 'S3', asOf: '2026-11-21', state: 'prejoin', rank: null, score: null },
+  { key: 'd', label: 'S4', asOf: '2026-11-26', state: 'provisional', rank: 1, score: 10 },
+]);
+assertEqual(rateEmpty.percent, null, 'denom 0 → SEM HISTÓRICO');
+assertEqual(constancyRatePhrase('mes', rateEmpty), 'SEM HISTÓRICO', 'frase denom 0');
+
+const weekConstancy = buildConstancyUnits({
+  kind: 'semana',
+  buckets: weekBuckets,
+  series: [
+    { key: '2026-11-23', label: 'SEG', asOf: '2026-11-23', rank: 1, score: 20 },
+    { key: '2026-11-24', label: 'TER', asOf: '2026-11-24', rank: 5, score: 10 },
+  ],
+  today: '2026-11-26',
+  joinedAt: '2026-11-24',
+  periodStartDay: '2026-11-23',
+});
+assertEqual(weekConstancy[0]?.state, 'prejoin', 'SEG antes da entrada');
+assertEqual(weekConstancy[1]?.state, 'miss', 'TER fora do pódio');
+assertEqual(weekConstancy[2]?.state, 'unknown', 'QUA sem dado ≠ vermelho');
+assertEqual(weekConstancy[3]?.state, 'provisional', 'QUI = hoje provisório');
+assertEqual(weekConstancy[6]?.state, 'future', 'DOM futuro');
+assertEqual(constancyUnitSummary(weekConstancy[1]!).includes('fora do pódio'), true, 'tap summary miss');
+
+// S4 cobre fim do mês (31)
+const decConstancyBuckets = trajectoryBuckets('mes', '2026-12-01', '2026-12-31');
+assertEqual(decConstancyBuckets[3]?.label, 'SEM 4', 'dez SEM 4');
+assertEqual(decConstancyBuckets[3]?.asOf, '2026-12-31', 'S4 até 31');
+assertEqual(constancyAxisLabel('mes', decConstancyBuckets[3]!), 'S4', 'dez S4');
 
 console.log('circle-trajectory-ok');
