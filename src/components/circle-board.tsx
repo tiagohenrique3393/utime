@@ -6,6 +6,13 @@ import { CircleAvatar } from '@/components/circle-avatar';
 import { getOwnAvatarPath, isOwnAvatarReady, subscribeOwnAvatar } from '@/lib/avatar';
 import { publicAvatarUrl } from '@/lib/avatar-store';
 import { CircleMark } from '@/components/circle-icons';
+import {
+  FriendsPlanetDetail,
+  HeaderOrbitArt,
+  HistoryAscentMark,
+  OrbitalPlatform,
+  PodiumHorizonFlare,
+} from '@/components/circle-orbital-art';
 import { circlePalette as palette } from '@/components/circle-palette';
 import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
@@ -22,6 +29,7 @@ import {
 
 const metal = {
   gold: '#E8C88E',
+  goldHot: '#F0D78C',
   silver: '#C5C8CE',
   bronze: '#C48A5A',
   up: '#3DDC84',
@@ -34,11 +42,16 @@ const motionCss = `
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes utime-orbit-glow {
-  0%, 100% { opacity: 0.55; }
-  50% { opacity: 0.95; }
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+@keyframes utime-seg-breathe {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255,243,208,0.55), inset 0 -10px 18px rgba(232,200,142,0.2), 0 0 16px rgba(232,200,142,0.42); }
+  50% { box-shadow: inset 0 1px 0 rgba(255,243,208,0.7), inset 0 -12px 22px rgba(232,200,142,0.28), 0 0 22px rgba(240,215,140,0.55); }
 }
 .utime-orbit-stage {
   animation: utime-orbit-fade 520ms ease-out both;
+  position: relative;
 }
 .utime-orbit-strip {
   animation: utime-orbit-fade 640ms ease-out both;
@@ -46,10 +59,69 @@ const motionCss = `
 .utime-orbit-ring {
   animation: utime-orbit-glow 3.6s ease-in-out infinite;
 }
+.utime-seg-on {
+  border: 1px solid rgba(240,215,140,0.92) !important;
+  background: linear-gradient(180deg, rgba(246,231,200,0.34) 0%, rgba(20,16,10,0.92) 42%, rgba(232,200,142,0.16) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255,243,208,0.55), inset 0 -10px 18px rgba(232,200,142,0.2), 0 0 16px rgba(232,200,142,0.42);
+  animation: utime-seg-breathe 3.2s ease-in-out infinite;
+}
+.utime-premium-glow {
+  box-shadow: 0 0 14px rgba(232,200,142,0.45), inset 0 1px 0 rgba(255,243,208,0.35) !important;
+  background: linear-gradient(180deg, rgba(232,200,142,0.16) 0%, rgba(14,12,9,0.88) 100%) !important;
+}
+.utime-podium-gold {
+  background:
+    linear-gradient(155deg, rgba(255,243,208,0.42) 0%, rgba(232,200,142,0.22) 18%, rgba(28,22,12,0.35) 40%, rgba(14,12,9,0.72) 68%, rgba(201,160,69,0.3) 100%),
+    linear-gradient(180deg, #3A2C16 0%, #14100A 100%) !important;
+  border-color: #F6E7C8 !important;
+  box-shadow:
+    0 0 40px rgba(240,215,140,0.65),
+    0 10px 28px rgba(0,0,0,0.55),
+    inset 0 1px 0 rgba(255,250,230,0.7),
+    inset 0 -20px 32px rgba(201,160,69,0.28),
+    inset 1.5px 0 0 rgba(255,243,208,0.35),
+    inset -1.5px 0 0 rgba(122,90,40,0.45) !important;
+}
+.utime-podium-silver {
+  background:
+    linear-gradient(145deg, rgba(230,233,238,0.22) 0%, rgba(14,14,16,0.35) 40%, rgba(160,168,178,0.16) 100%),
+    linear-gradient(180deg, #1A1B1E 0%, #0B0B0D 100%) !important;
+  border-color: #C5C8CE !important;
+  box-shadow:
+    0 0 22px rgba(197,200,206,0.32),
+    inset 0 1px 0 rgba(240,242,245,0.4),
+    inset 1px 0 0 rgba(230,233,238,0.18),
+    inset -1px 0 0 rgba(90,94,100,0.35) !important;
+}
+.utime-podium-bronze {
+  background:
+    linear-gradient(145deg, rgba(214,168,120,0.24) 0%, rgba(18,12,8,0.4) 42%, rgba(140,90,48,0.18) 100%),
+    linear-gradient(180deg, #1C140E 0%, #0B0907 100%) !important;
+  border-color: #C48A5A !important;
+  box-shadow:
+    0 0 22px rgba(196,138,90,0.32),
+    inset 0 1px 0 rgba(232,190,150,0.38),
+    inset 1px 0 0 rgba(214,168,120,0.18),
+    inset -1px 0 0 rgba(90,55,30,0.35) !important;
+}
+.utime-row-self {
+  background: linear-gradient(90deg, rgba(232,200,142,0.16) 0%, rgba(20,16,10,0.55) 48%, rgba(232,200,142,0.1) 100%) !important;
+  border-color: #F0D78C !important;
+  box-shadow: 0 0 20px rgba(232,200,142,0.4), inset 0 1px 0 rgba(255,243,208,0.28) !important;
+}
+.utime-action-card {
+  background:
+    linear-gradient(120deg, rgba(232,200,142,0.1) 0%, rgba(14,12,9,0.88) 42%, rgba(14,12,9,0.92) 100%) !important;
+  box-shadow: 0 0 20px rgba(232,200,142,0.28), inset 0 1px 0 rgba(255,243,208,0.18) !important;
+}
+.utime-ranking-title {
+  text-shadow: 0 0 18px rgba(232,200,142,0.45);
+}
 @media (prefers-reduced-motion: reduce) {
   .utime-orbit-stage,
   .utime-orbit-strip,
-  .utime-orbit-ring {
+  .utime-orbit-ring,
+  .utime-seg-on {
     animation: none !important;
   }
 }
@@ -93,115 +165,24 @@ function metalTone(position: number): 'gold' | 'silver' | 'bronze' {
   return 'bronze';
 }
 
-function HeaderOrbit() {
-  if (Platform.OS !== 'web') {
-    return <View pointerEvents="none" style={styles.headerOrbitNative} />;
+function podiumClass(tone: 'gold' | 'silver' | 'bronze') {
+  if (tone === 'gold') {
+    return 'utime-podium-gold';
   }
-  return createElement(
-    'svg',
-    {
-      width: 72,
-      height: 42,
-      viewBox: '0 0 72 42',
-      style: { position: 'absolute', right: -8, top: -6, opacity: 0.72, pointerEvents: 'none' },
-      'aria-hidden': true,
-    },
-    createElement('ellipse', {
-      cx: 36,
-      cy: 22,
-      rx: 30,
-      ry: 12,
-      fill: 'none',
-      stroke: 'rgba(232,200,142,0.42)',
-      strokeWidth: 1,
-    }),
-    createElement('ellipse', {
-      cx: 36,
-      cy: 22,
-      rx: 20,
-      ry: 7.5,
-      fill: 'none',
-      stroke: 'rgba(232,200,142,0.28)',
-      strokeWidth: 0.8,
-    }),
-    createElement('circle', { cx: 58, cy: 16, r: 2.2, fill: 'rgba(232,200,142,0.85)' }),
-  );
-}
-
-function OrbitalBase({ reduced }: { reduced: boolean }) {
-  if (Platform.OS !== 'web') {
-    return (
-      <View pointerEvents="none" style={styles.orbitalBaseNative}>
-        <View style={styles.orbitalRingOuter} />
-        <View style={styles.orbitalRingMid} />
-        <View style={styles.orbitalRingInner} />
-      </View>
-    );
+  if (tone === 'silver') {
+    return 'utime-podium-silver';
   }
-  return createElement(
-    'div',
-    {
-      className: reduced ? undefined : 'utime-orbit-ring',
-      style: {
-        position: 'absolute',
-        left: '50%',
-        bottom: -18,
-        width: '108%',
-        maxWidth: 420,
-        height: 78,
-        transform: 'translateX(-50%)',
-        pointerEvents: 'none',
-      },
-      'aria-hidden': true,
-    },
-    createElement(
-      'svg',
-      { width: '100%', height: '100%', viewBox: '0 0 420 78', preserveAspectRatio: 'xMidYMid meet' },
-      createElement('ellipse', {
-        cx: 210,
-        cy: 48,
-        rx: 188,
-        ry: 22,
-        fill: 'rgba(232,200,142,0.05)',
-        stroke: 'rgba(232,200,142,0.38)',
-        strokeWidth: 1.2,
-      }),
-      createElement('ellipse', {
-        cx: 210,
-        cy: 46,
-        rx: 148,
-        ry: 15,
-        fill: 'none',
-        stroke: 'rgba(232,200,142,0.55)',
-        strokeWidth: 1.4,
-      }),
-      createElement('ellipse', {
-        cx: 210,
-        cy: 44,
-        rx: 96,
-        ry: 9,
-        fill: 'rgba(232,200,142,0.08)',
-        stroke: 'rgba(232,200,142,0.72)',
-        strokeWidth: 1.6,
-      }),
-    ),
-  );
+  return 'utime-podium-bronze';
 }
 
 function PodiumCard({ entry, featured, kind, uri }: { entry: CircleEntry; featured: boolean; kind: CirclePeriod; uri: string | null }) {
   const tone = metalTone(entry.position);
-  const toneColor = tone === 'gold' ? metal.gold : tone === 'silver' ? metal.silver : metal.bronze;
-  return (
-    <View
-      style={[
-        styles.podium,
-        featured && styles.podiumFirst,
-        tone === 'silver' && styles.podiumSilver,
-        tone === 'bronze' && styles.podiumBronze,
-      ]}>
+  const toneColor = tone === 'gold' ? metal.goldHot : tone === 'silver' ? metal.silver : metal.bronze;
+  const body = (
+    <>
       {entry.position === 1 ? (
         <View style={styles.crownWrap}>
-          <CircleMark name="crown" size={featured ? 24 : 16} color={metal.gold} />
+          <CircleMark name="crown" size={featured ? 26 : 16} color={metal.goldHot} />
         </View>
       ) : null}
       <Text
@@ -214,14 +195,16 @@ function PodiumCard({ entry, featured, kind, uri }: { entry: CircleEntry; featur
         {ordinalPlace(entry.position)}
       </Text>
       <View style={styles.podiumAvatar}>
-        <View style={styles.laurelFrame}>
-          <View style={[styles.laurelSide, styles.laurelLeft]}>
-            <CircleMark name="laurel" size={featured ? 54 : 42} color={toneColor} />
+        <View style={[styles.laurelFrame, featured && styles.laurelFrameFirst]}>
+          <View pointerEvents="none" style={[styles.laurelSide, styles.laurelBehind, featured && styles.laurelBehindFirst]}>
+            <CircleMark name="laurel" size={featured ? 78 : 56} color={toneColor} />
           </View>
-          <CircleAvatar size={featured ? 64 : 46} glow={entry.position === 1} uri={uri} />
+          <View style={styles.avatarLift}>
+            <CircleAvatar size={featured ? 68 : 48} glow={entry.position === 1} uri={uri} />
+          </View>
         </View>
       </View>
-      <Text accessibilityLabel={entry.name} ellipsizeMode="tail" numberOfLines={2} style={styles.podiumName}>
+      <Text accessibilityLabel={entry.name} ellipsizeMode="tail" numberOfLines={2} style={[styles.podiumName, featured && styles.podiumNameFirst]}>
         {entry.name}
       </Text>
       <Text
@@ -251,6 +234,40 @@ function PodiumCard({ entry, featured, kind, uri }: { entry: CircleEntry; featur
           <Text style={styles.podiumMeta}>{honorLabel(kind, 0, 'podium')}</Text>
         </View>
       )}
+    </>
+  );
+  if (Platform.OS === 'web') {
+    return createElement(
+      'div',
+      {
+        className: podiumClass(tone),
+        style: {
+          width: '100%',
+          borderRadius: featured ? 20 : 18,
+          borderWidth: 1.2,
+          borderStyle: 'solid',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          paddingLeft: 8,
+          paddingRight: 8,
+          paddingTop: featured ? 16 : 12,
+          paddingBottom: featured ? 20 : 14,
+        },
+      },
+      body,
+    );
+  }
+  return (
+    <View
+      style={[
+        styles.podium,
+        featured && styles.podiumFirst,
+        tone === 'silver' && styles.podiumSilver,
+        tone === 'bronze' && styles.podiumBronze,
+        tone === 'gold' && styles.podiumGoldNative,
+      ]}>
+      {body}
     </View>
   );
 }
@@ -282,18 +299,20 @@ function StatusStrip({
   reduced: boolean;
 }) {
   const tone = delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : palette.muted;
+  const showRelation = delta.kind === 'up' || delta.kind === 'down' || delta.kind === 'same';
   const content = (
     <View style={styles.statusStrip}>
-      <View style={styles.statusLeft}>
-        <CircleMark name={podiumNow ? 'crown' : 'star'} size={14} color={metal.gold} />
+      <View style={styles.statusZone}>
+        <CircleMark name={podiumNow ? 'crown' : 'star'} size={14} color={metal.goldHot} />
         <Text style={styles.statusRank}>{`VOCÊ ESTÁ EM ${ordinalPlace(position)}`}</Text>
       </View>
       <View style={styles.statusDivider} />
-      <View style={styles.statusRight}>
+      <View style={[styles.statusZone, styles.statusZoneCenter]}>
         <Text style={[styles.statusDelta, { color: tone }]}>{delta.label}</Text>
-        {delta.kind === 'up' || delta.kind === 'down' || delta.kind === 'same' ? (
-          <Text style={styles.statusHint}>{evolutionRelationHint(kind)}</Text>
-        ) : null}
+      </View>
+      <View style={styles.statusDivider} />
+      <View style={[styles.statusZone, styles.statusZoneRight]}>
+        {showRelation ? <Text style={styles.statusHint}>{evolutionRelationHint(kind)}</Text> : <Text style={styles.statusHint}>—</Text>}
       </View>
     </View>
   );
@@ -394,7 +413,8 @@ export function CircleBoard({
 
   const podiumStage = (
     <View style={styles.orbitalStage}>
-      <OrbitalBase reduced={reduced} />
+      <PodiumHorizonFlare />
+      <OrbitalPlatform reduced={reduced} />
       <View style={styles.podiumRow}>
         {second ? (
           <Pressable
@@ -412,7 +432,7 @@ export function CircleBoard({
             accessibilityRole="button"
             accessibilityLabel={`Abrir perfil de ${first.name}`}
             onPress={() => router.push(`/perfil-publico?id=${first.userId}` as Href)}
-            style={[styles.podiumHit, { width: frames.first }]}>
+            style={[styles.podiumHit, styles.podiumHitFirst, { width: frames.first }]}>
             <PodiumCard entry={first} featured kind={kind} uri={photoFor(first.userId, first.avatarPath)} />
           </Pressable>
         ) : null}
@@ -436,22 +456,44 @@ export function CircleBoard({
       {Platform.OS === 'web' ? createElement('style', null, motionCss) : null}
       <View style={styles.header}>
         <View style={styles.headerCopy}>
+          <Text style={styles.brand}>UTIME</Text>
           <View style={styles.titleRow}>
-            <Text accessibilityRole="header" style={styles.title}>
-              RANKING
-            </Text>
-            <HeaderOrbit />
+            {Platform.OS === 'web' ? (
+              createElement(
+                'div',
+                { className: 'utime-ranking-title' },
+                <Text accessibilityRole="header" style={styles.title}>
+                  RANKING
+                </Text>,
+              )
+            ) : (
+              <Text accessibilityRole="header" style={styles.title}>
+                RANKING
+              </Text>
+            )}
+            <HeaderOrbitArt />
           </View>
           <Text style={styles.subtitle}>DISCIPLINA CONECTA PESSOAS</Text>
         </View>
-        <View
-          accessibilityLabel={plan === 'premium' ? 'Plano Premium' : 'Plano Gratuito'}
-          style={[styles.premium, plan !== 'premium' && styles.premiumFree]}>
-          {plan === 'premium' ? <CircleMark name="crown" size={12} color={metal.gold} /> : null}
-          <Text style={[styles.premiumLabel, plan !== 'premium' && styles.premiumLabelFree]}>
-            {plan === 'premium' ? 'PREMIUM' : 'GRATUITO'}
-          </Text>
-        </View>
+        {Platform.OS === 'web' && plan === 'premium' ? (
+          createElement(
+            'div',
+            { className: 'utime-premium-glow', style: { borderRadius: 999 } },
+            <View accessibilityLabel="Plano Premium" style={styles.premium}>
+              <CircleMark name="crown" size={13} color={metal.goldHot} />
+              <Text style={styles.premiumLabel}>PREMIUM</Text>
+            </View>,
+          )
+        ) : (
+          <View
+            accessibilityLabel={plan === 'premium' ? 'Plano Premium' : 'Plano Gratuito'}
+            style={[styles.premium, plan !== 'premium' && styles.premiumFree]}>
+            {plan === 'premium' ? <CircleMark name="crown" size={13} color={metal.goldHot} /> : null}
+            <Text style={[styles.premiumLabel, plan !== 'premium' && styles.premiumLabelFree]}>
+              {plan === 'premium' ? 'PREMIUM' : 'GRATUITO'}
+            </Text>
+          </View>
+        )}
       </View>
 
       {!state.enrolled ? (
@@ -497,11 +539,21 @@ export function CircleBoard({
           <View style={styles.segments}>
             {kinds.map((item) => {
               const selected = item.id === kind;
-              return (
-                <Pressable key={item.id} accessibilityRole="button" accessibilityState={{ selected }} onPress={() => onKind(item.id)} style={[styles.segment, selected && styles.segmentOn]}>
+              const useCssGlow = Platform.OS === 'web' && selected;
+              const segment = (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => onKind(item.id)}
+                  style={[styles.segment, selected && !useCssGlow && styles.segmentOn, useCssGlow && styles.segmentCssHost]}>
                   <Text style={[styles.segmentLabel, selected && styles.segmentLabelOn]}>{item.label}</Text>
                 </Pressable>
               );
+              if (useCssGlow) {
+                return createElement('div', { key: item.id, className: 'utime-seg-on', style: { flex: 1, borderRadius: 10 } }, segment);
+              }
+              return segment;
             })}
           </View>
           <View style={styles.range}>
@@ -523,15 +575,28 @@ export function CircleBoard({
           ) : null}
           <View style={styles.filters}>
             <View style={styles.scopeTabs}>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: scope === 'todos' }} onPress={() => onScope('todos')} style={[styles.filter, scope === 'todos' && styles.filterOn]}>
-                <Text style={[styles.filterLabel, scope === 'todos' && styles.filterLabelOn]}>TODOS</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: scope === 'amigos' }} onPress={() => onScope('amigos')} style={[styles.filter, scope === 'amigos' && styles.filterOn]}>
-                <Text style={[styles.filterLabel, scope === 'amigos' && styles.filterLabelOn]}>AMIGOS</Text>
-              </Pressable>
+              {(['todos', 'amigos'] as const).map((id) => {
+                const selected = scope === id;
+                const label = id === 'todos' ? 'TODOS' : 'AMIGOS';
+                const useCssGlow = Platform.OS === 'web' && selected;
+                const tab = (
+                  <Pressable
+                    key={id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    onPress={() => onScope(id)}
+                    style={[styles.filter, selected && !useCssGlow && styles.filterOn, useCssGlow && styles.segmentCssHost]}>
+                    <Text style={[styles.filterLabel, selected && styles.filterLabelOn]}>{label}</Text>
+                  </Pressable>
+                );
+                if (useCssGlow) {
+                  return createElement('div', { key: id, className: 'utime-seg-on', style: { flex: 1, borderRadius: 10 } }, tab);
+                }
+                return tab;
+              })}
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Adicionar amigos" onPress={() => router.push('/circulo-amigos' as Href)} style={styles.search}>
-              <CircleMark name="search" size={16} />
+              <CircleMark name="search" size={16} color={metal.goldHot} />
             </Pressable>
           </View>
           {notice ? <Text style={styles.notice}>{notice}</Text> : null}
@@ -560,10 +625,11 @@ export function CircleBoard({
               </View>
               {rows.map((entry) => {
                 const self = entry.userId === userId;
-                return (
-                  <View key={entry.userId} style={[styles.tableRow, self && styles.tableSelf]}>
+                const useCssSelf = Platform.OS === 'web' && self;
+                const row = (
+                  <View key={entry.userId} style={[styles.tableRow, self && !useCssSelf && styles.tableSelf, useCssSelf && styles.tableSelfHost]}>
                     <View style={[styles.placeCell, styles.colPlace]}>
-                      {entry.position === 1 ? <CircleMark name="crown" size={13} /> : null}
+                      {entry.position === 1 ? <CircleMark name="crown" size={13} color={metal.goldHot} /> : null}
                       <Text style={[styles.place, self && styles.placeSelf]}>{ordinalPlace(entry.position)}</Text>
                     </View>
                     <Pressable
@@ -571,7 +637,7 @@ export function CircleBoard({
                       accessibilityLabel={`Abrir perfil de ${entry.name}`}
                       onPress={() => router.push(`/perfil-publico?id=${entry.userId}` as Href)}
                       style={[styles.user, styles.colUser]}>
-                      <CircleAvatar size={28} uri={photoFor(entry.userId, entry.avatarPath)} />
+                      <CircleAvatar size={28} glow={self} uri={photoFor(entry.userId, entry.avatarPath)} />
                       <Text numberOfLines={1} style={[styles.userName, self && styles.userNameSelf]}>
                         {entry.name}
                       </Text>
@@ -582,41 +648,93 @@ export function CircleBoard({
                         <PlaceTrophies firsts={entry.firsts} seconds={entry.seconds} thirds={entry.thirds} compact />
                       ) : showsPodiumTrophy(entry.podiums) ? (
                         <>
-                          <CircleMark name="trophy" size={13} />
+                          <CircleMark name="trophy" size={13} color={metal.goldHot} />
                           <Text style={styles.honorValue}>{entry.podiums}</Text>
                         </>
                       ) : null}
                     </View>
                   </View>
                 );
+                if (useCssSelf) {
+                  return createElement(
+                    'div',
+                    {
+                      key: entry.userId,
+                      className: 'utime-row-self',
+                      style: { borderRadius: 14, marginTop: 4, marginBottom: 4, borderWidth: 1, borderStyle: 'solid', paddingLeft: 8, paddingRight: 8 },
+                    },
+                    row,
+                  );
+                }
+                return row;
               })}
             </View>
           ) : null}
 
-          <Pressable accessibilityRole="button" accessibilityLabel="Abrir meus amigos no ranking" onPress={() => router.push('/circulo-amigos' as Href)} style={styles.friendsCard}>
-            <View style={styles.actionIcon}>
-              <CircleMark name="group" size={26} />
-            </View>
-            <View style={styles.actionCopy}>
-              <Text style={styles.historyTitle}>MEUS AMIGOS NO RANKING</Text>
-              <Text style={styles.historySub}>Convide amigos para competir e evoluir juntos.</Text>
-            </View>
-            <View style={styles.friendsCountWrap}>
-              <Text style={styles.friendsCount}>{confirmedFriends}</Text>
-              <CircleMark name="chevron" size={16} />
-            </View>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCard}>
-            <View style={styles.actionIcon}>
-              <CircleMark name="trophy" size={26} />
-            </View>
-            <View style={styles.actionCopy}>
-              <Text style={styles.historyTitle}>HISTÓRICO DO RANKING</Text>
-              <Text style={styles.historySub}>Veja pódios, constância e evolução no ranking.</Text>
-            </View>
-            <CircleMark name="chart" size={18} />
-            <CircleMark name="chevron" size={16} />
-          </Pressable>
+          {Platform.OS === 'web' ? (
+            createElement(
+              'div',
+              { className: 'utime-action-card', style: { borderRadius: 16, marginTop: 18, position: 'relative', overflow: 'hidden' } },
+              <Pressable accessibilityRole="button" accessibilityLabel="Abrir meus amigos no ranking" onPress={() => router.push('/circulo-amigos' as Href)} style={styles.friendsCardInner}>
+                <FriendsPlanetDetail />
+                <View style={styles.actionIcon}>
+                  <CircleMark name="group" size={26} color={metal.goldHot} />
+                </View>
+                <View style={styles.actionCopy}>
+                  <Text style={styles.historyTitle}>MEUS AMIGOS NO RANKING</Text>
+                  <Text style={styles.historySub}>Convide amigos para competir e evoluir juntos.</Text>
+                </View>
+                <View style={styles.friendsCountWrap}>
+                  <Text style={styles.friendsCount}>{confirmedFriends}</Text>
+                  <CircleMark name="chevron" size={16} color={metal.goldHot} />
+                </View>
+              </Pressable>,
+            )
+          ) : (
+            <Pressable accessibilityRole="button" accessibilityLabel="Abrir meus amigos no ranking" onPress={() => router.push('/circulo-amigos' as Href)} style={styles.friendsCard}>
+              <FriendsPlanetDetail />
+              <View style={styles.actionIcon}>
+                <CircleMark name="group" size={26} color={metal.goldHot} />
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={styles.historyTitle}>MEUS AMIGOS NO RANKING</Text>
+                <Text style={styles.historySub}>Convide amigos para competir e evoluir juntos.</Text>
+              </View>
+              <View style={styles.friendsCountWrap}>
+                <Text style={styles.friendsCount}>{confirmedFriends}</Text>
+                <CircleMark name="chevron" size={16} color={metal.goldHot} />
+              </View>
+            </Pressable>
+          )}
+          {Platform.OS === 'web' ? (
+            createElement(
+              'div',
+              { className: 'utime-action-card', style: { borderRadius: 16, marginTop: 12, position: 'relative', overflow: 'hidden' } },
+              <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCardInner}>
+                <View style={styles.actionIcon}>
+                  <CircleMark name="trophy" size={26} color={metal.goldHot} />
+                </View>
+                <View style={styles.actionCopy}>
+                  <Text style={styles.historyTitle}>HISTÓRICO DO RANKING</Text>
+                  <Text style={styles.historySub}>Veja pódios, constância e evolução no ranking.</Text>
+                </View>
+                <HistoryAscentMark />
+                <CircleMark name="chevron" size={16} color={metal.goldHot} />
+              </Pressable>,
+            )
+          ) : (
+            <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCard}>
+              <View style={styles.actionIcon}>
+                <CircleMark name="trophy" size={26} color={metal.goldHot} />
+              </View>
+              <View style={styles.actionCopy}>
+                <Text style={styles.historyTitle}>HISTÓRICO DO RANKING</Text>
+                <Text style={styles.historySub}>Veja pódios, constância e evolução no ranking.</Text>
+              </View>
+              <HistoryAscentMark />
+              <CircleMark name="chevron" size={16} color={metal.goldHot} />
+            </Pressable>
+          )}
           <Pressable accessibilityRole="button" onPress={onLeave} style={styles.leave}>
             <Text style={styles.leaveLabel}>Sair do ranking</Text>
           </Pressable>
@@ -629,55 +747,66 @@ export function CircleBoard({
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   headerCopy: { flex: 1 },
-  titleRow: { position: 'relative', alignSelf: 'flex-start', paddingRight: 28 },
-  title: { color: palette.text, fontFamily: fonts.display, fontSize: 42, lineHeight: 44, letterSpacing: 2.4 },
-  subtitle: { marginTop: 2, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1.5 },
-  headerOrbitNative: {
-    position: 'absolute',
-    right: -4,
-    top: 2,
-    width: 54,
-    height: 28,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(232,200,142,0.35)',
+  titleRow: { position: 'relative', alignSelf: 'flex-start', paddingRight: 36 },
+  brand: {
+    color: metal.goldHot,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 3.2,
+    marginBottom: 2,
+    opacity: 0.92,
   },
+  title: {
+    color: '#F7F3EC',
+    fontFamily: fonts.display,
+    fontSize: 48,
+    lineHeight: 50,
+    letterSpacing: 3,
+  },
+  subtitle: { marginTop: 4, color: metal.goldHot, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1.7 },
   premium: {
-    minHeight: 30,
+    minHeight: 32,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: palette.champagne,
+    borderColor: metal.goldHot,
     backgroundColor: 'rgba(14, 12, 9, 0.72)',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    boxShadow: '0 0 12px rgba(232, 200, 142, 0.22)',
+    gap: 6,
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.38)',
   },
   premiumFree: { borderColor: palette.lineStrong },
-  premiumLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.8 },
+  premiumLabel: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.9 },
   premiumLabelFree: { color: palette.muted },
   segments: {
-    marginTop: 18,
+    marginTop: 16,
     flexDirection: 'row',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(8, 8, 10, 0.72)',
+    borderColor: 'rgba(232,200,142,0.42)',
+    backgroundColor: 'rgba(8, 8, 10, 0.78)',
     padding: 4,
     gap: 4,
   },
-  segment: { flex: 1, minHeight: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentOn: { borderWidth: 1, borderColor: palette.champagne, backgroundColor: '#14120F', boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)' },
+  segment: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segmentCssHost: { backgroundColor: 'transparent', borderWidth: 0 },
+  segmentOn: {
+    borderWidth: 1,
+    borderColor: metal.goldHot,
+    backgroundColor: '#14120F',
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.36)',
+    experimental_backgroundImage: 'linear-gradient(180deg, rgba(246,231,200,0.28) 0%, rgba(20,16,10,0.92) 48%, rgba(232,200,142,0.14) 100%)',
+  },
   segmentLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 13, letterSpacing: 1.1 },
-  segmentLabelOn: { color: palette.textChampagne },
+  segmentLabelOn: { color: metal.goldHot },
   range: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
   arrow: {
     width: 28,
     height: 28,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
+    borderColor: 'rgba(232,200,142,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -687,7 +816,7 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
+    borderColor: 'rgba(232,200,142,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -698,91 +827,77 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(8, 8, 10, 0.72)',
+    borderColor: 'rgba(232,200,142,0.42)',
+    backgroundColor: 'rgba(8, 8, 10, 0.78)',
     padding: 4,
     gap: 4,
   },
-  filter: { flex: 1, minHeight: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  filterOn: { borderWidth: 1, borderColor: palette.champagne, backgroundColor: '#14120F', boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)' },
+  filter: { flex: 1, minHeight: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  filterOn: {
+    borderWidth: 1,
+    borderColor: metal.goldHot,
+    backgroundColor: '#14120F',
+    boxShadow: '0 0 16px rgba(232, 200, 142, 0.36)',
+    experimental_backgroundImage: 'linear-gradient(180deg, rgba(246,231,200,0.28) 0%, rgba(20,16,10,0.92) 48%, rgba(232,200,142,0.14) 100%)',
+  },
   filterLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 13, letterSpacing: 1.1 },
-  filterLabelOn: { color: palette.textChampagne },
+  filterLabelOn: { color: metal.goldHot },
   search: {
     width: 38,
     height: 38,
     borderRadius: 19,
     borderWidth: 1,
-    borderColor: palette.champagne,
-    backgroundColor: 'rgba(232, 200, 142, 0.08)',
+    borderColor: metal.goldHot,
+    backgroundColor: 'rgba(232, 200, 142, 0.1)',
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 0 12px rgba(232, 200, 142, 0.2)',
+    boxShadow: '0 0 14px rgba(232, 200, 142, 0.28)',
   },
   notice: { marginTop: 12, color: palette.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
   retry: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
   historyLink: { marginTop: 14, minHeight: 36, justifyContent: 'center' },
   historyLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1 },
-  orbitalStage: { marginTop: 22, marginBottom: 6, position: 'relative', paddingBottom: 28 },
-  orbitalBaseNative: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 64,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-  },
-  orbitalRingOuter: {
-    position: 'absolute',
-    bottom: 8,
-    width: '92%',
-    height: 36,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(232,200,142,0.28)',
-    backgroundColor: 'rgba(232,200,142,0.04)',
-  },
-  orbitalRingMid: {
-    position: 'absolute',
-    bottom: 14,
-    width: '68%',
-    height: 24,
-    borderRadius: 999,
-    borderWidth: 1.2,
-    borderColor: 'rgba(232,200,142,0.45)',
-  },
-  orbitalRingInner: {
-    position: 'absolute',
-    bottom: 18,
-    width: '42%',
-    height: 14,
-    borderRadius: 999,
-    borderWidth: 1.4,
-    borderColor: 'rgba(232,200,142,0.7)',
-    backgroundColor: 'rgba(232,200,142,0.08)',
-  },
-  podiumRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8, zIndex: 1 },
-  podiumHit: { flexShrink: 0 },
+  orbitalStage: { marginTop: 12, marginBottom: 2, position: 'relative', paddingBottom: 44, paddingTop: 4 },
+  podiumRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8, zIndex: 2 },
+  podiumHit: { flexShrink: 0, zIndex: 2 },
+  podiumHitFirst: { zIndex: 3, transform: [{ translateY: -10 }] },
   podium: {
     width: '100%',
     borderRadius: 18,
-    borderWidth: 1,
+    borderWidth: 1.2,
     borderColor: 'rgba(214, 181, 122, 0.34)',
-    backgroundColor: 'rgba(7, 7, 9, 0.72)',
+    backgroundColor: 'rgba(7, 7, 9, 0.78)',
     alignItems: 'center',
     paddingHorizontal: 8,
     paddingTop: 12,
     paddingBottom: 14,
   },
-  podiumSilver: { borderColor: '#C5C8CE', boxShadow: '0 0 18px rgba(197, 200, 206, 0.22)' },
-  podiumBronze: { borderColor: '#C48A5A', boxShadow: '0 0 18px rgba(196, 138, 90, 0.22)' },
-  podiumFirst: {
-    borderColor: palette.champagne,
-    backgroundColor: 'rgba(14, 12, 9, 0.88)',
-    paddingTop: 14,
-    paddingBottom: 18,
+  podiumGoldNative: {
+    borderColor: metal.goldHot,
+    backgroundColor: 'rgba(28, 22, 12, 0.92)',
     boxShadow: '0 0 30px rgba(232, 200, 142, 0.48)',
+    experimental_backgroundImage:
+      'linear-gradient(145deg, rgba(246,231,200,0.26) 0%, rgba(14,12,9,0.35) 36%, rgba(201,160,69,0.2) 100%)',
+  },
+  podiumSilver: {
+    borderColor: '#C5C8CE',
+    boxShadow: '0 0 20px rgba(197, 200, 206, 0.28)',
+    experimental_backgroundImage:
+      'linear-gradient(145deg, rgba(230,233,238,0.2) 0%, rgba(14,14,16,0.45) 50%, rgba(160,168,178,0.14) 100%)',
+  },
+  podiumBronze: {
+    borderColor: '#C48A5A',
+    boxShadow: '0 0 20px rgba(196, 138, 90, 0.28)',
+    experimental_backgroundImage:
+      'linear-gradient(145deg, rgba(214,168,120,0.22) 0%, rgba(18,12,8,0.45) 50%, rgba(140,90,48,0.16) 100%)',
+  },
+  podiumFirst: {
+    borderColor: metal.goldHot,
+    paddingTop: 16,
+    paddingBottom: 20,
+    borderRadius: 20,
+    boxShadow: '0 0 34px rgba(232, 200, 142, 0.55)',
   },
   podiumEmpty: {
     minHeight: 168,
@@ -801,13 +916,16 @@ const styles = StyleSheet.create({
   emptyLabel: { marginTop: 10, color: palette.faint, fontFamily: fonts.display, fontSize: 9, letterSpacing: 0.8 },
   crownWrap: { marginBottom: 2 },
   podiumPlace: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 18, lineHeight: 20 },
-  podiumPlaceFirst: { fontSize: 22 },
+  podiumPlaceFirst: { fontSize: 24, color: metal.goldHot },
   podiumPlaceSilver: { color: '#C5C8CE' },
   podiumPlaceBronze: { color: '#C48A5A' },
   podiumAvatar: { alignItems: 'center', marginTop: 4, marginBottom: 6 },
-  laurelFrame: { alignItems: 'center', justifyContent: 'center' },
-  laurelSide: { position: 'absolute', opacity: 0.9 },
-  laurelLeft: { zIndex: 0 },
+  laurelFrame: { alignItems: 'center', justifyContent: 'center', minHeight: 52, width: '100%' },
+  laurelFrameFirst: { minHeight: 78 },
+  laurelSide: { position: 'absolute', opacity: 0.88 },
+  laurelBehind: { zIndex: 0, opacity: 0.85 },
+  laurelBehindFirst: { opacity: 0.95 },
+  avatarLift: { zIndex: 2, elevation: 2 },
   podiumName: {
     width: '100%',
     color: palette.text,
@@ -818,8 +936,9 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     textTransform: 'uppercase',
   },
+  podiumNameFirst: { fontSize: 13, letterSpacing: 0.4 },
   podiumScore: { marginTop: 2, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 18 },
-  podiumScoreFirst: { fontSize: 22 },
+  podiumScoreFirst: { fontSize: 24, color: metal.goldHot },
   podiumScoreSilver: { color: '#C5C8CE' },
   podiumScoreBronze: { color: '#C48A5A' },
   podiumPts: { fontSize: 11, letterSpacing: 0.4, fontFamily: fonts.display },
@@ -828,38 +947,54 @@ const styles = StyleSheet.create({
   podiumCount: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 13 },
   podiumMeta: { color: palette.muted, fontFamily: fonts.display, fontSize: 8, lineHeight: 10, letterSpacing: 0.3, textAlign: 'center' },
   statusStrip: {
-    marginTop: 14,
-    minHeight: 52,
+    marginTop: 12,
+    minHeight: 54,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10, 9, 7, 0.88)',
-    paddingHorizontal: 12,
+    borderColor: 'rgba(240,215,140,0.72)',
+    backgroundColor: 'rgba(10, 9, 7, 0.9)',
+    paddingHorizontal: 10,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    boxShadow: '0 0 16px rgba(232, 200, 142, 0.2)',
+    gap: 0,
+    boxShadow: '0 0 18px rgba(232, 200, 142, 0.28)',
+    experimental_backgroundImage: 'linear-gradient(90deg, rgba(232,200,142,0.1) 0%, rgba(10,9,7,0.92) 50%, rgba(232,200,142,0.08) 100%)',
   },
-  statusLeft: { flexDirection: 'row', alignItems: 'center', gap: 7, flexShrink: 0 },
-  statusRank: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.6 },
-  statusDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(245, 242, 237, 0.28)' },
-  statusRight: { flex: 1, gap: 2, minWidth: 0 },
-  statusDelta: { fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.5 },
-  statusHint: { color: 'rgba(245, 242, 237, 0.55)', fontFamily: fonts.text, fontSize: 9, letterSpacing: 0.4 },
+  statusZone: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, flexShrink: 1 },
+  statusZoneCenter: { flex: 1, justifyContent: 'center', minWidth: 88 },
+  statusZoneRight: { flex: 1.15, justifyContent: 'flex-end', minWidth: 0 },
+  statusRank: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.5 },
+  statusDivider: {
+    width: StyleSheet.hairlineWidth * 2,
+    alignSelf: 'stretch',
+    backgroundColor: 'rgba(240, 215, 140, 0.45)',
+    marginVertical: 2,
+  },
+  statusDelta: { fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.55, textAlign: 'center' },
+  statusHint: {
+    color: 'rgba(245, 242, 237, 0.58)',
+    fontFamily: fonts.text,
+    fontSize: 8,
+    letterSpacing: 0.35,
+    textAlign: 'right',
+    lineHeight: 11,
+  },
   empty: { marginTop: 22, color: palette.muted, fontFamily: fonts.text, fontSize: 14 },
-  table: { marginTop: 16 },
+  table: { marginTop: 14 },
   tableHead: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8 },
-  headText: { color: palette.faint, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.6 },
-  tableRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(214, 181, 122, 0.12)' },
+  headText: { color: metal.gold, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.7 },
+  tableRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderTopWidth: 1, borderTopColor: 'rgba(214, 181, 122, 0.1)' },
+  tableSelfHost: { borderTopWidth: 0, minHeight: 52 },
   tableSelf: {
-    borderWidth: 1,
-    borderColor: palette.champagne,
+    borderWidth: 1.2,
+    borderColor: metal.goldHot,
     borderRadius: 14,
-    backgroundColor: 'rgba(232, 200, 142, 0.07)',
+    backgroundColor: 'rgba(232, 200, 142, 0.1)',
     marginVertical: 4,
     paddingHorizontal: 8,
-    boxShadow: '0 0 16px rgba(232, 200, 142, 0.28)',
+    boxShadow: '0 0 18px rgba(232, 200, 142, 0.36)',
+    experimental_backgroundImage: 'linear-gradient(90deg, rgba(232,200,142,0.16) 0%, rgba(20,16,10,0.5) 50%, rgba(232,200,142,0.1) 100%)',
   },
   colPlace: { width: 54 },
   colUser: { flex: 1 },
@@ -867,12 +1002,12 @@ const styles = StyleSheet.create({
   colHonor: { width: 52, alignItems: 'center', textAlign: 'center' },
   placeCell: { alignItems: 'center', justifyContent: 'center' },
   place: { color: palette.text, fontFamily: fonts.display, fontSize: 16 },
-  placeSelf: { color: palette.textChampagne },
+  placeSelf: { color: metal.goldHot },
   user: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   userName: { flex: 1, color: palette.text, fontFamily: fonts.text, fontSize: 13 },
-  userNameSelf: { color: palette.textChampagne, fontFamily: fonts.textMedium },
+  userNameSelf: { color: metal.goldHot, fontFamily: fonts.textMedium },
   points: { color: palette.text, fontFamily: fonts.display, fontSize: 13 },
-  pointsSelf: { color: palette.textChampagne },
+  pointsSelf: { color: metal.goldHot },
   honor: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3 },
   honorValue: { color: palette.text, fontFamily: fonts.text, fontSize: 12 },
   trophyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -881,46 +1016,72 @@ const styles = StyleSheet.create({
   trophyValue: { fontFamily: fonts.textMedium, fontSize: 11 },
   friendsCard: {
     marginTop: 18,
-    minHeight: 72,
+    minHeight: 76,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(14, 12, 9, 0.82)',
+    borderColor: 'rgba(240,215,140,0.55)',
+    backgroundColor: 'rgba(14, 12, 9, 0.86)',
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    boxShadow: '0 0 18px rgba(232, 200, 142, 0.22)',
+    overflow: 'hidden',
+    boxShadow: '0 0 20px rgba(232, 200, 142, 0.28)',
   },
-  friendsCountWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  friendsCount: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 18 },
-  historyCard: {
-    marginTop: 12,
-    minHeight: 72,
+  friendsCardInner: {
+    minHeight: 76,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(14, 12, 9, 0.82)',
+    borderColor: 'rgba(240,215,140,0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    overflow: 'hidden',
+  },
+  friendsCountWrap: { flexDirection: 'row', alignItems: 'center', gap: 4, zIndex: 1 },
+  friendsCount: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 18 },
+  historyCard: {
+    marginTop: 12,
+    minHeight: 76,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(240,215,140,0.55)',
+    backgroundColor: 'rgba(14, 12, 9, 0.86)',
     paddingHorizontal: 14,
     paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    boxShadow: '0 0 18px rgba(232, 200, 142, 0.22)',
+    boxShadow: '0 0 20px rgba(232, 200, 142, 0.28)',
+  },
+  historyCardInner: {
+    minHeight: 76,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(240,215,140,0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   actionIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 1,
-    borderColor: 'rgba(232,200,142,0.35)',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.2,
+    borderColor: 'rgba(240,215,140,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(232,200,142,0.06)',
+    backgroundColor: 'rgba(232,200,142,0.1)',
+    boxShadow: '0 0 12px rgba(232,200,142,0.25)',
+    zIndex: 1,
   },
-  actionCopy: { flex: 1, gap: 2 },
-  historyTitle: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.8 },
+  actionCopy: { flex: 1, gap: 2, zIndex: 1 },
+  historyTitle: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.8 },
   historySub: { color: palette.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   leave: { marginTop: 12, minHeight: 36, justifyContent: 'center' },
   leaveLabel: { color: palette.muted, fontFamily: fonts.text, fontSize: 12 },

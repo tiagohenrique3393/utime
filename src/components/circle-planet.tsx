@@ -57,15 +57,42 @@ const css = `
 }
 `;
 
-export function CirclePlanet({ footing = false }: { footing?: boolean }) {
+const rankingCss = `
+.circle-planet-layer-ranking {
+  position: absolute;
+  height: 195%;
+  width: auto;
+  max-width: none;
+  left: 78%;
+  top: -58%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  user-select: none;
+  filter: brightness(0.58) saturate(0.82) contrast(1.08);
+  mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 6%, #000 58%, transparent 88%);
+}
+.circle-planet-veil-ranking {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 62% 18%, rgba(255,243,208,0.28) 0%, rgba(232,200,142,0.08) 28%, transparent 58%),
+    linear-gradient(180deg, rgba(5,5,5,0.22) 0%, rgba(5,5,5,0.05) 16%, rgba(5,5,5,0.18) 46%, rgba(5,5,5,0.82) 78%, #050505 100%);
+}
+`;
+
+export function CirclePlanet({ footing = false, cinematic = false }: { footing?: boolean; cinematic?: boolean }) {
   const uri = imageUri(source);
   if (Platform.OS === 'web' && uri) {
+    const layer = cinematic ? 'circle-planet-layer-ranking' : 'circle-planet-layer';
+    const veil = cinematic ? 'circle-planet-veil-ranking' : 'circle-planet-veil';
     return (
       <>
         <View pointerEvents="none" style={styles.frame}>
-          {createElement('style', null, css)}
-          {createElement('img', { src: uri, alt: '', draggable: false, className: 'circle-planet-layer' })}
-          {createElement('div', { className: 'circle-planet-veil' })}
+          {createElement('style', null, css + (cinematic ? rankingCss : ''))}
+          {createElement('img', { src: uri, alt: '', draggable: false, className: layer })}
+          {createElement('div', { className: veil })}
         </View>
         {footing ? createElement('img', { src: uri, alt: '', draggable: false, className: 'circle-planet-foot' }) : null}
       </>
