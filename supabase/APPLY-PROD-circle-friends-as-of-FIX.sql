@@ -1,13 +1,18 @@
 -- =============================================================================
--- COPIE ESTE ARQUIVO · APPLY FIX friends-as-of (PR #36) — UMA transação
+-- LEGACY desktop monolith (COPIE ESTE ARQUIVO só se desktop; senão use PART-A/B/C) · APPLY FIX friends-as-of (PR #36) — UMA transação
 -- =============================================================================
+-- PREFERIR PARTES mobile-safe (<12KB cada), nesta ordem:
+--   APPLY-PROD-circle-friends-as-of-FINAL-PART-A.sql
+--   APPLY-PROD-circle-friends-as-of-FINAL-PART-B.sql
+--   APPLY-PROD-circle-friends-as-of-FINAL-PART-C.sql
+-- Este arquivo (~37KB) trunca no Editor mobile — causa raiz do FAIL pós-bloco1.
+--
 -- CORREÇÃO para produção ONDE SÓ O BLOCO 1 (schema) já entrou:
 --   revoked_at / edge_id / active_uq / as_of_idx = true
 --   helpers / soft-remove / rank|board|traj as_of = AUSENTES
 --
 -- NÃO executar sem o owner. Cloud Agent NÃO aplica em prod.
--- Preferir desktop SQL Editor (~37KB). Mobile/Editor truncado = causa raiz
--- do FAIL atual (só bloco 1 commitou). Cole o arquivo INTEIRO de uma vez.
+-- Se usar este monolito: desktop SQL Editor; cole o arquivo INTEIRO de uma vez.
 --
 -- Este FIX = BLOCO 2 + BLOCO 3 em UMA BEGIN…COMMIT (sem reaplicar schema).
 -- Pré-check: exige revoked_at + edge_id (falha claro se bloco 1 ausente).

@@ -1,14 +1,11 @@
--- =============================================================================
--- SUPERSEDED — ponteiro histórico do DRAFT documentado em #36.
--- NÃO EXECUTAR este arquivo.
+-- SUPERSEDED as sole apply path.
+-- DO NOT paste FIX/CONSOLIDATED monolith (~37–39KB) — mobile Supabase Editor truncates
+-- (root cause of prod VERIFY FAIL after bloco 1 only).
 --
--- Estado atual de prod = BLOCO 1 DONE (schema temporal). Helpers/RPCs AUSENTES.
--- Pacote definitivo para o owner (desktop SQL Editor):
---   1) (opc) DIAGNOSE-PROD-circle-friends-as-of-STATE-READ-ONLY.sql
---   2) APPLY-PROD-circle-friends-as-of-FIX.sql  ← COPIE ESTE (1 TX; bloco 2+3)
---      Alternativa full: APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql
---   3) VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql → verdict PASS
---      (has_helper_timestamptz/date = true, não NULL)
---   Rollback: ROLLBACK-PROD-circle-friends-as-of.sql
--- =============================================================================
-select 'SUPERSEDED: use APPLY-PROD-circle-friends-as-of-FIX.sql — do not apply this DRAFT' as status;
+-- Apply FINAL PARTS in order (each independent TX, each <12KB):
+--   1) APPLY-PROD-circle-friends-as-of-FINAL-PART-A.sql  (helpers+mutators)
+--   2) APPLY-PROD-circle-friends-as-of-FINAL-PART-B.sql  (rank_as_of)
+--   3) APPLY-PROD-circle-friends-as-of-FINAL-PART-C.sql  (board+trajectory)
+-- Then: VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql → verdict PASS
+-- Legacy desktop-only monolith (not recommended): APPLY-PROD-circle-friends-as-of-FIX.sql
+-- Cloud Agent does NOT apply to prod.

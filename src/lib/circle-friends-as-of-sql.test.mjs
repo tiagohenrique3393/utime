@@ -11,12 +11,26 @@ const verifyPath = 'supabase/VERIFY-PROD-circle-friends-as-of-READ-ONLY.sql';
 const rollbackPath = 'supabase/ROLLBACK-PROD-circle-friends-as-of.sql';
 const draftPath = 'supabase/APPLY-PROD-circle-friends-as-of-DRAFT.sql';
 const fixPath = 'supabase/APPLY-PROD-circle-friends-as-of-FIX.sql';
+const partAPath = 'supabase/APPLY-PROD-circle-friends-as-of-FINAL-PART-A.sql';
+const partBPath = 'supabase/APPLY-PROD-circle-friends-as-of-FINAL-PART-B.sql';
+const partCPath = 'supabase/APPLY-PROD-circle-friends-as-of-FINAL-PART-C.sql';
 const permanencePath = 'supabase/ANALISE-PROD-circle-historico-permanence.md';
 const editorPath = 'supabase/APPLY-PROD-circle-ranking-habits-EDITOR.sql';
 const unifiedPath = 'supabase/circle-ranking-habits.sql';
 const unifiedApplyPath = 'supabase/APPLY-PROD-circle-ranking-habits.sql';
 
-for (const p of [applyPath, diagnosePath, verifyPath, rollbackPath, draftPath, fixPath, permanencePath]) {
+for (const p of [
+  applyPath,
+  diagnosePath,
+  verifyPath,
+  rollbackPath,
+  draftPath,
+  fixPath,
+  partAPath,
+  partBPath,
+  partCPath,
+  permanencePath,
+]) {
   assert(existsSync(resolve(p)), `${p} exists`);
 }
 
@@ -84,6 +98,9 @@ assert(verify.includes('remove_is_soft'), 'verify soft remove');
 assert(rollback.includes('drop function if exists public.circle_are_friends_as_of'), 'rollback drops helper');
 assert(draft.includes('SUPERSEDED'), 'DRAFT aponta para APPLY definitivo');
 assert(draft.includes('APPLY-PROD-circle-friends-as-of-FIX.sql'), 'DRAFT aponta para FIX');
+assert(draft.includes('FINAL-PART-A.sql'), 'DRAFT aponta PART A');
+assert(draft.includes('FINAL-PART-B.sql'), 'DRAFT aponta PART B');
+assert(draft.includes('FINAL-PART-C.sql'), 'DRAFT aponta PART C');
 
 const fix = readFileSync(resolve(fixPath), 'utf8');
 assert((fix.match(/^begin;/gm) || []).length === 1, 'FIX single begin');
@@ -106,6 +123,52 @@ assert(!/create\s+table[\s\S]*circle_daily_ranks/i.test(fix), 'FIX does not crea
 assert(fix.includes("to_regclass('public.circle_daily_ranks') is not null"), 'FIX postcheck daily_ranks absent');
 assert(verify.includes("pg_get_function_identity_arguments(oid) = 'viewer uuid, peer uuid, as_of timestamp with time zone'"), 'VERIFY identity ts');
 assert(verify.includes("pg_get_function_identity_arguments(oid) = 'viewer uuid, peer uuid, as_of_day date'"), 'VERIFY identity date');
+
+// FINAL PARTS (mobile-safe): size + content gates
+const partA = readFileSync(resolve(partAPath), 'utf8');
+const partB = readFileSync(resolve(partBPath), 'utf8');
+const partC = readFileSync(resolve(partCPath), 'utf8');
+const MOBILE_LIMIT = 12288;
+const utf8Bytes = (s) => new TextEncoder().encode(s).length;
+assert(utf8Bytes(partA) < MOBILE_LIMIT, 'PART A <12KB');
+assert(utf8Bytes(partB) < MOBILE_LIMIT, 'PART B <12KB');
+assert(utf8Bytes(partC) < MOBILE_LIMIT, 'PART C <12KB');
+assert(utf8Bytes(fix) > 25000, 'FIX monolith still large (explains mobile truncate)');
+for (const [label, sql] of [
+  ['A', partA],
+  ['B', partB],
+  ['C', partC],
+]) {
+  assert((sql.match(/^begin;/gm) || []).length === 1, `PART ${label} single begin`);
+  assert((sql.match(/^commit;/gm) || []).length === 1, `PART ${label} single commit`);
+  assert(/select 'PR36 PART/.test(sql), `PART ${label} success select`);
+}
+assert(partA.includes('circle_are_friends_as_of'), 'PART A helpers');
+assert(partA.includes('as_of timestamptz') || partA.includes('as_of timestamp'), 'PART A ts overload');
+assert(partA.includes('as_of_day date'), 'PART A date overload');
+assert(
+  partA.includes("pg_get_function_identity_arguments(p.oid)='viewer uuid, peer uuid, as_of timestamp with time zone'") ||
+    partA.includes("pg_get_function_identity_arguments(p.oid) = 'viewer uuid, peer uuid, as_of timestamp with time zone'"),
+  'PART A identity ts postcheck',
+);
+assert(partA.includes('set revoked_at=pg_catalog.now()') || partA.includes('set revoked_at = pg_catalog.now()'), 'PART A soft remove');
+assert(partA.includes('circle_accept_friend') && partA.includes('circle_add_friend') && partA.includes('circle_search'), 'PART A mutators');
+assert(!partA.includes('create or replace function public.circle_rank_as_of'), 'PART A sem rank');
+assert(partB.includes('create or replace function public.circle_rank_as_of'), 'PART B rank');
+assert(partB.includes('circle_are_friends_as_of'), 'PART B wires helper');
+assert(partB.includes('use_frozen'), 'PART B frozen');
+assert(partB.includes('utime_require_premium'), 'PART B premium');
+assert(!partB.includes('create or replace function public.circle_board'), 'PART B sem board');
+assert(partC.includes('create or replace function public.circle_board'), 'PART C board');
+assert(partC.includes('create or replace function public.circle_trajectory'), 'PART C traj');
+assert(/limit\s+200/i.test(partC), 'PART C LIMIT 200');
+assert(partC.includes('my_rank - 5'), 'PART C nearby');
+assert(partC.includes('second_count'), 'PART C second_count');
+assert(partC.includes('day_scores'), 'PART C day_scores');
+assert(partC.includes("set_config('utime.close_limit','2',true)") || partC.includes("set_config('utime.close_limit', '2', true)"), 'PART C close_limit');
+assert(partC.includes('utime_require_premium'), 'PART C premium');
+assert(!/create\s+table[\s\S]*circle_daily_ranks/i.test(partA + partB + partC), 'PARTS sem daily_ranks');
+assert(fix.includes('FINAL-PART-A.sql'), 'FIX header aponta PARTS');
 
 assert(permanence.includes('from-now-on'), 'permanence from-now-on');
 assert(/irrecuper/i.test(permanence), 'permanence honest backfill');
