@@ -9,6 +9,13 @@ function withScopedSvgIds(markup: string, scope: string) {
     .replace(/url\(#([^)]+)\)/g, (_match, id: string) => `url(#${safe}-${id})`);
 }
 
+function forNativeSvg(markup: string) {
+  return markup
+    .replace(/<filter[\s\S]*?<\/filter>/gi, '')
+    .replace(/\sfilter="[^"]*"/gi, '')
+    .replace(/\sstyle="filter:[^"]*"/gi, '');
+}
+
 const platformSvg = `
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 180" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
   <defs>
@@ -95,11 +102,6 @@ const friendsPlanetSvg = `
 export function OrbitalPlatform({ reduced }: { reduced: boolean }) {
   const reactId = useId();
   const markup = withScopedSvgIds(platformSvg, `orbit-${reactId}`);
-  const platform = (
-    <View pointerEvents="none" style={styles.orbitShell}>
-      <SvgXml xml={markup} width="100%" height={138} />
-    </View>
-  );
 
   if (Platform.OS === 'web') {
     return createElement(
@@ -117,16 +119,22 @@ export function OrbitalPlatform({ reduced }: { reduced: boolean }) {
           pointerEvents: 'none',
           zIndex: 0,
           lineHeight: 0,
+          backgroundColor: 'transparent',
         },
         'aria-hidden': true,
       },
-      platform,
+      createElement('div', {
+        dangerouslySetInnerHTML: { __html: markup },
+        style: { width: '100%', height: '100%', backgroundColor: 'transparent' },
+      }),
     );
   }
 
   return (
     <View pointerEvents="none" style={styles.orbitNativeWrap}>
-      {platform}
+      <View style={[styles.orbitShell, { backgroundColor: 'transparent' }]}>
+        <SvgXml xml={forNativeSvg(markup)} width="100%" height={138} />
+      </View>
     </View>
   );
 }
@@ -202,9 +210,16 @@ export function HeaderOrbitArt() {
 export function HistoryAscentMark() {
   const reactId = useId();
   const markup = withScopedSvgIds(ascentSvg, `asc-${reactId}`);
+  if (Platform.OS === 'web') {
+    return createElement('div', {
+      style: { width: 72, height: 40, opacity: 0.92, lineHeight: 0 },
+      'aria-hidden': true,
+      dangerouslySetInnerHTML: { __html: markup },
+    });
+  }
   return (
-    <View style={{ width: 72, height: 40, opacity: 0.92 }}>
-      <SvgXml xml={markup} width={72} height={40} />
+    <View style={{ width: 72, height: 40, opacity: 0.92, backgroundColor: 'transparent' }}>
+      <SvgXml xml={forNativeSvg(markup)} width={72} height={40} />
     </View>
   );
 }
@@ -212,9 +227,25 @@ export function HistoryAscentMark() {
 export function FriendsPlanetDetail() {
   const reactId = useId();
   const markup = withScopedSvgIds(friendsPlanetSvg, `fp-${reactId}`);
+  if (Platform.OS === 'web') {
+    return createElement('div', {
+      style: {
+        position: 'absolute',
+        right: -6,
+        bottom: -8,
+        width: 96,
+        height: 60,
+        opacity: 0.55,
+        lineHeight: 0,
+        pointerEvents: 'none',
+      },
+      'aria-hidden': true,
+      dangerouslySetInnerHTML: { __html: markup },
+    });
+  }
   return (
-    <View pointerEvents="none" style={styles.friendsPlanetWrap}>
-      <SvgXml xml={markup} width={96} height={60} />
+    <View pointerEvents="none" style={[styles.friendsPlanetWrap, { backgroundColor: 'transparent' }]}>
+      <SvgXml xml={forNativeSvg(markup)} width={96} height={60} />
     </View>
   );
 }

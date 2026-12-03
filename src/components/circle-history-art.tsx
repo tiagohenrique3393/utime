@@ -21,6 +21,14 @@ function withScopedSvgIds(markup: string, scope: string) {
     .replace(/url\(#([^)]+)\)/g, (_match, id: string) => `url(#${safe}-${id})`);
 }
 
+/** Filtros SVG avançados são inconsistentes no motor nativo — remove e usa shadow RN. */
+function forNativeSvg(markup: string) {
+  return markup
+    .replace(/<filter[\s\S]*?<\/filter>/gi, '')
+    .replace(/\sfilter="[^"]*"/gi, '')
+    .replace(/\sstyle="filter:[^"]*"/gi, '');
+}
+
 const metal = {
   gold: '#E8C88E',
   goldHot: '#F0D78C',
@@ -190,27 +198,7 @@ function TrophyAsset({
   const glowColor =
     tone === 'gold' ? 'rgba(240,215,140,0.88)' : tone === 'silver' ? 'rgba(197,200,206,0.55)' : 'rgba(196,138,90,0.55)';
 
-  const trophy = (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.trophyShell,
-        {
-          width: dims.width,
-          height: dims.height,
-          shadowColor: glowColor,
-          shadowOpacity: size === 'stage' ? (featured ? 0.95 : 0.55) : 0.35,
-          shadowRadius: size === 'stage' ? (featured ? 22 : 12) : 8,
-          shadowOffset: { width: 0, height: size === 'stage' ? 8 : 4 },
-          elevation: size === 'stage' ? (featured ? 14 : 8) : 4,
-        },
-      ]}>
-      <SvgXml xml={markup} width={dims.width} height={dims.height} />
-    </View>
-  );
-
+  // Web: HTML SVG (filtros/glow fiéis). Nativo: mesmo markup via react-native-svg.
   if (Platform.OS === 'web') {
     return createElement(
       'div',
@@ -234,11 +222,33 @@ function TrophyAsset({
         },
         'aria-hidden': true,
       },
-      trophy,
+      createElement('div', {
+        dangerouslySetInnerHTML: { __html: markup },
+        style: { width: '100%', height: '100%', backgroundColor: 'transparent' },
+      }),
     );
   }
 
-  return trophy;
+  return (
+    <View
+      pointerEvents="none"
+      importantForAccessibility="no-hide-descendants"
+      style={[
+        styles.trophyShell,
+        {
+          width: dims.width,
+          height: dims.height,
+          backgroundColor: 'transparent',
+          shadowColor: glowColor,
+          shadowOpacity: size === 'stage' ? (featured ? 0.95 : 0.55) : 0.35,
+          shadowRadius: size === 'stage' ? (featured ? 22 : 12) : 8,
+          shadowOffset: { width: 0, height: size === 'stage' ? 8 : 4 },
+          elevation: size === 'stage' ? (featured ? 14 : 8) : 4,
+        },
+      ]}>
+      <SvgXml xml={forNativeSvg(markup)} width={dims.width} height={dims.height} />
+    </View>
+  );
 }
 
 /** Pedestal metálico com altura diferenciada (1º alto · 2º médio · 3º baixo). */
@@ -331,80 +341,95 @@ export function ConstancyRing({
   const coreId = `${scope}-core`;
   const strokeId = `${scope}-stroke`;
 
-  const ring = (
-    <View
-      style={[
-        styles.ringShell,
-        {
-          width: size,
-          height: size,
-          shadowColor: 'rgba(240,215,140,0.95)',
-          shadowOpacity: 0.75,
-          shadowRadius: 18 * scale,
-          shadowOffset: { width: 0, height: 0 },
-          elevation: 10,
-        },
-      ]}>
-      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} accessibilityElementsHidden>
-        <Defs>
-          <RadialGradient id={coreId} cx="50%" cy="50%" r="50%">
-            <Stop offset="0%" stopColor="#FFF8E8" stopOpacity={0.34} />
-            <Stop offset="42%" stopColor="#F0D78C" stopOpacity={0.14} />
-            <Stop offset="100%" stopColor="#050505" stopOpacity={0} />
-          </RadialGradient>
-          <LinearGradient id={strokeId} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0%" stopColor="#FFFDF6" />
-            <Stop offset="40%" stopColor="#F0D78C" />
-            <Stop offset="100%" stopColor="#C9A045" />
-          </LinearGradient>
-        </Defs>
-        <Circle cx={cx} cy={cx} r={74 * scale} fill={`url(#${coreId})`} />
-        <Circle
-          cx={cx}
-          cy={cx}
-          r={r}
-          fill="none"
-          stroke="rgba(232,200,142,0.2)"
-          strokeWidth={13 * scale}
-        />
-        <Circle
-          cx={cx}
-          cy={cx}
-          r={r}
-          fill="none"
-          stroke={`url(#${strokeId})`}
-          strokeWidth={12 * scale}
-          strokeLinecap="round"
-          strokeDasharray={`${dash} ${Math.max(0.01, c - dash)}`}
-          transform={`rotate(-90 ${cx} ${cx})`}
-        />
-        <Circle
-          cx={cx}
-          cy={cx}
-          r={46 * scale}
-          fill="none"
-          stroke="rgba(240,215,140,0.28)"
-          strokeWidth={1.4 * scale}
-        />
-        <SvgText
-          x={cx}
-          y={cx + 8 * scale}
-          textAnchor="middle"
-          fill="#FFF6DC"
-          fontSize={36 * scale}
-          fontFamily="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif"
-          letterSpacing={1.4}>
-          {label}
-        </SvgText>
-      </Svg>
-    </View>
-  );
+  if (Platform.OS === 'web') {
+    const svg = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+      <defs>
+        <radialGradient id="${coreId}" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#FFF8E8" stop-opacity="0.34"/>
+          <stop offset="42%" stop-color="#F0D78C" stop-opacity="0.14"/>
+          <stop offset="100%" stop-color="#050505" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="${strokeId}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#FFFDF6"/>
+          <stop offset="40%" stop-color="#F0D78C"/>
+          <stop offset="100%" stop-color="#C9A045"/>
+        </linearGradient>
+      </defs>
+      <circle cx="${cx}" cy="${cx}" r="${74 * scale}" fill="url(#${coreId})"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="rgba(232,200,142,0.2)" stroke-width="${13 * scale}"/>
+      <circle cx="${cx}" cy="${cx}" r="${r}" fill="none" stroke="url(#${strokeId})" stroke-width="${12 * scale}" stroke-linecap="round"
+        stroke-dasharray="${dash} ${Math.max(0.01, c - dash)}" transform="rotate(-90 ${cx} ${cx})"
+        style="filter: drop-shadow(0 0 18px rgba(240,215,140,0.9))"/>
+      <circle cx="${cx}" cy="${cx}" r="${46 * scale}" fill="none" stroke="rgba(240,215,140,0.28)" stroke-width="${1.4 * scale}"/>
+      <text x="${cx}" y="${cx + 8 * scale}" text-anchor="middle" fill="#FFF6DC" font-size="${36 * scale}" font-family="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif" letter-spacing="1.4">${label}</text>
+    </svg>`;
+    return (
+      <View style={styles.ringWrap}>
+        {createElement('div', {
+          className: 'utime-hist-ring',
+          style: { width: size, height: size, lineHeight: 0, backgroundColor: 'transparent' },
+          'aria-hidden': true,
+          dangerouslySetInnerHTML: { __html: svg },
+        })}
+        {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.ringWrap}>
-      {Platform.OS === 'web'
-        ? createElement('div', { className: 'utime-hist-ring', style: { width: size, height: size, lineHeight: 0 } }, ring)
-        : ring}
+      <View
+        style={[
+          styles.ringShell,
+          {
+            width: size,
+            height: size,
+            backgroundColor: 'transparent',
+            shadowColor: 'rgba(240,215,140,0.95)',
+            shadowOpacity: 0.75,
+            shadowRadius: 18 * scale,
+            shadowOffset: { width: 0, height: 0 },
+            elevation: 10,
+          },
+        ]}>
+        <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+          <Defs>
+            <RadialGradient id={coreId} cx="50%" cy="50%" r="50%">
+              <Stop offset="0%" stopColor="#FFF8E8" stopOpacity={0.34} />
+              <Stop offset="42%" stopColor="#F0D78C" stopOpacity={0.14} />
+              <Stop offset="100%" stopColor="#050505" stopOpacity={0} />
+            </RadialGradient>
+            <LinearGradient id={strokeId} x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0%" stopColor="#FFFDF6" />
+              <Stop offset="40%" stopColor="#F0D78C" />
+              <Stop offset="100%" stopColor="#C9A045" />
+            </LinearGradient>
+          </Defs>
+          <Circle cx={cx} cy={cx} r={74 * scale} fill={`url(#${coreId})`} />
+          <Circle cx={cx} cy={cx} r={r} fill="none" stroke="rgba(232,200,142,0.2)" strokeWidth={13 * scale} />
+          <Circle
+            cx={cx}
+            cy={cx}
+            r={r}
+            fill="none"
+            stroke={`url(#${strokeId})`}
+            strokeWidth={12 * scale}
+            strokeLinecap="round"
+            strokeDasharray={`${dash} ${Math.max(0.01, c - dash)}`}
+            transform={`rotate(-90 ${cx} ${cx})`}
+          />
+          <Circle cx={cx} cy={cx} r={46 * scale} fill="none" stroke="rgba(240,215,140,0.28)" strokeWidth={1.4 * scale} />
+          <SvgText
+            x={cx}
+            y={cx + 8 * scale}
+            textAnchor="middle"
+            fill="#FFF6DC"
+            fontSize={36 * scale}
+            fontFamily="Barlow Semi Condensed, BarlowSemiCondensed_500Medium, sans-serif">
+            {label}
+          </SvgText>
+        </Svg>
+      </View>
       {showSubtitle ? <Text style={styles.ringSub}>{subtitle}</Text> : null}
     </View>
   );
@@ -420,8 +445,8 @@ export const historyMotionCss = `
   50% { filter: drop-shadow(0 0 34px rgba(240,215,140,0.95)) drop-shadow(0 12px 20px rgba(0,0,0,0.5)); opacity: 1; }
 }
 @keyframes utime-hist-ring-pulse {
-  0%, 100% { filter: drop-shadow(0 0 14px rgba(240,215,140,0.55)); }
-  50% { filter: drop-shadow(0 0 28px rgba(240,215,140,0.95)); }
+  0%, 100% { opacity: 0.92; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.015); }
 }
 @keyframes utime-hist-flare {
   0%, 100% { opacity: 0.72; transform: translateX(-50%) scale(1); }
@@ -430,7 +455,12 @@ export const historyMotionCss = `
 .utime-podium-flare { animation: utime-hist-flare 4.2s ease-in-out infinite; }
 .utime-hist-stage { animation: utime-hist-fade 560ms ease-out both; position: relative; }
 .utime-hist-trophy-gold { animation: utime-hist-glow 3.2s ease-in-out infinite; }
-.utime-hist-ring { animation: utime-hist-ring-pulse 3.6s ease-in-out infinite; }
+.utime-hist-ring {
+  animation: utime-hist-ring-pulse 3.6s ease-in-out infinite;
+  background: transparent !important;
+  overflow: visible;
+  filter: drop-shadow(0 0 16px rgba(240,215,140,0.55));
+}
 .utime-hist-tab-on {
   border: 1px solid rgba(240,215,140,0.95) !important;
   background: linear-gradient(180deg, rgba(246,231,200,0.28) 0%, rgba(20,16,10,0.92) 48%, rgba(232,200,142,0.14) 100%) !important;
