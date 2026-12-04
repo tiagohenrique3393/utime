@@ -1,4 +1,5 @@
 import {
+  buildCircadianHistoryWindow,
   buildCircadianHistory,
   circadianIndicator,
   circadianStatus,
@@ -117,6 +118,15 @@ const history = buildCircadianHistory(
   8,
 );
 assertEqual(history.length, 2, 'histórico circadiano');
+
+const windowed = buildCircadianHistoryWindow(
+  [{ localDate: '2026-12-01', hours: 7.5, quality: 7, descriptors: ['sono_continuo'], wakeFeeling: 'bem', circadian: { bedtime: '23:15', wakeTime: '06:45', routineFit: 'sim', morningLight: 'sim' } }],
+  8,
+  '2026-12-03',
+);
+assertEqual(windowed.length, 7, 'janela fixa 7 dias');
+assertEqual(windowed[4]?.localDate, '2026-12-01', 'preserva data real dentro da janela');
+assertEqual(windowed[6]?.indicator.status, 'neutro', 'dia sem registro fica neutro');
 
 assertEqual(sleepScore(6, 8, 8), 77.5, 'score base');
 assertEqual(sleepScore(6.5, 8, 8), 80.63, 'score 6,5h');

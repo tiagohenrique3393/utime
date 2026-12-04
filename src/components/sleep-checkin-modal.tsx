@@ -4,11 +4,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckinGoldSlider } from '@/components/checkin-gold-slider';
 import { fonts, ui } from '@/constants/theme';
+import { todayKey } from '@/lib/habit-day';
 import { useModalGate } from '@/lib/modal-gate';
 import {
   SLEEP_DESCRIPTORS,
   SLEEP_WAKE_FEELINGS,
-  buildCircadianHistory,
+  buildCircadianHistoryWindow,
   circadianIndicator,
   circadianStatus,
   circadianStatusLabel,
@@ -206,7 +207,7 @@ function SleepCheckinForm({
       }),
     [circadianInput, descriptors, goal, hours, quality, recentHistory, wakeFeeling],
   );
-  const history = useMemo(() => buildCircadianHistory(recentHistory ?? [], goal), [goal, recentHistory]);
+  const history = useMemo(() => buildCircadianHistoryWindow(recentHistory ?? [], goal, todayKey()), [goal, recentHistory]);
   const favorableCount = history.filter((row) => row.indicator.status === 'favoravel').length;
   const [selectedHistoryDay, setSelectedHistoryDay] = useState<string | null>(null);
   const selectedHistory = history.find((row) => row.localDate === selectedHistoryDay) ?? history[history.length - 1] ?? null;
@@ -470,7 +471,7 @@ function SleepCheckinForm({
             <View style={styles.historyCard}>
               <View style={styles.historyHead}>
                 <Text style={styles.resultTitle}>Histórico do ritmo (últimos 7 dias)</Text>
-                <Text style={styles.historyBadge}>{`${favorableCount}/${Math.min(7, history.length)} dias favoráveis`}</Text>
+                <Text style={styles.historyBadge}>{`${favorableCount}/7 dias favoráveis`}</Text>
               </View>
               <View style={styles.historyRow}>
                 {history.slice(-7).map((row) => {

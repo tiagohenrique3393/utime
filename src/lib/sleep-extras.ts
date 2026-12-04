@@ -121,6 +121,11 @@ export type CircadianIndicator = {
   };
 };
 
+type CircadianHistoryResult = {
+  localDate: string;
+  indicator: CircadianIndicator;
+};
+
 export function parseClockToMinutes(value: string | null | undefined): number | null {
   if (!value || !/^\d{1,2}:\d{2}$/.test(value)) {
     return null;
@@ -369,6 +374,53 @@ export function buildCircadianHistory(rows: readonly CircadianHistoryEntry[], go
     });
     return { localDate: row.localDate, indicator };
   });
+}
+
+function shiftDate(dateKey: string, deltaDays: number) {
+  const [year, month, day] = dateKey.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, '0')}-${String(next.getUTCDate()).padStart(2, '0')}`;
+}
+
+export function buildCircadianHistoryWindow(rows: readonly CircadianHistoryEntry[], goalHours: number, endDate: string): CircadianHistoryResult[] {
+  const ordered = [...rows].sort((left, right) => (left.localDate < right.localDate ? -1 : left.localDate > right.localDate ? 1 : 0));
+  const byDate = new Map(ordered.map((row) => [row.localDate, row]));
+  const out: CircadianHistoryResult[] = [];
+  const priorRecorded: CircadianHistoryEntry[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const localDate = shiftDate(endDate, -offset);
+    const row = byDate.get(localDate);
+    if (!row) {
+      out.push({
+        localDate,
+        indicator: {
+          status: 'neutro',
+          title: 'Sem registro',
+          message: 'Não houve registro confiável de sono neste dia.',
+          favorableDays: null,
+          cards: {
+            duration: { label: 'Duração', value: '—', tone: 'neutro' },
+            goal: { label: 'Meta de sono', value: '—', tone: 'neutro' },
+            schedule: { label: 'Horários', value: 'Sem registro', tone: 'neutro' },
+            quality: { label: 'Qualidade', value: 'Sem registro', tone: 'neutro' },
+          },
+        },
+      });
+      continue;
+    }
+    const indicator = circadianIndicator({
+      hours: row.hours,
+      goalHours,
+      quality: row.quality,
+      descriptors: row.descriptors,
+      wakeFeeling: row.wakeFeeling,
+      circadian: row.circadian,
+      history: priorRecorded.slice(-7),
+    });
+    out.push({ localDate, indicator });
+    priorRecorded.push(row);
+  }
+  return out;
 }
 
 /** Estimativa comportamental — não é medição fisiológica. */
