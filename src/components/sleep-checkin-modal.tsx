@@ -3,6 +3,7 @@ import { LayoutAnimation, Modal, Pressable, ScrollView, StyleSheet, Text, TextIn
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CheckinGoldSlider } from '@/components/checkin-gold-slider';
+import { CircleMark } from '@/components/circle-icons';
 import { fonts, ui } from '@/constants/theme';
 import { todayKey } from '@/lib/habit-day';
 import { useModalGate } from '@/lib/modal-gate';
@@ -262,6 +263,16 @@ function SleepCheckinForm({
     return { border: 'rgba(232,201,155,0.3)', fill: 'rgba(255,255,255,0.03)', text: '#D5CFBF' };
   }
 
+  function compareTone(label: string) {
+    if (/↘|−|-/.test(label)) {
+      return '#FF8080';
+    }
+    if (/↗|\+/.test(label)) {
+      return '#3DDC84';
+    }
+    return '#D8D1C0';
+  }
+
   return (
     <View accessibilityViewIsModal style={styles.card}>
       <View style={styles.head}>
@@ -278,7 +289,10 @@ function SleepCheckinForm({
         <View style={styles.heroCard}>
           <View style={styles.heroRow}>
             <View style={styles.hoursHero}>
-              <Text style={styles.metricLabel}>Horas dormidas</Text>
+              <View style={styles.metricBadge}>
+                <Text style={styles.metricBadgeIcon}>🛏</Text>
+                <Text style={styles.metricLabel}>Horas dormidas</Text>
+              </View>
               <Text style={styles.hoursHeroValue}>{formatSleepDuration(Math.round(hours * 60))}</Text>
               {estimatedHours != null ? <Text style={styles.estimatedPill}>{`${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(estimatedHours)}h`}</Text> : null}
             </View>
@@ -301,6 +315,7 @@ function SleepCheckinForm({
             step={SLEEP_HOURS_STEP}
             marks={hourMarks}
             formatMark={(value) => `${value}`}
+            formatValue={(value) => `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value)}h`}
             onChange={(next) => {
               setManualOverride(true);
               setHours(next);
@@ -312,8 +327,8 @@ function SleepCheckinForm({
             {estimatedMinutes == null
               ? 'Defina os horários de dormir e acordar para estimar seu tempo de sono.'
               : manualOverride
-                ? `Tempo estimado pelos horários: ${formatSleepDuration(estimatedMinutes)}. O valor oficial foi ajustado manualmente para ${formatSleepDuration(Math.round(hours * 60))}.`
-                : `Tempo estimado automaticamente pelos horários: ${formatSleepDuration(estimatedMinutes)}.`}
+                ? `Horários sugerem ${formatSleepDuration(estimatedMinutes)} · ajustado para ${formatSleepDuration(Math.round(hours * 60))}.`
+                : `Horários sugerem ${formatSleepDuration(estimatedMinutes)}.`}
           </Text>
           {manualOverride ? (
             <Pressable accessibilityRole="button" onPress={() => {
@@ -328,16 +343,19 @@ function SleepCheckinForm({
           {previewScore != null ? <Text style={styles.preview}>Prévia do score oficial: {previewScore.toFixed(2).replace('.', ',')}%</Text> : null}
           <View style={styles.compareStack}>
             {(compareLabels && compareLabels.length > 0 ? compareLabels : ['Sem comparação']).map((label) => (
-              <Text key={label} style={styles.topMetaCompare}>
+              <Text key={label} style={[styles.topMetaCompare, { color: compareTone(label) }]}>
                 {label}
               </Text>
             ))}
           </View>
         </View>
 
-          <View style={styles.timeCards}>
+        <View style={styles.timeCards}>
           <View style={styles.timeCard}>
-            <Text style={styles.timeCardLabel}>Dormi às</Text>
+            <View style={styles.timeCardHead}>
+              <Text style={styles.timeCardIcon}>☾</Text>
+              <Text style={styles.timeCardLabel}>Dormi às</Text>
+            </View>
             <View style={styles.timeControls}>
               <Pressable onPress={() => {
                 const next = adjustClock(bedtime, 15, '22:00');
@@ -353,7 +371,10 @@ function SleepCheckinForm({
             </View>
           </View>
           <View style={styles.timeCard}>
-            <Text style={styles.timeCardLabel}>Acordei às</Text>
+            <View style={styles.timeCardHead}>
+              <Text style={styles.timeCardIcon}>☀</Text>
+              <Text style={styles.timeCardLabel}>Acordei às</Text>
+            </View>
             <View style={styles.timeControls}>
               <Pressable onPress={() => {
                 const next = adjustClock(wakeTime, 15, '06:00');
@@ -422,7 +443,10 @@ function SleepCheckinForm({
           }}
           style={styles.circadianHead}>
           <View style={styles.circadianHeadCopy}>
-            <Text style={styles.circadianTitle}>◷ Ritmo circadiano</Text>
+            <View style={styles.circadianTitleRow}>
+              <CircleMark name="clock" size={14} color="#F3D885" />
+              <Text style={styles.circadianTitle}>Ritmo circadiano</Text>
+            </View>
             <Text style={styles.circadianHint}>Entenda a regularidade dos seus horários e do seu relógio biológico.</Text>
           </View>
           <View style={styles.circadianMeta}>
@@ -593,13 +617,15 @@ const styles = StyleSheet.create({
   heroCard: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(232,201,155,0.52)',
-    backgroundColor: 'rgba(10,10,10,0.95)',
-    padding: 12,
+    borderColor: 'rgba(232,201,155,0.58)',
+    backgroundColor: 'rgba(10,10,10,0.97)',
+    padding: 14,
     gap: 10,
   },
   heroRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   hoursHero: { flex: 1, minWidth: 0 },
+  metricBadge: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  metricBadgeIcon: { color: '#F3D885', fontSize: 14, lineHeight: 16 },
   hoursHeroValue: { color: '#FFF0B0', fontFamily: fonts.display, fontSize: 30, lineHeight: 34 },
   estimatedPill: {
     marginTop: 2,
@@ -626,7 +652,6 @@ const styles = StyleSheet.create({
   resetOverrideLabel: { color: ui.champagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
   compareStack: { gap: 4 },
   topMetaCompare: {
-    color: '#3DDC84',
     fontFamily: fonts.display,
     fontSize: 12,
     letterSpacing: 0.4,
@@ -643,14 +668,16 @@ const styles = StyleSheet.create({
   timeCards: { marginTop: 12, flexDirection: 'row', gap: 8 },
   timeCard: {
     flex: 1,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(232,201,155,0.42)',
-    backgroundColor: 'rgba(10,10,10,0.92)',
+    borderColor: 'rgba(232,201,155,0.5)',
+    backgroundColor: 'rgba(12,10,9,0.94)',
     paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingVertical: 12,
     gap: 6,
   },
+  timeCardHead: { flexDirection: 'row', alignItems: 'center', gap: 6, justifyContent: 'center' },
+  timeCardIcon: { color: '#F3D885', fontSize: 14, lineHeight: 16 },
   timeCardLabel: { color: ui.text, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' },
   timeControls: { alignItems: 'center', gap: 4 },
   timeArrow: { width: 28, height: 20, alignItems: 'center', justifyContent: 'center' },
@@ -735,6 +762,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   circadianHeadCopy: { flex: 1, minWidth: 0, gap: 4 },
+  circadianTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   circadianTitle: {
     color: ui.text,
     fontFamily: fonts.display,

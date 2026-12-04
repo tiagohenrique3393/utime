@@ -186,7 +186,19 @@ export default function ProgressoSonoScreen() {
         <PercentRing percent={series?.sleepScore ?? null} size={132} caption="Score de sono" />
         <View style={styles.meta}>
           <Text style={styles.metaLabel}>Meta de sono: {goal}h</Text>
-          <Text style={styles.metaCompare}>{compareVsLabel(period, compare)}</Text>
+          <Text
+            style={[
+              styles.metaCompare,
+              compare.kind === 'delta'
+                ? compare.delta < 0
+                  ? styles.metaCompareDown
+                  : compare.delta > 0
+                    ? styles.metaCompareUp
+                    : styles.metaCompareNeutral
+                : styles.metaCompareNeutral,
+            ]}>
+            {compareVsLabel(period, compare)}
+          </Text>
           <Text style={styles.metaLine}>Média de horas: {formatHours(avgHours)}</Text>
           <Text style={styles.metaLine}>
             Qualidade: {avgQuality == null ? '—' : `${avgQuality.toFixed(1).replace('.', ',')} / 10`}
@@ -311,7 +323,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   metaLabel: { color: '#8FB4D4', fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8, textTransform: 'uppercase' },
-  metaCompare: { color: ui.text, fontFamily: fonts.textMedium, fontSize: 15 },
+  metaCompare: { fontFamily: fonts.textMedium, fontSize: 15 },
+  metaCompareUp: { color: '#3DDC84' },
+  metaCompareDown: { color: '#E55A5A' },
+  metaCompareNeutral: { color: ui.text },
   metaLine: { color: '#B7D4EA', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   chart: {
     marginTop: 16,

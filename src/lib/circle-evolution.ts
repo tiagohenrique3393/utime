@@ -1,6 +1,8 @@
 import type { CirclePeriod } from '@/lib/circle';
 import type { CircleTrajectoryRow } from '@/lib/circle-api';
 import type { TrajectoryBucket } from '@/lib/circle-trajectory';
+import { periodEnd, shiftPeriod } from '@/lib/circle';
+import { shiftDateKey } from '@/lib/progress-view';
 
 export type EvolutionPoint = {
   key: string;
@@ -17,6 +19,15 @@ export type EvolutionComparison = {
   delta: number;
   percent: number | null;
   trend: 'up' | 'down' | 'same' | 'none';
+};
+
+export type EvolutionComparisonWindow = {
+  currentStart: string;
+  currentEndExclusive: string;
+  previousStart: string;
+  previousEndExclusive: string | null;
+  hasEquivalentHistory: boolean;
+  inProgress: boolean;
 };
 
 function monthRangeLabel(kind: CirclePeriod, bucket: TrajectoryBucket) {
@@ -103,6 +114,96 @@ export function buildEvolutionPoints(input: {
   return aligned;
 }
 
+function daySpan(start: string, endExclusive: string) {
+  const [startYear, startMonth, startDay] = start.split('-').map(Number);
+  const [endYear, endMonth, endDay] = endExclusive.split('-').map(Number);
+  const from = Date.UTC(startYear, startMonth - 1, startDay);
+  const to = Date.UTC(endYear, endMonth - 1, endDay);
+  return Math.max(0, Math.round((to - from) / 86_400_000));
+}
+
+function isValidMonthDay(year: number, month: number, day: number) {
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
+export function buildEquivalentComparisonWindow(kind: CirclePeriod, start: string, today: string): EvolutionComparisonWindow {
+  const endExclusive = periodEnd(kind, start);
+  const todayExclusive = shiftDateKey(today, 1);
+  const currentEndExclusive = today < start ? start : todayExclusive < endExclusive ? todayExclusive : endExclusive;
+  const previousStart = shiftPeriod(kind, start, -1);
+  const previousPeriodEnd = periodEnd(kind, previousStart);
+  const inProgress = currentEndExclusive < endExclusive;
+  if (!inProgress) {
+    return {
+      currentStart: start,
+      currentEndExclusive,
+      previousStart,
+      previousEndExclusive: previousPeriodEnd,
+      hasEquivalentHistory: true,
+      inProgress: false,
+    };
+  }
+
+  if (kind === 'semana') {
+    const elapsedDays = daySpan(start, currentEndExclusive);
+    const previousDays = daySpan(previousStart, previousPeriodEnd);
+    if (previousDays < elapsedDays) {
+      return {
+        currentStart: start,
+        currentEndExclusive,
+        previousStart,
+        previousEndExclusive: null,
+        hasEquivalentHistory: false,
+        inProgress: true,
+      };
+    }
+    return {
+      currentStart: start,
+      currentEndExclusive,
+      previousStart,
+      previousEndExclusive: shiftDateKey(previousStart, elapsedDays),
+      hasEquivalentHistory: true,
+      inProgress: true,
+    };
+  }
+
+  const previousYear = Number(previousStart.slice(0, 4));
+  const previousMonth = Number(previousStart.slice(5, 7));
+  const currentEndMonth = Number(currentEndExclusive.slice(5, 7));
+  const currentEndDay = Number(currentEndExclusive.slice(8, 10));
+  const includedDate = shiftDateKey(currentEndExclusive, -1);
+  const includedMonth = Number(includedDate.slice(5, 7));
+  const includedDay = Number(includedDate.slice(8, 10));
+  const equivalentIncludedMonth = kind === 'mes' ? previousMonth : includedMonth;
+  const equivalentEndMonth = kind === 'mes' ? previousMonth : currentEndMonth;
+
+  if (!isValidMonthDay(previousYear, equivalentIncludedMonth, includedDay) || !isValidMonthDay(previousYear, equivalentEndMonth, currentEndDay)) {
+    return {
+      currentStart: start,
+      currentEndExclusive,
+      previousStart,
+      previousEndExclusive: null,
+      hasEquivalentHistory: false,
+      inProgress: true,
+    };
+  }
+
+  const previousEndExclusive =
+    kind === 'mes'
+      ? `${previousStart.slice(0, 8)}${String(currentEndDay).padStart(2, '0')}`
+      : `${String(previousYear)}-${String(currentEndMonth).padStart(2, '0')}-${String(currentEndDay).padStart(2, '0')}`;
+
+  return {
+    currentStart: start,
+    currentEndExclusive,
+    previousStart,
+    previousEndExclusive,
+    hasEquivalentHistory: true,
+    inProgress: true,
+  };
+}
+
 export function compareEvolutionPeriods(current: number, previous: number | null | undefined): EvolutionComparison {
   const safeCurrent = Number.isFinite(current) ? Math.round(current * 10) / 10 : 0;
   const safePrevious = previous != null && Number.isFinite(previous) ? Math.round(previous * 10) / 10 : null;
@@ -116,6 +217,16 @@ export function compareEvolutionPeriods(current: number, previous: number | null
       ? Math.round(((safeCurrent - safePrevious) / safePrevious) * 1000) / 10
       : null;
   return { current: safeCurrent, previous: safePrevious, delta, percent, trend };
+}
+
+export function evolutionComparisonState(comparison: EvolutionComparison) {
+  if (comparison.previous == null) {
+    return 'missing';
+  }
+  if (comparison.previous <= 0) {
+    return 'zero-base';
+  }
+  return 'valid';
 }
 
 export function evolutionPointHeadline(kind: CirclePeriod, point: EvolutionPoint) {
