@@ -51,7 +51,7 @@ export default function SleepCheckinPreviewScreen() {
         recentHistory={history}
         goalHours={8}
         initialCircadianOpen={params.expanded === '1'}
-        compareLabels={['Abaixo da sua média recente']}
+        compareLabels={['↘ −12,5% vs. dia anterior']}
         onGoalChange={() => undefined}
         onSave={() => undefined}
         onDismiss={() => setVisible(false)}

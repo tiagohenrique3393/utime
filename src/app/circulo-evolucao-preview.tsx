@@ -45,7 +45,7 @@ export default function CirculoEvolucaoPreviewScreen() {
 
       <View style={styles.chartCard}>
         <Text style={styles.chartTitle}>Sua evolução de pontos</Text>
-        <CircleEvolutionPointsChart points={points} period="semana" />
+        <CircleEvolutionPointsChart comparison={current} points={points} period="semana" />
       </View>
 
       <Text style={styles.sectionLabel}>Vs período anterior encerrado</Text>

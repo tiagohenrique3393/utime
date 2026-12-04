@@ -1,10 +1,17 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
 import { fonts } from '@/constants/theme';
 import type { CirclePeriod } from '@/lib/circle';
-import { evolutionPointHeadline, formatEvolutionDelta, formatEvolutionScore, type EvolutionPoint } from '@/lib/circle-evolution';
+import {
+  evolutionComparisonState,
+  evolutionPointHeadline,
+  formatEvolutionDelta,
+  formatEvolutionScore,
+  type EvolutionComparison,
+  type EvolutionPoint,
+} from '@/lib/circle-evolution';
 
 const width = 332;
 const height = 184;
@@ -44,9 +51,11 @@ function yTicks(maxValue: number) {
 }
 
 export function CircleEvolutionPointsChart({
+  comparison,
   period,
   points,
 }: {
+  comparison?: EvolutionComparison;
   period: CirclePeriod;
   points: readonly EvolutionPoint[];
 }) {
@@ -100,14 +109,22 @@ export function CircleEvolutionPointsChart({
 
   const line = monotonePath(realPoints);
   const area = areaPath(realPoints);
+  const lastPoint = realPoints[realPoints.length - 1]!;
+  const comparisonState = comparison ? evolutionComparisonState(comparison) : 'missing';
+  const bubbleLeft = Math.max(6, Math.min(lastPoint.x - 68, width - 146));
+  const bubbleTop = Math.max(6, lastPoint.y - 42);
   return (
     <View style={styles.wrap}>
       <Svg width="100%" viewBox={`0 0 ${width} ${height}`}>
         <Defs>
           <LinearGradient id="utimeEvolutionFill" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.56" />
-            <Stop offset="55%" stopColor="#D7A83A" stopOpacity="0.16" />
+            <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.62" />
+            <Stop offset="50%" stopColor="#D7A83A" stopOpacity="0.2" />
             <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
+          </LinearGradient>
+          <LinearGradient id="utimeEvolutionLine" x1="0" y1="0" x2="1" y2="0">
+            <Stop offset="0%" stopColor="#F4C75F" />
+            <Stop offset="100%" stopColor="#FFECA8" />
           </LinearGradient>
         </Defs>
 
@@ -129,22 +146,26 @@ export function CircleEvolutionPointsChart({
         })}
 
         <Path d={area} fill="url(#utimeEvolutionFill)" />
-        <Path d={line} stroke="rgba(255,210,96,0.34)" strokeWidth={5} fill="none" strokeLinecap="round" />
-        <Path d={line} stroke="#FFD765" strokeWidth={2} fill="none" strokeLinecap="round" />
+        <Path d={line} stroke="rgba(255,210,96,0.18)" strokeWidth={11} fill="none" strokeLinecap="round" />
+        <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={6} fill="none" strokeLinecap="round" />
+        <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.4} fill="none" strokeLinecap="round" />
 
         {realPoints.map(({ x, y, index }) => {
           const activePoint = active?.index === index;
-          const lastPoint = index === realPoints[realPoints.length - 1]!.index;
+          const finalPoint = index === realPoints[realPoints.length - 1]!.index;
           return (
-            <Circle
-              key={`point-${index}`}
-              cx={x}
-              cy={y}
-              r={lastPoint ? 5.6 : activePoint ? 4.8 : 3.8}
-              fill={lastPoint || activePoint ? '#FFF2BA' : '#FFD765'}
-              stroke="#1A1206"
-              strokeWidth={1.3}
-            />
+            <G key={`wrap-${index}`}>
+              {finalPoint ? <Circle key={`glow-${index}`} cx={x} cy={y} r={10} fill="rgba(255,223,124,0.18)" /> : null}
+              <Circle
+                key={`point-${index}`}
+                cx={x}
+                cy={y}
+                r={finalPoint ? 5.8 : activePoint ? 4.8 : 3.6}
+                fill={finalPoint || activePoint ? '#FFF2BA' : '#FFD765'}
+                stroke="#1A1206"
+                strokeWidth={1.3}
+              />
+            </G>
           );
         })}
 
@@ -177,6 +198,20 @@ export function CircleEvolutionPointsChart({
         ))}
       </View>
 
+      <View pointerEvents="none" style={[styles.endBubble, { left: `${(bubbleLeft / width) * 100}%`, top: bubbleTop }]}>
+        <Text style={styles.endBubbleTitle}>{comparisonState === 'valid' ? formatEvolutionDelta(comparison?.delta ?? 0) : 'Sem delta'}</Text>
+        <Text style={styles.endBubbleCopy}>
+          {comparisonState === 'valid'
+            ? `${comparison?.percent! > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              }).format(comparison?.percent ?? 0)}% no período`
+            : comparisonState === 'zero-base'
+              ? 'Base anterior zero'
+              : 'Sem histórico equivalente'}
+        </Text>
+      </View>
+
       {active ? (
         <View style={styles.tooltip}>
           <Text style={styles.tooltipHeadline}>{evolutionPointHeadline(period, active.point)}</Text>
@@ -191,7 +226,7 @@ export function CircleEvolutionPointsChart({
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%' },
+  wrap: { width: '100%', position: 'relative' },
   emptyCard: { minHeight: 180, alignItems: 'center', justifyContent: 'center' },
   emptyText: { color: '#BEB6A4', fontFamily: fonts.text, fontSize: 13, textAlign: 'center' },
   hitRow: {
@@ -201,6 +236,34 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
   },
   hitArea: { flex: 1 },
+  endBubble: {
+    position: 'absolute',
+    width: 140,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,215,101,0.48)',
+    backgroundColor: 'rgba(12,10,8,0.94)',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    gap: 2,
+    shadowColor: '#000000',
+    shadowOpacity: 0.28,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  endBubbleTitle: {
+    color: '#FFE089',
+    fontFamily: fonts.display,
+    fontSize: 14,
+    letterSpacing: 0.4,
+  },
+  endBubbleCopy: {
+    color: '#EEE4CD',
+    fontFamily: fonts.text,
+    fontSize: 10,
+    lineHeight: 13,
+  },
   tooltip: {
     marginTop: 8,
     alignItems: 'center',

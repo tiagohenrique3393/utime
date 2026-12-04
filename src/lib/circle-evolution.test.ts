@@ -1,6 +1,8 @@
 import {
+  buildEquivalentComparisonWindow,
   buildEvolutionPoints,
   compareEvolutionPeriods,
+  evolutionComparisonState,
   evolutionPointHeadline,
   formatEvolutionDelta,
   formatEvolutionScore,
@@ -65,6 +67,24 @@ assertEqual(up.trend, 'up', 'trend positivo');
 
 const zeroBase = compareEvolutionPeriods(12, 0);
 assertEqual(zeroBase.percent, null, 'base zero sem percentual');
+assertEqual(evolutionComparisonState(zeroBase), 'zero-base', 'estado base zero');
+
+const missing = compareEvolutionPeriods(12, null);
+assertEqual(evolutionComparisonState(missing), 'missing', 'estado sem historico');
+
+const weekWindow = buildEquivalentComparisonWindow('semana', '2026-12-01', '2026-12-04');
+assertEqual(weekWindow.currentEndExclusive, '2026-12-05', 'semana parcial termina no dia equivalente');
+assertEqual(weekWindow.previousStart, '2026-11-30', 'semana anterior alinhada');
+assertEqual(weekWindow.previousEndExclusive, '2026-12-04', 'semana anterior usa mesmo recorte');
+assertEqual(weekWindow.hasEquivalentHistory, true, 'semana com histórico equivalente');
+
+const monthWindow = buildEquivalentComparisonWindow('mes', '2026-03-01', '2026-03-04');
+assertEqual(monthWindow.previousStart, '2026-02-01', 'mês anterior alinhado');
+assertEqual(monthWindow.previousEndExclusive, '2026-02-05', 'mês parcial 1-4 vs 1-4');
+
+const yearWindow = buildEquivalentComparisonWindow('ano', '2024-01-01', '2024-02-29');
+assertEqual(yearWindow.hasEquivalentHistory, false, 'ano bissexto sem recorte equivalente suficiente');
+assertEqual(yearWindow.previousEndExclusive, null, 'sem fechamento inventado quando falta histórico');
 
 assertEqual(evolutionPointHeadline('semana', week[4]!), '04/12/2026', 'headline semanal');
 assertEqual(formatEvolutionDelta(12), '+12', 'delta formatado');
