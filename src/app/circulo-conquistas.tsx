@@ -35,6 +35,7 @@ import {
   evolutionComparisonState,
   formatEvolutionDelta,
   formatEvolutionScore,
+  lastAccumulatedEvolutionScore,
   type EvolutionComparison,
   type EvolutionPoint,
 } from '@/lib/circle-evolution';
@@ -418,6 +419,8 @@ export default function CircleHistoryScreen() {
   const tenure = circleTenureCopy(joinedAt, careerStart);
   const selectedComparison = periodComparisons[kind];
   const selectedComparisonState = evolutionComparisonState(selectedComparison);
+  // Card superior e último ponto do gráfico compartilham a mesma fonte oficial (board → buildEvolutionPoints).
+  const evolutionCardScore = lastAccumulatedEvolutionScore(evolutionPoints) ?? liveScore;
 
   const yearGrid = kind === 'ano' && tab === 'constancia';
 
@@ -685,7 +688,7 @@ export default function CircleHistoryScreen() {
           <View style={styles.evoHead}>
             <View style={styles.evoRank}>
               <Text style={styles.mineEyebrow}>SUA PONTUAÇÃO ATUAL</Text>
-              <Text style={styles.evoRankValue}>{formatEvolutionScore(selectedComparison.current)}</Text>
+              <Text style={styles.evoRankValue}>{formatEvolutionScore(evolutionCardScore)}</Text>
               <Text style={styles.evoPointsLabel}>pontos</Text>
             </View>
             <View style={styles.evoDivider} />
@@ -711,13 +714,13 @@ export default function CircleHistoryScreen() {
                     {`${selectedComparison.percent! > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
                       minimumFractionDigits: 1,
                       maximumFractionDigits: 1,
-                    }).format(selectedComparison.percent!)}% no recorte equivalente`}
+                    }).format(selectedComparison.percent!)}% no mesmo intervalo`}
                   </Text>
                 </>
               ) : (
                 <>
                   <Text style={[styles.evoDeltaValue, { color: '#E8D4AA' }]}>
-                    {selectedComparisonState === 'zero-base' ? 'BASE ANTERIOR ZERO' : 'SEM HISTÓRICO EQUIVALENTE'}
+                    {selectedComparisonState === 'zero-base' ? 'SEM PONTUAÇÃO ANTERIOR' : 'SEM COMPARAÇÃO'}
                   </Text>
                   <Text style={styles.evoDeltaHint}>
                     {selectedComparisonState === 'zero-base'
@@ -737,23 +740,30 @@ export default function CircleHistoryScreen() {
 
           <View style={styles.chartCard}>
             <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
-            <CircleEvolutionPointsChart comparison={selectedComparison} points={evolutionPoints} period={kind} />
+            <CircleEvolutionPointsChart
+              key={`${kind}-${start}-${scope}`}
+              comparison={selectedComparison}
+              points={evolutionPoints}
+              period={kind}
+            />
             {building ? <Text style={styles.chartBuilding}>Período ainda sem pontos registrados.</Text> : null}
           </View>
 
-          <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR ENCERRADO</Text>
+          <Text style={styles.deltaSectionLabel}>COMPARAÇÃO COM O PERÍODO ANTERIOR</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
               const delta = periodComparisons[item.id];
               const deltaState = evolutionComparisonState(delta);
               const tone =
-                delta.trend === 'up'
-                  ? metal.up
-                  : delta.trend === 'down'
-                    ? metal.down
-                    : delta.trend === 'same'
-                      ? '#A8A29A'
-                      : palette.textChampagne;
+                deltaState === 'valid'
+                  ? delta.trend === 'up'
+                    ? metal.up
+                    : delta.trend === 'down'
+                      ? metal.down
+                      : delta.trend === 'same'
+                        ? '#A8A29A'
+                        : palette.textChampagne
+                  : '#E8D4AA';
               return (
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
@@ -761,14 +771,14 @@ export default function CircleHistoryScreen() {
                     {deltaState === 'valid'
                       ? `${delta.delta > 0 ? '+' : delta.delta < 0 ? '−' : ''}${formatEvolutionDelta(delta.delta).replace(/^[-+−]/, '')} pontos`
                       : deltaState === 'zero-base'
-                        ? 'Base zero'
-                        : 'Sem histórico'}
+                        ? 'Sem pontuação anterior'
+                        : 'Sem comparação'}
                   </Text>
                   <Text style={styles.deltaCardHint}>
                     {deltaState === 'missing'
-                      ? 'Sem recorte equivalente confiável'
+                      ? 'Sem comparação'
                       : deltaState === 'zero-base'
-                        ? 'Sem percentual comparável'
+                        ? 'Sem comparação'
                         : `${(delta.percent ?? 0) > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
                             minimumFractionDigits: 1,
                             maximumFractionDigits: 1,
@@ -781,7 +791,7 @@ export default function CircleHistoryScreen() {
 
           <InfoCard
             title="O QUE É EVOLUÇÃO?"
-            body="Mostra seus pontos acumulados reais no período selecionado. O último ponto do gráfico usa a pontuação oficial atual do Círculo e os comparativos só aparecem quando existe um recorte equivalente confiável."
+            body="Mostra seus pontos acumulados reais no período selecionado. O card superior e o último ponto do gráfico usam a mesma pontuação oficial do Círculo; os comparativos só aparecem quando existe um intervalo equivalente confiável."
           />
           <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
