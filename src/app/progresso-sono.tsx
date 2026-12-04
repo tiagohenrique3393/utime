@@ -38,6 +38,7 @@ import {
   type SleepPoint,
 } from '@/lib/progress-wellbeing';
 import { useRequireSession } from '@/lib/require-session';
+import { emptySleepExtras } from '@/lib/sleep-extras';
 import { DEFAULT_SLEEP_GOAL_HOURS } from '@/lib/sleep-score';
 import { loadSleepGoal, loadSleepUntil, saveSleepCheckin, saveSleepGoal, sleepSnapshot } from '@/lib/sleep-store';
 
@@ -135,6 +136,7 @@ export default function ProgressoSonoScreen() {
               hours: row.hours,
               quality: row.quality,
               goalHours: row.goalHours,
+              extras: row.extras ?? null,
             }))
           : [];
         const wellbeing = wellbeingSeries({
@@ -233,6 +235,17 @@ export default function ProgressoSonoScreen() {
         initialQuality={todaySleep?.quality ?? 8}
         initialNote={todaySleep?.note ?? ''}
         initialExtras={todaySleep?.extras ?? null}
+        recentHistory={sleep
+          .slice(-7)
+          .filter((row): row is typeof row & { hours: number; quality: number } => row.hours != null && row.quality != null)
+          .map((row) => ({
+            localDate: row.localDate,
+            hours: row.hours,
+            quality: row.quality,
+            descriptors: row.extras?.descriptors ?? [],
+            wakeFeeling: row.extras?.wakeFeeling ?? null,
+            circadian: row.extras?.circadian ?? emptySleepExtras().circadian,
+          }))}
         compareLabels={[compareVsLabel(period, compare)]}
         onGoalChange={(next) => {
           const userId = getSessionUserId();

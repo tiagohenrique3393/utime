@@ -39,9 +39,10 @@ import { acknowledgeNextHabit, armIdleReminder, idleReminderPending, noteHumanAc
 import { nextPendingHabit } from '@/lib/next-habit';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
 import { reminderArt } from '@/lib/reminder-art';
+import { emptySleepExtras } from '@/lib/sleep-extras';
 import type { SleepExtras } from '@/lib/sleep-extras';
 import { DEFAULT_SLEEP_GOAL_HOURS } from '@/lib/sleep-score';
-import { loadSleepCheckin, loadSleepGoal, saveSleepCheckin, saveSleepGoal } from '@/lib/sleep-store';
+import { loadSleepCheckin, loadSleepGoal, loadSleepUntil, saveSleepCheckin, saveSleepGoal, sleepSnapshot } from '@/lib/sleep-store';
 import type { MoodInfluenceId } from '@/lib/mood-expression';
 import { MOOD_PERIODS } from '@/lib/mood-score';
 import {
@@ -106,6 +107,9 @@ export function SmartCheckinHost() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [sleepGoalHours, setSleepGoalHours] = useState(DEFAULT_SLEEP_GOAL_HOURS);
+  const [recentSleepHistory, setRecentSleepHistory] = useState<
+    { localDate: string; hours: number; quality: number; descriptors: readonly string[]; wakeFeeling: string | null; circadian: SleepExtras['circadian'] }[]
+  >([]);
   const [celebration, setCelebration] = useState(initialCelebrationView);
   const stepRef = useRef<CheckinStep | null>(null);
   const habitRef = useRef<DailyHabit | null>(null);
@@ -387,6 +391,31 @@ export function SmartCheckinHost() {
   }
 
   useEffect(() => {
+    if (!userId || step?.kind !== 'sleep') {
+      return;
+    }
+    let active = true;
+    void loadSleepUntil(userId, todayKey()).then((result) => {
+      if (!active || !result.ok) {
+        return;
+      }
+      setRecentSleepHistory(
+        result.rows.slice(-7).map((row) => ({
+          localDate: row.localDate,
+          hours: row.hours,
+          quality: row.quality,
+          descriptors: row.extras?.descriptors ?? [],
+          wakeFeeling: row.extras?.wakeFeeling ?? null,
+          circadian: row.extras?.circadian ?? emptySleepExtras().circadian,
+        })),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [step?.kind, userId]);
+
+  useEffect(() => {
     if (userId && step?.kind === 'mood') {
       void loadMoodDay(userId, todayKey());
     }
@@ -445,6 +474,18 @@ export function SmartCheckinHost() {
         busy={busy}
         notice={notice}
         goalHours={sleepGoalHours}
+        initialHours={userId ? sleepSnapshot(userId, todayKey())?.hours ?? 7.5 : 7.5}
+        initialQuality={userId ? sleepSnapshot(userId, todayKey())?.quality ?? 8 : 8}
+        initialNote={userId ? sleepSnapshot(userId, todayKey())?.note ?? '' : ''}
+        initialExtras={userId ? sleepSnapshot(userId, todayKey())?.extras ?? null : null}
+        recentHistory={recentSleepHistory.map((row) => ({
+          localDate: row.localDate,
+          hours: row.hours,
+          quality: row.quality,
+          descriptors: row.descriptors as SleepExtras['descriptors'],
+          wakeFeeling: row.wakeFeeling as SleepExtras['wakeFeeling'],
+          circadian: row.circadian,
+        }))}
         onGoalChange={(next) => {
           if (!userId) {
             return;

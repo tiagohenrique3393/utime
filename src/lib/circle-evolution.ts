@@ -1,0 +1,148 @@
+import type { CirclePeriod } from '@/lib/circle';
+import type { CircleTrajectoryRow } from '@/lib/circle-api';
+import type { TrajectoryBucket } from '@/lib/circle-trajectory';
+
+export type EvolutionPoint = {
+  key: string;
+  label: string;
+  asOf: string;
+  rangeLabel: string;
+  score: number | null;
+  gain: number | null;
+};
+
+export type EvolutionComparison = {
+  current: number;
+  previous: number | null;
+  delta: number;
+  percent: number | null;
+  trend: 'up' | 'down' | 'same' | 'none';
+};
+
+function monthRangeLabel(kind: CirclePeriod, bucket: TrajectoryBucket) {
+  if (kind !== 'mes') {
+    return bucket.label;
+  }
+  const match = /w(\d+)$/i.exec(bucket.key);
+  const startDay = match ? Number(match[1]) : NaN;
+  const endDay = Number(bucket.asOf.slice(8, 10));
+  if (!Number.isFinite(startDay) || !Number.isFinite(endDay)) {
+    return bucket.label;
+  }
+  return `${startDay}–${endDay}`;
+}
+
+function rowScore(row: CircleTrajectoryRow | undefined) {
+  if (!row) {
+    return null;
+  }
+  const score = Number(row.score);
+  return Number.isFinite(score) ? Math.round(score * 10) / 10 : null;
+}
+
+export function buildEvolutionPoints(input: {
+  kind: CirclePeriod;
+  buckets: readonly TrajectoryBucket[];
+  series: readonly CircleTrajectoryRow[];
+  today: string;
+  officialScore: number;
+}) {
+  const byKey = new Map(input.series.map((row) => [row.key, row]));
+  const byAsOf = new Map(input.series.map((row) => [row.asOf, row]));
+
+  const aligned: EvolutionPoint[] = input.buckets.map((bucket) => {
+    if (bucket.asOf > input.today) {
+      return {
+        key: bucket.key,
+        label: bucket.label,
+        asOf: bucket.asOf,
+        rangeLabel: monthRangeLabel(input.kind, bucket),
+        score: null,
+        gain: null,
+      } satisfies EvolutionPoint;
+    }
+    const row = byKey.get(bucket.key) ?? byAsOf.get(bucket.asOf);
+    return {
+      key: bucket.key,
+      label: bucket.label,
+      asOf: bucket.asOf,
+      rangeLabel: monthRangeLabel(input.kind, bucket),
+      score: rowScore(row) ?? 0,
+      gain: null,
+    } satisfies EvolutionPoint;
+  });
+
+  for (let index = 0; index < aligned.length; index += 1) {
+    const point = aligned[index];
+    if (!point || point.score == null) {
+      continue;
+    }
+    if (index === 0) {
+      point.gain = point.score;
+      continue;
+    }
+    const previous = aligned[index - 1];
+    if (!previous || previous.score == null) {
+      point.gain = point.score;
+      continue;
+    }
+    point.gain = Math.round((point.score - previous.score) * 10) / 10;
+  }
+
+  for (let index = aligned.length - 1; index >= 0; index -= 1) {
+    const point = aligned[index];
+    if (!point || point.score == null) {
+      continue;
+    }
+    point.score = Math.round(input.officialScore * 10) / 10;
+    const previous = index > 0 ? aligned[index - 1] : null;
+    point.gain = Math.round((point.score - (previous?.score ?? 0)) * 10) / 10;
+    break;
+  }
+
+  return aligned;
+}
+
+export function compareEvolutionPeriods(current: number, previous: number | null | undefined): EvolutionComparison {
+  const safeCurrent = Number.isFinite(current) ? Math.round(current * 10) / 10 : 0;
+  const safePrevious = previous != null && Number.isFinite(previous) ? Math.round(previous * 10) / 10 : null;
+  const delta = Math.round((safeCurrent - (safePrevious ?? 0)) * 10) / 10;
+  let trend: EvolutionComparison['trend'] = 'none';
+  if (safePrevious != null) {
+    trend = delta > 0 ? 'up' : delta < 0 ? 'down' : 'same';
+  }
+  const percent =
+    safePrevious != null && safePrevious > 0
+      ? Math.round(((safeCurrent - safePrevious) / safePrevious) * 1000) / 10
+      : null;
+  return { current: safeCurrent, previous: safePrevious, delta, percent, trend };
+}
+
+export function evolutionPointHeadline(kind: CirclePeriod, point: EvolutionPoint) {
+  if (kind === 'semana') {
+    const [year, month, day] = point.asOf.split('-').map(Number);
+    return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
+  }
+  if (kind === 'mes') {
+    return `S${point.label.replace(/\D+/g, '') || point.rangeLabel}`;
+  }
+  return point.label;
+}
+
+export function formatEvolutionDelta(value: number) {
+  const rounded = Math.round(value * 10) / 10;
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+  const absolute = Math.abs(rounded);
+  if (Number.isInteger(absolute)) {
+    return `${sign}${new Intl.NumberFormat('pt-BR').format(absolute)}`;
+  }
+  return `${sign}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(absolute)}`;
+}
+
+export function formatEvolutionScore(value: number | null | undefined) {
+  const score = value != null && Number.isFinite(value) ? Math.round(value * 10) / 10 : 0;
+  return new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: Number.isInteger(score) ? 0 : 1,
+    maximumFractionDigits: 1,
+  }).format(score);
+}
