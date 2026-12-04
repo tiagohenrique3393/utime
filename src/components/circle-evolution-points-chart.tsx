@@ -15,10 +15,12 @@ import {
 
 const width = 332;
 const height = 184;
-const padLeft = 18;
+const padLeft = 22;
 const padRight = 16;
-const padTop = 18;
+const padTop = 22;
 const padBottom = 34;
+const bubbleWidth = 140;
+const bubbleHeight = 48;
 
 function monotonePath(points: { x: number; y: number }[]) {
   if (points.length === 0) {
@@ -41,6 +43,12 @@ function areaPath(points: { x: number; y: number }[]) {
   if (points.length === 0) {
     return '';
   }
+  if (points.length === 1) {
+    const point = points[0]!;
+    const baseline = height - padBottom;
+    // Áreas de 1 ponto: faixa estreita sob o marcador, sem inventar curva.
+    return `M ${point.x - 10} ${point.y} L ${point.x + 10} ${point.y} L ${point.x + 10} ${baseline} L ${point.x - 10} ${baseline} Z`;
+  }
   const baseline = height - padBottom;
   return `${monotonePath(points)} L ${points[points.length - 1]!.x} ${baseline} L ${points[0]!.x} ${baseline} Z`;
 }
@@ -48,6 +56,55 @@ function areaPath(points: { x: number; y: number }[]) {
 function yTicks(maxValue: number) {
   const top = Math.max(10, Math.ceil(maxValue / 20) * 20);
   return [0, top * 0.33, top * 0.66, top].map((value) => Math.round(value * 10) / 10);
+}
+
+function placeEndBubble(last: { x: number; y: number }, realCount: number) {
+  const gap = 12;
+  const maxLeft = width - bubbleWidth - 6;
+  const maxTop = height - padBottom - bubbleHeight - 4;
+
+  if (realCount === 1) {
+    // Ponto único costuma ficar à esquerda (S1 / início): bolha à direita, sem cobrir o brilho.
+    const rightLeft = Math.min(last.x + gap + 10, maxLeft);
+    if (rightLeft >= last.x + 16) {
+      return {
+        left: Math.max(6, rightLeft),
+        top: Math.max(6, Math.min(last.y - bubbleHeight / 2, maxTop)),
+      };
+    }
+    const below = last.y + gap + 6;
+    if (below <= maxTop) {
+      return {
+        left: Math.max(6, Math.min(last.x - bubbleWidth / 2, maxLeft)),
+        top: below,
+      };
+    }
+    return {
+      left: Math.max(6, Math.min(last.x - bubbleWidth / 2, maxLeft)),
+      top: Math.max(6, last.y - bubbleHeight - gap),
+    };
+  }
+
+  // Série com N pontos: preferir acima-esquerda do último ponto; se colidir, desce ou empurra.
+  let left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
+  let top = Math.max(6, last.y - bubbleHeight - gap);
+
+  const overlapsPoint = left < last.x + 10 && left + bubbleWidth > last.x - 10 && top < last.y + 10 && top + bubbleHeight > last.y - 10;
+  if (overlapsPoint || top + bubbleHeight > last.y - 8) {
+    const below = last.y + gap;
+    if (below <= maxTop) {
+      top = below;
+      left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
+    } else {
+      left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
+      top = Math.max(6, Math.min(last.y - bubbleHeight - gap, maxTop));
+      if (left + bubbleWidth > last.x - 8) {
+        left = Math.max(6, last.x - bubbleWidth - gap);
+      }
+    }
+  }
+
+  return { left, top };
 }
 
 export function CircleEvolutionPointsChart({
@@ -60,7 +117,7 @@ export function CircleEvolutionPointsChart({
   points: readonly EvolutionPoint[];
 }) {
   const selectable = useMemo(() => points.map((point) => point.score != null), [points]);
-  const initial = useMemo(() => {
+  const latestValidIndex = useMemo(() => {
     for (let index = points.length - 1; index >= 0; index -= 1) {
       if (points[index]?.score != null) {
         return index;
@@ -68,7 +125,9 @@ export function CircleEvolutionPointsChart({
     }
     return 0;
   }, [points]);
-  const [selectedIndex, setSelectedIndex] = useState(initial);
+  const [userSelected, setUserSelected] = useState<number | null>(null);
+  const selectedIndex =
+    userSelected != null && selectable[userSelected] ? userSelected : latestValidIndex;
 
   const plotted = useMemo(() => {
     const maxValue = Math.max(10, ...points.map((point) => point.score ?? 0));
@@ -79,7 +138,7 @@ export function CircleEvolutionPointsChart({
       if (point.score == null) {
         return null;
       }
-      const x = padLeft + stepX * index;
+      const x = points.length <= 1 ? width / 2 : padLeft + stepX * index;
       const ratio = topValue <= 0 ? 0 : point.score / topValue;
       const y = height - padBottom - ratio * (height - padTop - padBottom);
       return { x, y, point, index };
@@ -111,8 +170,9 @@ export function CircleEvolutionPointsChart({
   const area = areaPath(realPoints);
   const lastPoint = realPoints[realPoints.length - 1]!;
   const comparisonState = comparison ? evolutionComparisonState(comparison) : 'missing';
-  const bubbleLeft = Math.max(6, Math.min(lastPoint.x - 68, width - 146));
-  const bubbleTop = Math.max(6, lastPoint.y - 42);
+  const bubble = placeEndBubble(lastPoint, realPoints.length);
+  const singlePoint = realPoints.length === 1;
+
   return (
     <View style={styles.wrap}>
       <Svg width="100%" viewBox={`0 0 ${width} ${height}`}>
@@ -146,25 +206,31 @@ export function CircleEvolutionPointsChart({
         })}
 
         <Path d={area} fill="url(#utimeEvolutionFill)" />
-        <Path d={line} stroke="rgba(255,210,96,0.18)" strokeWidth={11} fill="none" strokeLinecap="round" />
-        <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={6} fill="none" strokeLinecap="round" />
-        <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+        {realPoints.length > 1 ? (
+          <>
+            <Path d={line} stroke="rgba(255,210,96,0.18)" strokeWidth={11} fill="none" strokeLinecap="round" />
+            <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={6} fill="none" strokeLinecap="round" />
+            <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.4} fill="none" strokeLinecap="round" />
+          </>
+        ) : null}
 
         {realPoints.map(({ x, y, index }) => {
           const activePoint = active?.index === index;
-          const finalPoint = index === realPoints[realPoints.length - 1]!.index;
+          const finalPoint = index === lastPoint.index;
+          const radius = finalPoint ? (singlePoint ? 7.4 : 5.8) : activePoint ? 4.8 : 3.6;
           return (
             <G key={`wrap-${index}`}>
-              {finalPoint ? <Circle key={`glow-${index}`} cx={x} cy={y} r={10} fill="rgba(255,223,124,0.18)" /> : null}
+              {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 16 : 10} fill="rgba(255,223,124,0.16)" /> : null}
+              {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 11 : 7} fill="rgba(255,223,124,0.28)" /> : null}
               <Circle
-                key={`point-${index}`}
                 cx={x}
                 cy={y}
-                r={finalPoint ? 5.8 : activePoint ? 4.8 : 3.6}
+                r={radius}
                 fill={finalPoint || activePoint ? '#FFF2BA' : '#FFD765'}
                 stroke="#1A1206"
                 strokeWidth={1.3}
               />
+              {finalPoint ? <Circle cx={x} cy={y} r={Math.max(2.2, radius * 0.35)} fill="#FFE9A0" /> : null}
             </G>
           );
         })}
@@ -180,7 +246,7 @@ export function CircleEvolutionPointsChart({
               fill={active?.index === index ? '#FFF2BA' : '#C9C2B0'}
               fontFamily={fonts.display}
               textAnchor="middle">
-              {point.label}
+              {period === 'mes' ? `S${String(index + 1)}` : point.label}
             </SvgText>
           );
         })}
@@ -192,14 +258,18 @@ export function CircleEvolutionPointsChart({
             key={`hit-${point.key}`}
             accessibilityRole="button"
             disabled={!selectable[index]}
-            onPress={() => selectable[index] && setSelectedIndex(index)}
+            onPress={() => selectable[index] && setUserSelected(index)}
             style={styles.hitArea}
           />
         ))}
       </View>
 
-      <View pointerEvents="none" style={[styles.endBubble, { left: `${(bubbleLeft / width) * 100}%`, top: bubbleTop }]}>
-        <Text style={styles.endBubbleTitle}>{comparisonState === 'valid' ? formatEvolutionDelta(comparison?.delta ?? 0) : 'Sem delta'}</Text>
+      <View
+        pointerEvents="none"
+        style={[styles.endBubble, { left: `${(bubble.left / width) * 100}%`, top: bubble.top }]}>
+        <Text style={styles.endBubbleTitle}>
+          {comparisonState === 'valid' ? formatEvolutionDelta(comparison?.delta ?? 0) : 'Sem comparação'}
+        </Text>
         <Text style={styles.endBubbleCopy}>
           {comparisonState === 'valid'
             ? `${comparison?.percent! > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
@@ -207,7 +277,7 @@ export function CircleEvolutionPointsChart({
                 maximumFractionDigits: 1,
               }).format(comparison?.percent ?? 0)}% no período`
             : comparisonState === 'zero-base'
-              ? 'Base anterior zero'
+              ? 'Sem pontuação anterior'
               : 'Sem histórico equivalente'}
         </Text>
       </View>
@@ -238,7 +308,7 @@ const styles = StyleSheet.create({
   hitArea: { flex: 1 },
   endBubble: {
     position: 'absolute',
-    width: 140,
+    width: bubbleWidth,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(255,215,101,0.48)',

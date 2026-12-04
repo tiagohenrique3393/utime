@@ -100,6 +100,7 @@ export function buildEvolutionPoints(input: {
     point.gain = Math.round((point.score - previous.score) * 10) / 10;
   }
 
+  // Último ponto acumulado = mesma fonte oficial do board (sem score local paralelo).
   for (let index = aligned.length - 1; index >= 0; index -= 1) {
     const point = aligned[index];
     if (!point || point.score == null) {
@@ -112,6 +113,17 @@ export function buildEvolutionPoints(input: {
   }
 
   return aligned;
+}
+
+/** Score do último ponto acumulado válido — deve espelhar o card superior. */
+export function lastAccumulatedEvolutionScore(points: readonly EvolutionPoint[]) {
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const score = points[index]?.score;
+    if (score != null && Number.isFinite(score)) {
+      return Math.round(score * 10) / 10;
+    }
+  }
+  return null;
 }
 
 function daySpan(start: string, endExclusive: string) {

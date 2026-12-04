@@ -48,7 +48,7 @@ export default function CirculoEvolucaoPreviewScreen() {
         <CircleEvolutionPointsChart comparison={current} points={points} period="semana" />
       </View>
 
-      <Text style={styles.sectionLabel}>Vs período anterior encerrado</Text>
+      <Text style={styles.sectionLabel}>Comparação com o período anterior</Text>
       <View style={styles.cardRow}>
         {(['semana', 'mes', 'ano'] as const).map((key) => {
           const item = comparisons[key];
@@ -57,7 +57,7 @@ export default function CirculoEvolucaoPreviewScreen() {
               <Text style={styles.smallLabel}>{key.toUpperCase()}</Text>
               <Text style={styles.smallValue}>{`${formatEvolutionDelta(item.delta)} pontos`}</Text>
               <Text style={styles.smallMeta}>
-                {item.percent == null ? 'Sem base anterior' : `${item.percent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(item.percent)}%`}
+                {item.percent == null ? 'Sem comparação' : `${item.percent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(item.percent)}%`}
               </Text>
             </View>
           );
