@@ -13,7 +13,6 @@ import {
 import { CircleMark } from '@/components/circle-icons';
 import { circlePalette as palette } from '@/components/circle-palette';
 import { CirclePlanet } from '@/components/circle-planet';
-import { CircleTrajectoryChart } from '@/components/circle-trajectory-chart';
 import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { useAccountPlan } from '@/lib/account-plan';
@@ -27,14 +26,20 @@ import {
   fetchCircleTrajectory,
   type CircleHonor,
 } from '@/lib/circle-api';
+import { CircleEvolutionPointsChart } from '@/components/circle-evolution-points-chart';
 import { ordinalPlace } from '@/lib/circle-rank';
 import {
-  alignTrajectoryToAxis,
+  buildEvolutionPoints,
+  compareEvolutionPeriods,
+  formatEvolutionDelta,
+  formatEvolutionScore,
+  type EvolutionComparison,
+  type EvolutionPoint,
+} from '@/lib/circle-evolution';
+import {
   bestPodiumStreak,
   buildConstancyUnits,
   circleTenureCopy,
-  comparativeDeltaHint,
-  comparativeDeltaLabel,
   constancyHistoryKind,
   constancyRateFromUnits,
   constancyRatePhrase,
@@ -45,19 +50,13 @@ import {
   currentPodiumStreak,
   earliestHonorStart,
   effectiveParticipationStart,
-  evolutionPeriodTitle,
-  evolutionStoryHint,
-  intraPeriodEvolution,
   onPodium,
   placeCounts,
   previousPeriodStart,
-  rankDelta,
-  syncTrajectoryLastPoint,
   totalPodiumWeeks,
   trajectoryBuckets,
   verifiedRank,
   type ConstancyUnit,
-  type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
 import { todayKey } from '@/lib/habit-day';
 import { useRequireSession } from '@/lib/require-session';
@@ -162,17 +161,17 @@ export default function CircleHistoryScreen() {
   const [start, setStart] = useState(() => periodStart('semana', todayKey()));
   const [scope, setScope] = useState<'todos' | 'amigos'>('todos');
   const [history, setHistory] = useState<CircleHonor[]>([]);
-  const [points, setPoints] = useState<TrajectoryPoint[]>([]);
+  const [evolutionPoints, setEvolutionPoints] = useState<EvolutionPoint[]>([]);
   const [constancyUnits, setConstancyUnits] = useState<ConstancyUnit[]>([]);
   const [joinedAt, setJoinedAt] = useState<string | null>(null);
   const [building, setBuilding] = useState(false);
   const [liveRank, setLiveRank] = useState<number | null>(null);
   const [liveScore, setLiveScore] = useState(0);
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const [periodDeltas, setPeriodDeltas] = useState<Record<CirclePeriod, ReturnType<typeof rankDelta>>>({
-    semana: rankDelta(null, null),
-    mes: rankDelta(null, null),
-    ano: rankDelta(null, null),
+  const [periodComparisons, setPeriodComparisons] = useState<Record<CirclePeriod, EvolutionComparison>>({
+    semana: compareEvolutionPeriods(0, null),
+    mes: compareEvolutionPeriods(0, null),
+    ano: compareEvolutionPeriods(0, null),
   });
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -189,11 +188,10 @@ export default function CircleHistoryScreen() {
       setJoinedAt(state.joinedAt);
       setNotice('');
       const participationSince = effectiveParticipationStart(state.joinedAt, earliestHonorStart(all));
-
-      const deltas: Record<CirclePeriod, ReturnType<typeof rankDelta>> = {
-        semana: rankDelta(null, null),
-        mes: rankDelta(null, null),
-        ano: rankDelta(null, null),
+      const comparisons: Record<CirclePeriod, EvolutionComparison> = {
+        semana: compareEvolutionPeriods(0, null),
+        mes: compareEvolutionPeriods(0, null),
+        ano: compareEvolutionPeriods(0, null),
       };
 
       if (tab === 'podios') {
@@ -208,7 +206,7 @@ export default function CircleHistoryScreen() {
           setLiveRank(null);
           setLiveScore(0);
         }
-        setPeriodDeltas(deltas);
+        setPeriodComparisons(comparisons);
         setLoading(false);
         return;
       }
@@ -217,7 +215,7 @@ export default function CircleHistoryScreen() {
       let liveBoardScore = 0;
 
       if (tab === 'evolucao') {
-        // Comparativos VS: board do período + anterior no MESMO scope (ativo = cursor navegável).
+        // Comparativos oficiais: score do período atual vs equivalente anterior no mesmo scope.
         await Promise.all(
           (['semana', 'mes', 'ano'] as CirclePeriod[]).map(async (period) => {
             const periodBegin = period === kind ? selectedStart : periodStart(period, today);
@@ -229,10 +227,7 @@ export default function CircleHistoryScreen() {
               ]);
               const mine = currentBoard.find((entry) => entry.userId === uid);
               const prior = priorBoard?.find((entry) => entry.userId === uid);
-              deltas[period] = rankDelta(
-                verifiedRank(prior?.position, prior?.score),
-                verifiedRank(mine?.position, mine?.score),
-              );
+              comparisons[period] = compareEvolutionPeriods(mine?.score ?? 0, prior?.score ?? null);
               if (period === kind) {
                 liveBoardScore = mine?.score ?? 0;
                 liveBoardPosition = verifiedRank(mine?.position, liveBoardScore);
@@ -240,14 +235,14 @@ export default function CircleHistoryScreen() {
                 setLiveScore(liveBoardScore);
               }
             } catch {
-              deltas[period] = rankDelta(null, null);
+              comparisons[period] = compareEvolutionPeriods(0, null);
             }
           }),
         );
-        setPeriodDeltas(deltas);
+        setPeriodComparisons(comparisons);
       } else {
         // Constância: honors pessoais nos cards; anel/trajetória no período selecionado.
-        setPeriodDeltas(deltas);
+        setPeriodComparisons(comparisons);
         try {
           const board = await fetchCircleBoard(kind, selectedStart, 'todos');
           const mine = board.find((entry) => entry.userId === uid);
@@ -288,24 +283,15 @@ export default function CircleHistoryScreen() {
         }
 
         if (tab === 'evolucao') {
-          const aligned = alignTrajectoryToAxis(buckets, seriesMapped, today);
-          const lastLiveIndex = (() => {
-            for (let index = aligned.length - 1; index >= 0; index -= 1) {
-              if (aligned[index] && aligned[index]!.asOf <= today) {
-                return index;
-              }
-            }
-            return -1;
-          })();
-          const official = verifiedRank(liveBoardPosition, liveBoardScore);
-          const synced =
-            lastLiveIndex >= 0
-              ? aligned.map((point, index) =>
-                  index === lastLiveIndex ? syncTrajectoryLastPoint([point], official)[0]! : point,
-                )
-              : aligned;
-          setPoints(synced);
-          setBuilding(synced.every((point) => point.rank == null));
+          const built = buildEvolutionPoints({
+            kind,
+            buckets,
+            series,
+            today,
+            officialScore: liveBoardScore,
+          });
+          setEvolutionPoints(built);
+          setBuilding(built.every((point) => point.score == null));
         }
       } catch {
         if (tab === 'constancia') {
@@ -321,7 +307,16 @@ export default function CircleHistoryScreen() {
           );
         }
         if (tab === 'evolucao') {
-          setPoints(buckets.map((bucket) => ({ key: bucket.key, label: bucket.label, asOf: bucket.asOf, rank: null })));
+          setEvolutionPoints(
+            buckets.map((bucket) => ({
+              key: bucket.key,
+              label: bucket.label,
+              asOf: bucket.asOf,
+              rangeLabel: bucket.label,
+              score: null,
+              gain: null,
+            })),
+          );
           setBuilding(true);
         }
       }
@@ -367,13 +362,13 @@ export default function CircleHistoryScreen() {
   const periodsOnPodium = totalPodiumWeeks(streakSource.map((row) => ({ position: row.position, score: row.score })));
   const constancyRate = constancyRateFromUnits(constancyUnits);
   const ringTone = constancyRingTone(constancyRate.percent);
-  const evoDelta = intraPeriodEvolution(points, liveRank);
   const selected = constancyUnits.find((unit) => unit.key === selectedUnit) ?? null;
   const todayStart = periodStart(kind, todayKey());
   const atCurrent = start === todayStart;
   const showPeriodNav = tab === 'constancia' || tab === 'evolucao';
   const careerStart = earliestHonorStart(history);
   const tenure = circleTenureCopy(joinedAt, careerStart);
+  const selectedComparison = periodComparisons[kind];
 
   const yearGrid = kind === 'ano' && tab === 'constancia';
 
@@ -640,23 +635,37 @@ export default function CircleHistoryScreen() {
         <View style={styles.block}>
           <View style={styles.evoHead}>
             <View style={styles.evoRank}>
-              <Text style={styles.mineEyebrow}>SUA POSIÇÃO ATUAL</Text>
-              <Text style={styles.evoRankValue}>{liveRank != null ? ordinalPlace(liveRank) : '—'}</Text>
+              <Text style={styles.mineEyebrow}>SUA PONTUAÇÃO ATUAL</Text>
+              <Text style={styles.evoRankValue}>{formatEvolutionScore(selectedComparison.current)}</Text>
+              <Text style={styles.evoPointsLabel}>pontos</Text>
             </View>
             <View style={styles.evoDivider} />
             <View style={styles.evoDelta}>
-              <Text style={styles.mineEyebrow}>{evolutionPeriodTitle(kind)}</Text>
+              <Text style={styles.mineEyebrow}>EVOLUÇÃO NO PERÍODO</Text>
               <Text
                 style={[
                   styles.evoDeltaValue,
                   {
                     color:
-                      evoDelta.kind === 'up' ? metal.up : evoDelta.kind === 'down' ? metal.down : palette.textChampagne,
+                      selectedComparison.trend === 'up'
+                        ? metal.up
+                        : selectedComparison.trend === 'down'
+                          ? metal.down
+                          : palette.textChampagne,
                   },
                 ]}>
-                {comparativeDeltaLabel(evoDelta)}
+                {`${selectedComparison.delta > 0 ? '+' : selectedComparison.delta < 0 ? '−' : ''}${formatEvolutionDelta(selectedComparison.delta).replace(/^[-+−]/, '')} pontos`}
               </Text>
-              <Text style={styles.evoDeltaHint}>{evolutionStoryHint(evoDelta)}</Text>
+              <Text style={styles.evoDeltaHint}>
+                {selectedComparison.previous == null
+                  ? 'Sem histórico equivalente para comparação.'
+                  : selectedComparison.previous <= 0
+                    ? 'Período anterior com base zero; variação percentual indisponível.'
+                    : `${selectedComparison.percent! > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      }).format(selectedComparison.percent!)}% versus período anterior`}
+              </Text>
               {liveRank != null && onPodium(liveRank, liveScore) ? (
                 <View style={styles.podiumPill}>
                   <CircleMark name="crown" size={12} />
@@ -667,21 +676,37 @@ export default function CircleHistoryScreen() {
           </View>
 
           <View style={styles.chartCard}>
-            <Text style={styles.chartTitle}>SUA TRAJETÓRIA NO RANKING</Text>
-            <CircleTrajectoryChart points={points} building={building} period={kind} fillArea />
+            <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
+            <CircleEvolutionPointsChart points={evolutionPoints} period={kind} />
+            {building ? <Text style={styles.chartBuilding}>Período ainda sem pontos registrados.</Text> : null}
           </View>
 
           <Text style={styles.deltaSectionLabel}>VS PERÍODO ANTERIOR ENCERRADO</Text>
           <View style={styles.deltaCards}>
             {periods.map((item) => {
-              const delta = periodDeltas[item.id];
+              const delta = periodComparisons[item.id];
               const tone =
-                delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : delta.kind === 'same' ? '#A8A29A' : palette.textChampagne;
+                delta.trend === 'up'
+                  ? metal.up
+                  : delta.trend === 'down'
+                    ? metal.down
+                    : delta.trend === 'same'
+                      ? '#A8A29A'
+                      : palette.textChampagne;
               return (
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
-                  <Text style={[styles.deltaCardValue, { color: tone }]}>{comparativeDeltaLabel(delta)}</Text>
-                  <Text style={styles.deltaCardHint}>{comparativeDeltaHint(delta)}</Text>
+                  <Text style={[styles.deltaCardValue, { color: tone }]}>{`${delta.delta > 0 ? '+' : delta.delta < 0 ? '−' : ''}${formatEvolutionDelta(delta.delta).replace(/^[-+−]/, '')} pontos`}</Text>
+                  <Text style={styles.deltaCardHint}>
+                    {delta.previous == null
+                      ? 'Sem histórico'
+                      : delta.previous <= 0 || delta.percent == null
+                        ? 'Base anterior zero'
+                        : `${delta.percent > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
+                            minimumFractionDigits: 1,
+                            maximumFractionDigits: 1,
+                          }).format(delta.percent)}%`}
+                  </Text>
                 </View>
               );
             })}
@@ -689,7 +714,7 @@ export default function CircleHistoryScreen() {
 
           <InfoCard
             title="O QUE É EVOLUÇÃO?"
-            body="Mostra como sua posição no ranking muda ao longo do período. Menor número é melhor: subir de 4º para 1º conta como +3 posições. Comparativos usam o período anterior já fechado."
+            body="Mostra seus pontos acumulados reais no período selecionado. O último ponto do gráfico usa a pontuação oficial atual do Círculo e os comparativos usam o período anterior equivalente já encerrado."
           />
           <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
@@ -1005,6 +1030,7 @@ const styles = StyleSheet.create({
     marginVertical: 2,
   },
   evoRankValue: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
+  evoPointsLabel: { marginTop: -2, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   evoDelta: { flex: 1.2, alignItems: 'flex-start', paddingHorizontal: 12 },
   evoDeltaValue: { marginTop: 4, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.4 },
   evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
@@ -1039,6 +1065,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textAlign: 'center',
   },
+  chartBuilding: { marginTop: 8, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15, textAlign: 'center' },
   deltaSectionLabel: {
     color: '#C4BEB6',
     fontFamily: fonts.display,

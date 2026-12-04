@@ -1,0 +1,73 @@
+import {
+  buildEvolutionPoints,
+  compareEvolutionPeriods,
+  evolutionPointHeadline,
+  formatEvolutionDelta,
+  formatEvolutionScore,
+} from '@/lib/circle-evolution';
+
+function assertEqual<T>(actual: T, expected: T, label: string) {
+  if (actual !== expected) {
+    throw new Error(`${label}: esperado ${String(expected)}, obtido ${String(actual)}`);
+  }
+}
+
+const week = buildEvolutionPoints({
+  kind: 'semana',
+  buckets: [
+    { key: '2026-11-30', label: 'SEG', asOf: '2026-11-30' },
+    { key: '2026-12-01', label: 'TER', asOf: '2026-12-01' },
+    { key: '2026-12-02', label: 'QUA', asOf: '2026-12-02' },
+    { key: '2026-12-03', label: 'QUI', asOf: '2026-12-03' },
+    { key: '2026-12-04', label: 'SEX', asOf: '2026-12-04' },
+    { key: '2026-12-05', label: 'SÁB', asOf: '2026-12-05' },
+    { key: '2026-12-06', label: 'DOM', asOf: '2026-12-06' },
+  ],
+  series: [
+    { key: '2026-11-30', label: 'SEG', asOf: '2026-11-30', rank: 5, score: 12 },
+    { key: '2026-12-01', label: 'TER', asOf: '2026-12-01', rank: 5, score: 12 },
+    { key: '2026-12-02', label: 'QUA', asOf: '2026-12-02', rank: 4, score: 25 },
+    { key: '2026-12-03', label: 'QUI', asOf: '2026-12-03', rank: 3, score: 38 },
+  ],
+  today: '2026-12-04',
+  officialScore: 50,
+});
+
+assertEqual(week[0]?.score, 12, 'score inicial');
+assertEqual(week[1]?.gain, 0, 'dia sem pontos mantém linha');
+assertEqual(week[3]?.score, 38, 'acumulado intermediário');
+assertEqual(week[4]?.score, 50, 'último ponto sincroniza com score oficial');
+assertEqual(week[5]?.score, null, 'futuro sem projeção');
+
+const month = buildEvolutionPoints({
+  kind: 'mes',
+  buckets: [
+    { key: '2026-12-w1', label: 'S1', asOf: '2026-12-07' },
+    { key: '2026-12-w8', label: 'S2', asOf: '2026-12-14' },
+    { key: '2026-12-w15', label: 'S3', asOf: '2026-12-21' },
+    { key: '2026-12-w22', label: 'S4', asOf: '2026-12-31' },
+  ],
+  series: [
+    { key: '2026-12-w1', label: 'S1', asOf: '2026-12-07', rank: 2, score: 110 },
+    { key: '2026-12-w8', label: 'S2', asOf: '2026-12-14', rank: 2, score: 220 },
+  ],
+  today: '2026-12-14',
+  officialScore: 220,
+});
+
+assertEqual(month[0]?.rangeLabel, '1–7', 'bucket S1 cobre 1-7');
+assertEqual(month[3]?.score, null, 'S4 futuro em mês parcial');
+
+const up = compareEvolutionPeriods(1284, 1272);
+assertEqual(up.delta, 12, 'delta +12');
+assertEqual(up.percent, 0.9, 'delta percentual arredondado');
+assertEqual(up.trend, 'up', 'trend positivo');
+
+const zeroBase = compareEvolutionPeriods(12, 0);
+assertEqual(zeroBase.percent, null, 'base zero sem percentual');
+
+assertEqual(evolutionPointHeadline('semana', week[4]!), '04/12/2026', 'headline semanal');
+assertEqual(formatEvolutionDelta(12), '+12', 'delta formatado');
+assertEqual(formatEvolutionScore(1284), '1.284', 'score formatado com milhar');
+
+console.log('circle-evolution-ok');

@@ -7,6 +7,7 @@ import {
   type CircadianInput,
   type CircadianMorningLight,
   type CircadianRoutineFit,
+  type SleepYesNo,
   type SleepExtras,
 } from '@/lib/sleep-extras';
 import {
@@ -45,8 +46,16 @@ function asMorningLight(value: unknown): CircadianMorningLight {
   return value === 'sim' || value === 'nao' ? value : null;
 }
 
+function asYesNo(value: unknown): SleepYesNo {
+  return value === 'sim' || value === 'nao' ? value : null;
+}
+
 function asClock(value: unknown): string | null {
   return typeof value === 'string' && /^\d{1,2}:\d{2}$/.test(value) ? value : null;
+}
+
+function asNumberOrNull(value: unknown) {
+  return Number.isFinite(Number(value)) ? Number(value) : null;
 }
 
 export function parseSleepExtras(raw: unknown): SleepExtras | null {
@@ -61,6 +70,13 @@ export function parseSleepExtras(raw: unknown): SleepExtras | null {
     wakeTime: asClock(circadianRaw.wakeTime),
     routineFit: asRoutineFit(circadianRaw.routineFit),
     morningLight: asMorningLight(circadianRaw.morningLight),
+    daylightExposure: asYesNo(circadianRaw.daylightExposure),
+    intenseLightBeforeSleep: asYesNo(circadianRaw.intenseLightBeforeSleep),
+    nightShiftOrJetLag: asYesNo(circadianRaw.nightShiftOrJetLag),
+    daytimeSleepiness: asYesNo(circadianRaw.daytimeSleepiness),
+    estimatedHours: asNumberOrNull(circadianRaw.estimatedHours),
+    manualOverrideHours: asNumberOrNull(circadianRaw.manualOverrideHours),
+    version: asNumberOrNull(circadianRaw.version),
   };
   return {
     descriptors: sanitizeSleepDescriptors(Array.isArray(data.descriptors) ? data.descriptors.map(String) : []),
@@ -81,6 +97,13 @@ function serializeSleepExtras(extras: SleepExtras | null | undefined) {
       wakeTime: asClock(extras.circadian?.wakeTime),
       routineFit: asRoutineFit(extras.circadian?.routineFit),
       morningLight: asMorningLight(extras.circadian?.morningLight),
+      daylightExposure: asYesNo(extras.circadian?.daylightExposure),
+      intenseLightBeforeSleep: asYesNo(extras.circadian?.intenseLightBeforeSleep),
+      nightShiftOrJetLag: asYesNo(extras.circadian?.nightShiftOrJetLag),
+      daytimeSleepiness: asYesNo(extras.circadian?.daytimeSleepiness),
+      estimatedHours: asNumberOrNull(extras.circadian?.estimatedHours),
+      manualOverrideHours: asNumberOrNull(extras.circadian?.manualOverrideHours),
+      version: asNumberOrNull(extras.circadian?.version) ?? 2,
     },
   };
 }

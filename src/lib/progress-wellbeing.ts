@@ -14,6 +14,7 @@ import {
   type PercentPoint,
   type ProgressPeriod,
 } from '@/lib/progress-view';
+import type { SleepExtras } from '@/lib/sleep-extras';
 
 export type { TimedChartPoint } from '@/lib/habit-day-series';
 
@@ -23,6 +24,7 @@ export type SleepPoint = {
   hours?: number;
   quality?: number;
   goalHours?: number;
+  extras?: SleepExtras | null;
 };
 
 export type MoodPoint = {
