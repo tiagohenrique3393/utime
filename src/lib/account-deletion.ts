@@ -14,6 +14,16 @@ export const deletionMessages = {
   unknown: 'Não foi possível confirmar a exclusão. Sua conta pode continuar existindo. Entre novamente antes de tentar outra vez.',
 } as const;
 
+/** Storage ausente/inexistente = nada a limpar (não bloqueia exclusão da conta). */
+export function isMissingAvatarStorageError(error: { message?: string; statusCode?: string; error?: string } | null | undefined) {
+  const text = `${error?.statusCode ?? ''} ${error?.error ?? ''} ${error?.message ?? ''}`.toLowerCase();
+  return (
+    text.includes('bucket not found') ||
+    text.includes('nosuchbucket') ||
+    (text.includes('not found') && text.includes('bucket'))
+  );
+}
+
 export const exitReasons = [
   { id: 'prefer_not', label: 'Prefiro não informar.' },
   { id: 'infrequent', label: 'Não utilizo o aplicativo com frequência.' },

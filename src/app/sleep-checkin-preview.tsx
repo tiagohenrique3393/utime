@@ -1,9 +1,10 @@
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
 
 import { AppScreen } from '@/components/app-screen';
 import { SleepCheckinModal } from '@/components/sleep-checkin-modal';
 import { ProgressPlanet } from '@/components/progress-planet';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 import type { SleepExtras } from '@/lib/sleep-extras';
 import { emptySleepExtras } from '@/lib/sleep-extras';
 
@@ -34,7 +35,7 @@ const history = [
   { localDate: '2026-12-05', hours: 7.5, quality: 8, descriptors: ['sono_continuo'] as const, wakeFeeling: 'bem' as const, circadian: { ...emptySleepExtras().circadian, bedtime: '23:05', wakeTime: '06:35', daylightExposure: 'sim' as const, intenseLightBeforeSleep: 'nao' as const, nightShiftOrJetLag: 'nao' as const, daytimeSleepiness: 'nao' as const } },
 ];
 
-export default function SleepCheckinPreviewScreen() {
+function SleepCheckinPreviewDev() {
   const [visible, setVisible] = useState(true);
   const params = useLocalSearchParams<{ expanded?: string }>();
 
@@ -58,4 +59,11 @@ export default function SleepCheckinPreviewScreen() {
       />
     </AppScreen>
   );
+}
+
+export default function SleepCheckinPreviewScreen() {
+  if (!areDevPreviewsAllowed()) {
+    return <Redirect href="/" />;
+  }
+  return <SleepCheckinPreviewDev />;
 }

@@ -4,11 +4,10 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 ## Jurídico
 
-- Validação jurídica dos Termos de Uso (texto atual é estrutura inicial).
-- Validação da Política de Privacidade com levantamento real (dados, bases legais LGPD, fornecedores, retenção, transferências).
-- Identificação do responsável legal, dados empresariais, vigência e versão — sem inventar CNPJ/endereço/e-mail.
+- Textos de `/termos` e `/privacidade` descrevem o funcionamento real do produto (versão 1.0 no app).
+- Ainda pendente do owner: identificação do responsável legal (CNPJ/endereço/contato) e revisão jurídica formal.
 - Confirmar modalidade de renovação automática anual antes da ativação comercial.
-- Publicar versões definitivas públicas para App Store / Google Play.
+- Publicar versões definitivas para App Store / Google Play após O1 (ver `docs/owner-acoes-manuais.md`).
 
 ## RevenueCat
 
@@ -31,8 +30,8 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 ## Suporte
 
-- Canal oficial de atendimento (e-mail ou integração) ainda não configurado no ambiente.
-- A página Suporte está preparada; o envio de mensagens permanece pendente.
+- Página `/suporte` pronta: se `EXPO_PUBLIC_SUPPORT_EMAIL` estiver definido no build, abre `mailto:` com categoria.
+- Sem a variável, a UI informa que o canal aguarda publicação do responsável (não inventa e-mail).
 
 ## Autorizações vitalícias
 

@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { createElement, useMemo, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -35,6 +36,7 @@ import {
   type ConstancyUnit,
   type TrajectoryPoint,
 } from '@/lib/circle-trajectory';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 
 const page = '#050505';
 const metal = {
@@ -174,9 +176,9 @@ function fixtureConstancy(kind: CirclePeriod, scenario: string, today: string): 
 /**
  * Harness visual (QA) — histórico PÓDIOS / CONSTÂNCIA / EVOLUÇÃO sem auth.
  * Query: ?tab=podios|constancia|evolucao&period=semana|mes|ano&scope=todos|amigos&scenario=mix&evo=up|down|neutral
- * Dados rotulados como simulados quando scenario=mix.
+ * Dados rotulados como simulados quando scenario=mix. Bloqueado em produção.
  */
-export default function CircleHistoryPreview() {
+function CircleHistoryPreviewDev() {
   const initialTab = (queryParam('tab') as HistoryTab | null) ?? 'podios';
   const initialPeriod = (queryParam('period') as CirclePeriod | null) ?? 'semana';
   const initialScope = queryParam('scope') === 'amigos' ? 'amigos' : 'todos';
@@ -449,6 +451,13 @@ export default function CircleHistoryPreview() {
       <View style={styles.bottomPad} />
     </AppScreen>
   );
+}
+
+export default function CircleHistoryPreview() {
+  if (!areDevPreviewsAllowed()) {
+    return <Redirect href="/" />;
+  }
+  return <CircleHistoryPreviewDev />;
 }
 
 const styles = StyleSheet.create({

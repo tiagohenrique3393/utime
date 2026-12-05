@@ -4,6 +4,7 @@ import {
   avatarFolderAllowed,
   deletionMessages,
   deletionOutcome,
+  isMissingAvatarStorageError,
   isRecentSignIn,
   localKeysForAccount,
   planOwnAvatarRemoval,
@@ -12,6 +13,8 @@ import {
 } from '@/lib/account-deletion';
 import { clearExitDraft } from '@/lib/account-deletion-draft';
 import { applySessionOwner, getSessionEmail, getSessionUserId, signInWithEmail, signOut } from '@/lib/accounts';
+
+export { isMissingAvatarStorageError } from '@/lib/account-deletion';
 
 export type AccountAccess = {
   email: string;
@@ -57,7 +60,10 @@ export function clearLocalAccountResidue(userId: string) {
 const avatarPageSize = 100;
 const avatarPageLimit = 1000;
 const avatarDepthLimit = 4;
-async function listAvatarFolder(prefix: string): Promise<{ ok: true; entries: { name: string; id: string | null }[] } | { ok: false }> {
+
+async function listAvatarFolder(prefix: string): Promise<
+  { ok: true; entries: { name: string; id: string | null }[]; missingStorage?: boolean } | { ok: false }
+> {
   const entries: { name: string; id: string | null }[] = [];
   for (let offset = 0; offset < avatarPageLimit; offset += avatarPageSize) {
     const listed = await supabase.storage.from('avatars').list(prefix, {
@@ -66,6 +72,9 @@ async function listAvatarFolder(prefix: string): Promise<{ ok: true; entries: { 
       sortBy: { column: 'name', order: 'asc' },
     });
     if (listed.error) {
+      if (isMissingAvatarStorageError(listed.error)) {
+        return { ok: true, entries: [], missingStorage: true };
+      }
       return { ok: false };
     }
     const batch = listed.data ?? [];

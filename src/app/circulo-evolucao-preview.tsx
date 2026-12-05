@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
@@ -19,6 +20,7 @@ import {
   type EvolutionPoint,
 } from '@/lib/circle-evolution';
 import { trajectoryBuckets } from '@/lib/circle-trajectory';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 
 const metal = {
   goldHot: '#F0D78C',
@@ -186,7 +188,7 @@ function ScoreCard({
   );
 }
 
-export default function CirculoEvolucaoPreviewScreen() {
+function CirculoEvolucaoPreviewDev() {
   return (
     <AppScreen width="narrow" backgroundColor="#050505" backdrop={<CirclePlanet cinematic />}>
       <Text style={styles.title}>EVOLUÇÃO</Text>
@@ -237,6 +239,13 @@ export default function CirculoEvolucaoPreviewScreen() {
       </View>
     </AppScreen>
   );
+}
+
+export default function CirculoEvolucaoPreviewScreen() {
+  if (!areDevPreviewsAllowed()) {
+    return <Redirect href="/" />;
+  }
+  return <CirculoEvolucaoPreviewDev />;
 }
 
 const styles = StyleSheet.create({

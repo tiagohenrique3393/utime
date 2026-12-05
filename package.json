@@ -44,7 +44,12 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test": "npx tsx --test src/lib/*.test.ts && node --test src/lib/*.test.mjs",
+    "test:unit": "npx tsx --test src/lib/*.test.ts",
+    "test:sql": "node --test src/lib/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "e2e:auth": "node ./scripts/e2e-auth-smoke.mjs"
   },
   "private": true
 }
