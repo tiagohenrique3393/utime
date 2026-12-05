@@ -247,9 +247,57 @@ export function evolutionPointHeadline(kind: CirclePeriod, point: EvolutionPoint
     return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`;
   }
   if (kind === 'mes') {
-    return `S${point.label.replace(/\D+/g, '') || point.rangeLabel}`;
+    const week = point.label.replace(/\D+/g, '') || point.rangeLabel;
+    return `Semana ${week}`;
   }
   return point.label;
+}
+
+/** Rótulo do eixo X: Semana 1–4 no mês; SEG–DOM / JAN–DEZ intactos. */
+export function evolutionAxisLabel(kind: CirclePeriod, point: EvolutionPoint, index: number) {
+  if (kind === 'mes') {
+    const week = point.label.replace(/\D+/g, '') || String(index + 1);
+    return `Semana ${week}`;
+  }
+  return point.label;
+}
+
+export function evolutionChartSubtitle(kind: CirclePeriod) {
+  if (kind === 'mes') {
+    return 'Total acumulado ao longo do mês';
+  }
+  return 'Total acumulado no período';
+}
+
+export function evolutionChartFooter(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'Pontos por dia · Acumulado da semana';
+  }
+  if (kind === 'mes') {
+    return 'Pontos por semana · Acumulado do mês';
+  }
+  return 'Pontos por mês · Acumulado do ano';
+}
+
+/** Comparativo interno do gráfico (subdivisão), distinto do card período×período. */
+export function evolutionSubdivisionVersusLabel(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'vs. dia anterior';
+  }
+  if (kind === 'mes') {
+    return 'vs. semana anterior';
+  }
+  return 'vs. mês anterior';
+}
+
+export function evolutionInitialBucketLabel(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'Dia inicial';
+  }
+  if (kind === 'mes') {
+    return 'Semana inicial';
+  }
+  return 'Mês inicial';
 }
 
 export function formatEvolutionDelta(value: number) {
@@ -268,6 +316,20 @@ export function formatEvolutionScore(value: number | null | undefined) {
     minimumFractionDigits: Number.isInteger(score) ? 0 : 1,
     maximumFractionDigits: 1,
   }).format(score);
+}
+
+/** Eixo Y do gráfico anual: abrevia milhares (ex.: 6 mil). */
+export function formatEvolutionAxisTick(value: number, kind: CirclePeriod) {
+  const score = Number.isFinite(value) ? Math.round(value * 10) / 10 : 0;
+  if (kind === 'ano' && Math.abs(score) >= 1000) {
+    const thousands = score / 1000;
+    const rounded = Math.round(thousands * 10) / 10;
+    const label = Number.isInteger(rounded)
+      ? new Intl.NumberFormat('pt-BR').format(rounded)
+      : new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(rounded);
+    return `${label} mil`;
+  }
+  return formatEvolutionScore(score);
 }
 
 export function evolutionPeriodHeadline(kind: CirclePeriod) {
@@ -338,7 +400,7 @@ export function evolutionGrowthCapsuleLabel(comparison: EvolutionComparison) {
     return 'ESTÁVEL · 0,0%';
   }
   if (comparison.trend === 'up') {
-    return `CRESCIMENTO DE ${formatEvolutionPercent(comparison.percent)}`;
+    return `ALTA DE ${formatEvolutionPercent(comparison.percent)}`;
   }
   return `QUEDA DE ${formatEvolutionPercent(comparison.percent)}`;
 }
