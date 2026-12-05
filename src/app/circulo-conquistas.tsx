@@ -35,7 +35,6 @@ import {
   evolutionComparisonState,
   evolutionGrowthCapsuleLabel,
   evolutionPeriodHeadline,
-  evolutionStoryCopy,
   evolutionVersusLabel,
   formatEvolutionDelta,
   formatEvolutionScore,
@@ -733,7 +732,6 @@ export default function CircleHistoryScreen() {
                     </Text>
                   </View>
                   <Text style={styles.evoVersus}>{evolutionVersusLabel(kind)}</Text>
-                  <Text style={styles.evoDeltaHint}>{evolutionStoryCopy(kind, selectedComparison)}</Text>
                   {evolutionGrowthCapsuleLabel(selectedComparison) ? (
                     <View
                       style={[
@@ -753,17 +751,6 @@ export default function CircleHistoryScreen() {
                                 : 'rgba(28,28,28,0.92)',
                         },
                       ]}>
-                      <CircleMark
-                        name="chart"
-                        size={12}
-                        color={
-                          selectedComparison.trend === 'up'
-                            ? metal.up
-                            : selectedComparison.trend === 'down'
-                              ? metal.down
-                              : metal.neutral
-                        }
-                      />
                       <Text
                         style={[
                           styles.growthCapsuleLabel,
@@ -776,7 +763,7 @@ export default function CircleHistoryScreen() {
                                   : metal.neutral,
                           },
                         ]}>
-                        {evolutionGrowthCapsuleLabel(selectedComparison)}
+                        {`${selectedComparison.trend === 'up' ? '📈' : selectedComparison.trend === 'down' ? '📉' : '↔'} ${evolutionGrowthCapsuleLabel(selectedComparison)}`}
                       </Text>
                     </View>
                   ) : null}
@@ -787,7 +774,11 @@ export default function CircleHistoryScreen() {
                     {selectedComparisonState === 'zero-base' ? 'SEM PONTUAÇÃO ANTERIOR' : 'SEM COMPARAÇÃO'}
                   </Text>
                   <Text style={styles.evoVersus}>{evolutionVersusLabel(kind)}</Text>
-                  <Text style={styles.evoDeltaHint}>{evolutionStoryCopy(kind, selectedComparison)}</Text>
+                  <Text style={styles.evoDeltaHint}>
+                    {selectedComparisonState === 'zero-base'
+                      ? 'Base zero · variação % indisponível'
+                      : 'Sem intervalo equivalente confiável'}
+                  </Text>
                 </>
               )}
             </View>
@@ -1182,7 +1173,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(240,215,140,0.45)',
     textShadowRadius: 14,
   },
-  evoPointsLabel: { marginTop: 0, color: '#E8E0D0', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
+  evoPointsLabel: { marginTop: 0, color: metal.goldHot, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   scoreFlare: {
     marginTop: 10,
     height: 2,
@@ -1215,7 +1206,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.55,
     lineHeight: 12,
   },
-  mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
+  mineEyebrow: { color: '#F2EDE4', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   podiumPill: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

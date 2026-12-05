@@ -2,7 +2,6 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
 import { CircleEvolutionPointsChart } from '@/components/circle-evolution-points-chart';
-import { CircleMark } from '@/components/circle-icons';
 import { CirclePlanet } from '@/components/circle-planet';
 import { fonts } from '@/constants/theme';
 import type { CirclePeriod } from '@/lib/circle';
@@ -11,7 +10,6 @@ import {
   compareEvolutionPeriods,
   evolutionGrowthCapsuleLabel,
   evolutionPeriodHeadline,
-  evolutionStoryCopy,
   evolutionVersusLabel,
   formatEvolutionDelta,
   formatEvolutionScore,
@@ -27,42 +25,62 @@ const metal = {
   neutral: '#A8A29A',
 } as const;
 
-const weekComparison = compareEvolutionPeriods(1284, 1272);
-const yearOfficial = 3295;
+/** Card período×período (+30) ≠ gráfico subdivisão (último ganho +12) — devem poder divergir. */
+const weekComparison = compareEvolutionPeriods(430, 400);
+const weekPoints = [
+  { key: 'seg', label: 'SEG', asOf: '2026-11-30', rangeLabel: '30/11', score: 280, gain: 280 },
+  { key: 'ter', label: 'TER', asOf: '2026-12-01', rangeLabel: '01/12', score: 310, gain: 30 },
+  { key: 'qua', label: 'QUA', asOf: '2026-12-02', rangeLabel: '02/12', score: 340, gain: 30 },
+  { key: 'qui', label: 'QUI', asOf: '2026-12-03', rangeLabel: '03/12', score: 365, gain: 25 },
+  { key: 'sex', label: 'SEX', asOf: '2026-12-04', rangeLabel: '04/12', score: 390, gain: 25 },
+  { key: 'sab', label: 'SÁB', asOf: '2026-12-05', rangeLabel: '05/12', score: 410, gain: 20 },
+  { key: 'dom', label: 'DOM', asOf: '2026-12-06', rangeLabel: '06/12', score: 430, gain: 20 },
+] as const;
+
+const monthOfficial = 1550;
+const monthPoints = buildEvolutionPoints({
+  kind: 'mes',
+  buckets: [
+    { key: '2026-11-w1', label: 'SEM 1', asOf: '2026-11-07' },
+    { key: '2026-11-w8', label: 'SEM 2', asOf: '2026-11-14' },
+    { key: '2026-11-w15', label: 'SEM 3', asOf: '2026-11-21' },
+    { key: '2026-11-w22', label: 'SEM 4', asOf: '2026-11-30' },
+  ],
+  series: [
+    { key: '2026-11-w1', label: 'SEM 1', asOf: '2026-11-07', rank: 2, score: 400 },
+    { key: '2026-11-w8', label: 'SEM 2', asOf: '2026-11-14', rank: 2, score: 820 },
+    { key: '2026-11-w15', label: 'SEM 3', asOf: '2026-11-21', rank: 1, score: 1180 },
+    { key: '2026-11-w22', label: 'SEM 4', asOf: '2026-11-30', rank: 1, score: 1550 },
+  ],
+  today: '2026-11-30',
+  officialScore: monthOfficial,
+});
+const monthCardScore = lastAccumulatedEvolutionScore(monthPoints) ?? monthOfficial;
+const monthComparison = compareEvolutionPeriods(monthCardScore, 1675);
+
+const yearOfficial = 14200;
 const yearPoints = buildEvolutionPoints({
   kind: 'ano',
   buckets: trajectoryBuckets('ano', '2026-01-01', '2026-12-04'),
   series: [
-    { key: '2026-01-01', label: 'JAN', asOf: '2026-01-31', rank: 3, score: 400 },
-    { key: '2026-11-01', label: 'NOV', asOf: '2026-11-30', rank: 1, score: 3146 },
-    { key: '2026-12-01', label: 'DEZ', asOf: '2026-12-04', rank: 1, score: 3146 },
+    { key: '2026-01-01', label: 'JAN', asOf: '2026-01-31', rank: 3, score: 900 },
+    { key: '2026-02-01', label: 'FEV', asOf: '2026-02-28', rank: 2, score: 1800 },
+    { key: '2026-03-01', label: 'MAR', asOf: '2026-03-31', rank: 2, score: 2900 },
+    { key: '2026-04-01', label: 'ABR', asOf: '2026-04-30', rank: 1, score: 4100 },
+    { key: '2026-05-01', label: 'MAI', asOf: '2026-05-31', rank: 1, score: 5400 },
+    { key: '2026-06-01', label: 'JUN', asOf: '2026-06-30', rank: 1, score: 6800 },
+    { key: '2026-07-01', label: 'JUL', asOf: '2026-07-31', rank: 1, score: 8200 },
+    { key: '2026-08-01', label: 'AGO', asOf: '2026-08-31', rank: 1, score: 9700 },
+    { key: '2026-09-01', label: 'SET', asOf: '2026-09-30', rank: 1, score: 11100 },
+    { key: '2026-10-01', label: 'OUT', asOf: '2026-10-31', rank: 1, score: 12400 },
+    { key: '2026-11-01', label: 'NOV', asOf: '2026-11-30', rank: 1, score: 13600 },
+    { key: '2026-12-01', label: 'DEZ', asOf: '2026-12-04', rank: 1, score: 13600 },
   ],
   today: '2026-12-04',
   officialScore: yearOfficial,
 });
 const yearCardScore = lastAccumulatedEvolutionScore(yearPoints) ?? yearOfficial;
-const yearComparison = compareEvolutionPeriods(yearCardScore, 3085);
-
-const monthOfficial = 265;
-const monthPoints = buildEvolutionPoints({
-  kind: 'mes',
-  buckets: trajectoryBuckets('mes', '2026-12-01', '2026-12-04'),
-  series: [{ key: '2026-12-w1', label: '1ª SEM', asOf: '2026-12-04', rank: 1, score: 200 }],
-  today: '2026-12-04',
-  officialScore: monthOfficial,
-});
-const monthCardScore = lastAccumulatedEvolutionScore(monthPoints) ?? monthOfficial;
-const monthComparison = compareEvolutionPeriods(monthCardScore, 0);
-
-const weekPoints = [
-  { key: 'seg', label: 'SEG', asOf: '2026-11-30', rangeLabel: '30/11', score: 1218, gain: 1218 },
-  { key: 'ter', label: 'TER', asOf: '2026-12-01', rangeLabel: '01/12', score: 1226, gain: 8 },
-  { key: 'qua', label: 'QUA', asOf: '2026-12-02', rangeLabel: '02/12', score: 1241, gain: 15 },
-  { key: 'qui', label: 'QUI', asOf: '2026-12-03', rangeLabel: '03/12', score: 1247, gain: 6 },
-  { key: 'sex', label: 'SEX', asOf: '2026-12-04', rangeLabel: '04/12', score: 1260, gain: 13 },
-  { key: 'sab', label: 'SÁB', asOf: '2026-12-05', rangeLabel: '05/12', score: 1272, gain: 12 },
-  { key: 'dom', label: 'DOM', asOf: '2026-12-06', rangeLabel: '06/12', score: 1284, gain: 12 },
-] as const;
+const yearComparison = compareEvolutionPeriods(yearCardScore, 15450);
 
 function ScoreCard({
   kind,
@@ -99,7 +117,9 @@ function ScoreCard({
               {comparison.previous === 0 ? 'SEM PONTUAÇÃO ANTERIOR' : 'SEM COMPARAÇÃO'}
             </Text>
             <Text style={styles.versus}>{evolutionVersusLabel(kind)}</Text>
-            <Text style={styles.meta}>{evolutionStoryCopy(kind, comparison)}</Text>
+            <Text style={styles.meta}>
+              {comparison.previous === 0 ? 'Base zero · variação % indisponível' : 'Sem intervalo equivalente confiável'}
+            </Text>
           </>
         ) : (
           <>
@@ -110,7 +130,6 @@ function ScoreCard({
               <Text style={[styles.gain, { color: tone }]}>{`${formatEvolutionDelta(comparison.delta)} pontos`}</Text>
             </View>
             <Text style={styles.versus}>{evolutionVersusLabel(kind)}</Text>
-            <Text style={styles.meta}>{evolutionStoryCopy(kind, comparison)}</Text>
             {capsule ? (
               <View
                 style={[
@@ -125,8 +144,9 @@ function ScoreCard({
                           : 'rgba(28,28,28,0.92)',
                   },
                 ]}>
-                <CircleMark name="chart" size={12} color={tone} />
-                <Text style={[styles.capsuleLabel, { color: tone }]}>{capsule}</Text>
+                <Text style={[styles.capsuleLabel, { color: tone }]}>
+                  {`${comparison.trend === 'up' ? '📈' : comparison.trend === 'down' ? '📉' : '↔'} ${capsule}`}
+                </Text>
               </View>
             ) : null}
           </>
@@ -140,27 +160,43 @@ export default function CirculoEvolucaoPreviewScreen() {
   return (
     <AppScreen width="narrow" backgroundColor="#050505" backdrop={<CirclePlanet cinematic />}>
       <Text style={styles.title}>EVOLUÇÃO</Text>
-      <Text style={styles.subtitle}>RANKING DE HÁBITOS · LAPIDAÇÃO VISUAL</Text>
+      <Text style={styles.subtitle}>CÍRCULO · FIDELIDADE VISUAL DEFINITIVA</Text>
+
+      <View style={styles.periodBar}>
+        {(['SEMANA', 'MÊS', 'ANO'] as const).map((label, index) => (
+          <View key={label} style={[styles.periodChip, index === 0 && styles.periodChipOn]}>
+            <Text style={[styles.periodChipLabel, index === 0 && styles.periodChipLabelOn]}>{label}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={styles.rangeLabel}>30 NOV A 6 DEZ · 2026</Text>
+      <View style={styles.scopeRow}>
+        {(['TODOS', 'AMIGOS'] as const).map((label, index) => (
+          <View key={label} style={[styles.scopeChip, index === 0 && styles.scopeChipOn]}>
+            <Text style={[styles.scopeChipLabel, index === 0 && styles.scopeChipLabelOn]}>{label}</Text>
+          </View>
+        ))}
+      </View>
 
       <Text style={styles.sectionLabel}>SEMANA</Text>
-      <ScoreCard kind="semana" score={1284} comparison={weekComparison} />
+      <ScoreCard kind="semana" score={430} comparison={weekComparison} />
       <View style={styles.chartCard}>
         <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
-        <CircleEvolutionPointsChart comparison={weekComparison} points={weekPoints} period="semana" />
+        <CircleEvolutionPointsChart points={weekPoints} period="semana" />
       </View>
 
       <Text style={styles.sectionLabel}>MÊS</Text>
       <ScoreCard kind="mes" score={monthCardScore} comparison={monthComparison} />
       <View style={styles.chartCard}>
         <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
-        <CircleEvolutionPointsChart comparison={monthComparison} points={monthPoints} period="mes" />
+        <CircleEvolutionPointsChart points={monthPoints} period="mes" />
       </View>
 
       <Text style={styles.sectionLabel}>ANO</Text>
       <ScoreCard kind="ano" score={yearCardScore} comparison={yearComparison} />
       <View style={styles.chartCard}>
         <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
-        <CircleEvolutionPointsChart comparison={yearComparison} points={yearPoints} period="ano" />
+        <CircleEvolutionPointsChart points={yearPoints} period="ano" />
       </View>
 
       <Text style={styles.sectionLabel}>COMPARAÇÃO COM O PERÍODO ANTERIOR</Text>
@@ -226,6 +262,48 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     textTransform: 'uppercase',
   },
+  periodBar: { marginTop: 14, flexDirection: 'row', gap: 8 },
+  periodChip: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  periodChipOn: {
+    borderColor: 'rgba(232,200,142,0.92)',
+    backgroundColor: '#1A150F',
+  },
+  periodChipLabel: { color: '#A6A19A', fontFamily: fonts.display, fontSize: 12, letterSpacing: 1 },
+  periodChipLabelOn: { color: metal.goldHot },
+  rangeLabel: {
+    marginTop: 12,
+    color: metal.goldHot,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 0.85,
+    textAlign: 'center',
+  },
+  scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
+  scopeChip: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(164,161,154,0.34)',
+    backgroundColor: 'rgba(6,6,8,0.88)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scopeChipOn: {
+    borderColor: 'rgba(232,200,142,0.92)',
+    backgroundColor: '#17140F',
+  },
+  scopeChipLabel: { color: '#A6A19A', fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  scopeChipLabelOn: { color: metal.goldHot },
   sectionLabel: {
     marginTop: 18,
     color: '#D8D0C4',
@@ -253,7 +331,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(232,200,142,0.38)',
     marginVertical: 4,
   },
-  kicker: { color: '#A6A19A', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
+  kicker: { color: '#F2EDE4', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   value: {
     marginTop: 6,
     color: metal.goldHot,
@@ -263,7 +341,7 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(240,215,140,0.45)',
     textShadowRadius: 14,
   },
-  valueSuffix: { color: '#E8E0D0', fontFamily: fonts.text, fontSize: 12 },
+  valueSuffix: { color: metal.goldHot, fontFamily: fonts.text, fontSize: 12 },
   scoreFlare: {
     marginTop: 10,
     height: 2,

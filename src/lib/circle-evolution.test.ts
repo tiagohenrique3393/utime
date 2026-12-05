@@ -2,12 +2,18 @@ import {
   buildEquivalentComparisonWindow,
   buildEvolutionPoints,
   compareEvolutionPeriods,
+  evolutionAxisLabel,
+  evolutionChartFooter,
+  evolutionChartSubtitle,
   evolutionComparisonState,
   evolutionGrowthCapsuleLabel,
+  evolutionInitialBucketLabel,
   evolutionPeriodHeadline,
   evolutionPointHeadline,
   evolutionStoryCopy,
+  evolutionSubdivisionVersusLabel,
   evolutionVersusLabel,
+  formatEvolutionAxisTick,
   formatEvolutionDelta,
   formatEvolutionPercent,
   formatEvolutionScore,
@@ -134,20 +140,36 @@ assertEqual(yearWindow.hasEquivalentHistory, false, 'ano bissexto sem recorte eq
 assertEqual(yearWindow.previousEndExclusive, null, 'sem fechamento inventado quando falta histórico');
 
 assertEqual(evolutionPointHeadline('semana', week[4]!), '04/12/2026', 'headline semanal');
+assertEqual(evolutionPointHeadline('mes', month[0]!), 'Semana 1', 'headline mês Semana N');
+assertEqual(evolutionAxisLabel('mes', month[1]!, 1), 'Semana 2', 'eixo mês Semana N');
 assertEqual(formatEvolutionDelta(12), '+12', 'delta formatado');
 assertEqual(formatEvolutionScore(1284), '1.284', 'score formatado com milhar');
 assertEqual(formatEvolutionScore(3295), '3.295', 'score anual formatado');
+assertEqual(formatEvolutionAxisTick(6000, 'ano'), '6 mil', 'eixo anual abreviado');
+assertEqual(formatEvolutionAxisTick(450, 'semana'), '450', 'eixo semanal sem abreviação');
 assertEqual(evolutionPeriodHeadline('semana'), 'EVOLUÇÃO NA SEMANA', 'headline visual semana');
 assertEqual(evolutionPeriodHeadline('mes'), 'EVOLUÇÃO NO MÊS', 'headline visual mês');
 assertEqual(evolutionPeriodHeadline('ano'), 'EVOLUÇÃO NO ANO', 'headline visual ano');
 assertEqual(evolutionVersusLabel('semana'), 'versus semana anterior', 'versus semana');
+assertEqual(evolutionSubdivisionVersusLabel('semana'), 'vs. dia anterior', 'gráfico vs dia');
+assertEqual(evolutionSubdivisionVersusLabel('mes'), 'vs. semana anterior', 'gráfico vs semana');
+assertEqual(evolutionSubdivisionVersusLabel('ano'), 'vs. mês anterior', 'gráfico vs mês');
+assertEqual(evolutionChartSubtitle('semana'), 'Total acumulado no período', 'subtítulo semana/ano');
+assertEqual(evolutionChartSubtitle('mes'), 'Total acumulado ao longo do mês', 'subtítulo mês');
+assertEqual(evolutionChartFooter('semana'), 'Pontos por dia · Acumulado da semana', 'rodapé semana');
+assertEqual(evolutionChartFooter('mes'), 'Pontos por semana · Acumulado do mês', 'rodapé mês');
+assertEqual(evolutionChartFooter('ano'), 'Pontos por mês · Acumulado do ano', 'rodapé ano');
+assertEqual(evolutionInitialBucketLabel('mes'), 'Semana inicial', 'rótulo bucket inicial mês');
 assertEqual(formatEvolutionPercent(0.9), '+0,9%', 'percentual formatado');
 assertEqual(
   evolutionStoryCopy('semana', up),
   'Você somou 12 pontos a mais do que na semana anterior.',
   'story positiva',
 );
-assertEqual(evolutionGrowthCapsuleLabel(up), 'CRESCIMENTO DE +0,9%', 'cápsula crescimento');
+assertEqual(evolutionGrowthCapsuleLabel(up), 'ALTA DE +0,9%', 'cápsula alta');
 assertEqual(evolutionGrowthCapsuleLabel(zeroBase), null, 'cápsula ausente em base zero');
+
+const down = compareEvolutionPeriods(400, 430);
+assertEqual(evolutionGrowthCapsuleLabel(down), 'QUEDA DE −7,0%', 'cápsula queda');
 
 console.log('circle-evolution-ok');

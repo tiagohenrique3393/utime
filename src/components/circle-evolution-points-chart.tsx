@@ -5,12 +5,14 @@ import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText
 import { fonts } from '@/constants/theme';
 import type { CirclePeriod } from '@/lib/circle';
 import {
-  evolutionComparisonState,
-  evolutionPointHeadline,
-  evolutionVersusLabel,
+  evolutionAxisLabel,
+  evolutionChartFooter,
+  evolutionChartSubtitle,
+  evolutionInitialBucketLabel,
+  evolutionSubdivisionVersusLabel,
+  formatEvolutionAxisTick,
   formatEvolutionDelta,
   formatEvolutionScore,
-  type EvolutionComparison,
   type EvolutionPoint,
 } from '@/lib/circle-evolution';
 
@@ -20,14 +22,15 @@ const padLeft = 40;
 const padRight = 16;
 const padTop = 28;
 const padBottom = 34;
-const bubbleWidth = 132;
-const bubbleHeight = 52;
 
 const tone = {
   up: '#5CFF9A',
   down: '#FF6B6B',
   missing: '#E8D4AA',
   neutral: '#A8A29A',
+  gold: '#FFD765',
+  goldHot: '#FFECA8',
+  white: '#FFF8EA',
 } as const;
 
 function monotonePath(points: { x: number; y: number }[]) {
@@ -62,80 +65,45 @@ function areaPath(points: { x: number; y: number }[]) {
 
 function yTicks(maxValue: number) {
   const top = Math.max(10, Math.ceil(maxValue / 20) * 20);
-  return [0, top * 0.33, top * 0.66, top].map((value) => Math.round(value * 10) / 10);
+  const midLow = Math.round(top / 3);
+  const midHigh = Math.round((top * 2) / 3);
+  return [0, midLow, midHigh, top];
 }
 
-function placeEndBubble(last: { x: number; y: number }, realCount: number) {
-  const gap = 12;
-  const maxLeft = width - bubbleWidth - 6;
-  const maxTop = height - padBottom - bubbleHeight - 4;
-
-  if (realCount === 1) {
-    const rightLeft = Math.min(last.x + gap + 10, maxLeft);
-    if (rightLeft >= last.x + 16) {
-      return {
-        left: Math.max(6, rightLeft),
-        top: Math.max(6, Math.min(last.y - bubbleHeight / 2, maxTop)),
-      };
-    }
-    const below = last.y + gap + 6;
-    if (below <= maxTop) {
-      return {
-        left: Math.max(6, Math.min(last.x - bubbleWidth / 2, maxLeft)),
-        top: below,
-      };
-    }
-    return {
-      left: Math.max(6, Math.min(last.x - bubbleWidth / 2, maxLeft)),
-      top: Math.max(6, last.y - bubbleHeight - gap),
-    };
-  }
-
-  let left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
-  let top = Math.max(6, last.y - bubbleHeight - gap);
-
-  const overlapsPoint =
-    left < last.x + 10 && left + bubbleWidth > last.x - 10 && top < last.y + 10 && top + bubbleHeight > last.y - 10;
-  if (overlapsPoint || top + bubbleHeight > last.y - 8) {
-    const below = last.y + gap;
-    if (below <= maxTop) {
-      top = below;
-      left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
-    } else {
-      left = Math.max(6, Math.min(last.x - bubbleWidth - gap, maxLeft));
-      top = Math.max(6, Math.min(last.y - bubbleHeight - gap, maxTop));
-      if (left + bubbleWidth > last.x - 8) {
-        left = Math.max(6, last.x - bubbleWidth - gap);
-      }
-    }
-  }
-
-  return { left, top };
-}
-
-function calloutTone(comparison?: EvolutionComparison) {
-  if (!comparison) {
+function gainTone(gain: number | null | undefined) {
+  if (gain == null || !Number.isFinite(gain)) {
     return tone.missing;
   }
-  const state = evolutionComparisonState(comparison);
-  if (state !== 'valid') {
-    return tone.missing;
-  }
-  if (comparison.trend === 'up') {
+  if (gain > 0) {
     return tone.up;
   }
-  if (comparison.trend === 'down') {
+  if (gain < 0) {
     return tone.down;
   }
   return tone.neutral;
 }
 
+function placePointLabel(point: { x: number; y: number }, index: number, total: number) {
+  const labelWidth = 108;
+  const preferAbove = point.y > padTop + 56;
+  const top = preferAbove ? Math.max(4, point.y - 58) : Math.min(height - padBottom - 52, point.y + 12);
+  let left = point.x - labelWidth / 2;
+  if (index === 0) {
+    left = Math.max(4, point.x - 8);
+  } else if (index >= total - 1) {
+    left = Math.min(width - labelWidth - 4, point.x - labelWidth + 8);
+  } else {
+    left = Math.max(4, Math.min(left, width - labelWidth - 4));
+  }
+  return { left, top };
+}
+
 export function CircleEvolutionPointsChart({
-  comparison,
   period,
   points,
 }: {
-  comparison?: EvolutionComparison;
+  /** Mantido por compatibilidade com callers; o gráfico usa só deltas de subdivisão (gain). */
+  comparison?: unknown;
   period: CirclePeriod;
   points: readonly EvolutionPoint[];
 }) {
@@ -191,175 +159,233 @@ export function CircleEvolutionPointsChart({
   const line = monotonePath(realPoints);
   const area = areaPath(realPoints);
   const lastPoint = realPoints[realPoints.length - 1]!;
-  const comparisonState = comparison ? evolutionComparisonState(comparison) : 'missing';
-  const bubble = placeEndBubble(lastPoint, realPoints.length);
   const singlePoint = realPoints.length === 1;
-  const bubbleColor = calloutTone(comparison);
+  const latestScore = lastPoint.point.score ?? 0;
+  const latestGain = lastPoint.point.gain;
+  const latestGainColor = gainTone(latestGain);
+  const showLatestGain = lastPoint.index > 0 && latestGain != null;
+  const versusLabel = evolutionSubdivisionVersusLabel(period);
+  const labelPlacement = active ? placePointLabel(active, active.index, points.length) : null;
+  const activeIsFirst = active?.index === 0;
+  const activeGain = active?.point.gain;
+  const activeGainColor = gainTone(activeGain);
+  const showFloatingLabels = period !== 'ano' || userSelected != null;
 
   return (
     <View style={styles.wrap}>
-      <Svg width="100%" viewBox={`0 0 ${width} ${height}`}>
-        <Defs>
-          <LinearGradient id="utimeEvolutionFill" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.55" />
-            <Stop offset="45%" stopColor="#D7A83A" stopOpacity="0.18" />
-            <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
-          </LinearGradient>
-          <LinearGradient id="utimeEvolutionLine" x1="0" y1="0" x2="1" y2="0">
-            <Stop offset="0%" stopColor="#F4C75F" />
-            <Stop offset="100%" stopColor="#FFECA8" />
-          </LinearGradient>
-        </Defs>
-
-        {plotted.ticks.map((tick) => {
-          const ratio = plotted.topValue <= 0 ? 0 : tick / plotted.topValue;
-          const y = height - padBottom - ratio * (height - padTop - padBottom);
-          return (
-            <G key={`tick-${tick}`}>
-              <Line
-                x1={padLeft}
-                x2={width - padRight}
-                y1={y}
-                y2={y}
-                stroke="rgba(255,239,192,0.14)"
-                strokeDasharray="4 7"
-                strokeWidth={1}
-              />
-              <SvgText
-                x={padLeft - 8}
-                y={y + 3}
-                fontSize={9}
-                fill="rgba(232,224,210,0.72)"
-                fontFamily={fonts.display}
-                textAnchor="end">
-                {formatEvolutionScore(tick)}
-              </SvgText>
-            </G>
-          );
-        })}
-
-        <Path d={area} fill="url(#utimeEvolutionFill)" />
-        {realPoints.length > 1 ? (
-          <>
-            <Path d={line} stroke="rgba(255,210,96,0.16)" strokeWidth={10} fill="none" strokeLinecap="round" />
-            <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={5.5} fill="none" strokeLinecap="round" />
-            <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.35} fill="none" strokeLinecap="round" />
-          </>
-        ) : null}
-
-        {realPoints.map(({ x, y, index }) => {
-          const activePoint = active?.index === index;
-          const finalPoint = index === lastPoint.index;
-          const radius = finalPoint ? (singlePoint ? 7.4 : 5.8) : activePoint ? 4.8 : 3.5;
-          return (
-            <G key={`wrap-${index}`}>
-              {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 17 : 12} fill="rgba(255,223,124,0.12)" /> : null}
-              {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 12 : 8} fill="rgba(255,223,124,0.26)" /> : null}
-              <Circle
-                cx={x}
-                cy={y}
-                r={radius}
-                fill={finalPoint || activePoint ? '#FFF2BA' : '#FFD765'}
-                stroke="#1A1206"
-                strokeWidth={1.3}
-              />
-              {finalPoint ? <Circle cx={x} cy={y} r={Math.max(2.2, radius * 0.35)} fill="#FFE9A0" /> : null}
-            </G>
-          );
-        })}
-
-        {points.map((point, index) => {
-          const x = points.length <= 1 ? width / 2 : padLeft + ((width - padLeft - padRight) / (points.length - 1)) * index;
-          const activeLabel = active?.index === index;
-          return (
-            <SvgText
-              key={`label-${point.key}`}
-              x={x}
-              y={height - 10}
-              fontSize={period === 'ano' ? 8.5 : 10}
-              fill={activeLabel ? '#FFF2BA' : '#C9C2B0'}
-              fontFamily={fonts.display}
-              textAnchor="middle">
-              {period === 'mes' ? `S${String(index + 1)}` : point.label}
-            </SvgText>
-          );
-        })}
-      </Svg>
-
-      <View style={styles.hitRow} pointerEvents="box-none">
-        {points.map((point, index) => (
-          <Pressable
-            key={`hit-${point.key}`}
-            accessibilityRole="button"
-            disabled={!selectable[index]}
-            onPress={() => selectable[index] && setUserSelected(index)}
-            style={styles.hitArea}
-          />
-        ))}
-      </View>
-
-      <View
-        pointerEvents="none"
-        style={[
-          styles.endBubbleWrap,
-          {
-            left: `${(bubble.left / width) * 100}%`,
-            top: bubble.top,
-          },
-        ]}>
-        <View
-          style={[
-            styles.endBubble,
-            comparisonState === 'valid'
-              ? {
-                  backgroundColor: bubbleColor,
-                  borderColor: bubbleColor,
-                  shadowColor: bubbleColor,
-                }
-              : {
-                  backgroundColor: 'rgba(8,8,10,0.96)',
-                  borderColor: `${bubbleColor}99`,
-                  shadowColor: bubbleColor,
+      <View style={styles.header}>
+        <View style={styles.headerCopy}>
+          <Text style={styles.headerSubtitle}>{evolutionChartSubtitle(period)}</Text>
+          <Text style={styles.headerTotal}>{`${formatEvolutionScore(latestScore)} pts`}</Text>
+        </View>
+        <View style={styles.headerTrend}>
+          {showLatestGain ? (
+            <View
+              style={[
+                styles.trendPill,
+                {
+                  borderColor: `${latestGainColor}88`,
+                  backgroundColor:
+                    latestGain! > 0
+                      ? 'rgba(20,48,32,0.92)'
+                      : latestGain! < 0
+                        ? 'rgba(48,20,20,0.92)'
+                        : 'rgba(28,28,28,0.92)',
                 },
-          ]}>
-          <Text
-            style={[
-              styles.endBubbleTitle,
-              { color: comparisonState === 'valid' ? '#07140C' : bubbleColor },
-            ]}>
-            {comparisonState === 'valid'
-              ? `${formatEvolutionDelta(comparison?.delta ?? 0)} pontos`
-              : comparisonState === 'zero-base'
-                ? 'SEM PONTUAÇÃO'
-                : 'SEM COMPARAÇÃO'}
-          </Text>
+              ]}>
+              <Text style={[styles.trendPillText, { color: latestGainColor }]}>
+                {`${latestGain! > 0 ? '↗' : latestGain! < 0 ? '↘' : '→'} ${formatEvolutionDelta(latestGain!)} pts`}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.trendPill, styles.trendPillNeutral]}>
+              <Text style={[styles.trendPillText, { color: tone.missing }]}>{evolutionInitialBucketLabel(period)}</Text>
+            </View>
+          )}
+          <Text style={styles.headerVersus}>{showLatestGain ? versusLabel : 'Sem comparação'}</Text>
         </View>
-        <Text style={styles.endBubbleCopy}>
-          {comparisonState === 'valid'
-            ? evolutionVersusLabel(period)
-            : comparisonState === 'zero-base'
-              ? 'Sem pontuação anterior'
-              : 'Sem histórico equivalente'}
-        </Text>
       </View>
 
-      {active ? (
-        <View style={styles.tooltip}>
-          <Text style={styles.tooltipHeadline}>{evolutionPointHeadline(period, active.point)}</Text>
-          <Text style={styles.tooltipValue}>{`${formatEvolutionScore(active.point.score)} pontos`}</Text>
-          <Text style={styles.tooltipMeta}>
-            {`${active.point.rangeLabel} · ganho ${formatEvolutionDelta(active.point.gain ?? 0)} · acumulado ${formatEvolutionScore(active.point.score)}`}
-          </Text>
+      <View style={styles.chartStage}>
+        <Svg width="100%" viewBox={`0 0 ${width} ${height}`}>
+          <Defs>
+            <LinearGradient id="utimeEvolutionFill" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.55" />
+              <Stop offset="45%" stopColor="#D7A83A" stopOpacity="0.18" />
+              <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </LinearGradient>
+            <LinearGradient id="utimeEvolutionLine" x1="0" y1="0" x2="1" y2="0">
+              <Stop offset="0%" stopColor="#F4C75F" />
+              <Stop offset="100%" stopColor="#FFECA8" />
+            </LinearGradient>
+          </Defs>
+
+          {plotted.ticks.map((tick) => {
+            const ratio = plotted.topValue <= 0 ? 0 : tick / plotted.topValue;
+            const y = height - padBottom - ratio * (height - padTop - padBottom);
+            return (
+              <G key={`tick-${tick}`}>
+                <Line
+                  x1={padLeft}
+                  x2={width - padRight}
+                  y1={y}
+                  y2={y}
+                  stroke="rgba(255,239,192,0.14)"
+                  strokeDasharray="4 7"
+                  strokeWidth={1}
+                />
+                <SvgText
+                  x={padLeft - 8}
+                  y={y + 3}
+                  fontSize={9}
+                  fill="rgba(232,224,210,0.72)"
+                  fontFamily={fonts.display}
+                  textAnchor="end">
+                  {formatEvolutionAxisTick(tick, period)}
+                </SvgText>
+              </G>
+            );
+          })}
+
+          <Path d={area} fill="url(#utimeEvolutionFill)" />
+          {realPoints.length > 1 ? (
+            <>
+              <Path d={line} stroke="rgba(255,210,96,0.16)" strokeWidth={10} fill="none" strokeLinecap="round" />
+              <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={5.5} fill="none" strokeLinecap="round" />
+              <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.35} fill="none" strokeLinecap="round" />
+            </>
+          ) : null}
+
+          {realPoints.map(({ x, y, index }) => {
+            const activePoint = active?.index === index;
+            const finalPoint = index === lastPoint.index;
+            const radius = finalPoint ? (singlePoint ? 6.8 : 5.6) : activePoint ? 4.6 : 3.4;
+            return (
+              <G key={`wrap-${index}`}>
+                {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 14 : 11} fill="rgba(255,223,124,0.14)" /> : null}
+                <Circle
+                  cx={x}
+                  cy={y}
+                  r={radius}
+                  fill={tone.white}
+                  stroke={tone.gold}
+                  strokeWidth={finalPoint || activePoint ? 2 : 1.5}
+                />
+              </G>
+            );
+          })}
+
+          {points.map((point, index) => {
+            const x = points.length <= 1 ? width / 2 : padLeft + ((width - padLeft - padRight) / (points.length - 1)) * index;
+            const activeLabel = active?.index === index;
+            return (
+              <SvgText
+                key={`label-${point.key}`}
+                x={x}
+                y={height - 10}
+                fontSize={period === 'mes' ? 8.5 : period === 'ano' ? 8.5 : 10}
+                fill={activeLabel ? '#FFF2BA' : '#C9C2B0'}
+                fontFamily={fonts.display}
+                textAnchor="middle">
+                {evolutionAxisLabel(period, point, index)}
+              </SvgText>
+            );
+          })}
+        </Svg>
+
+        <View style={styles.hitRow} pointerEvents="box-none">
+          {points.map((point, index) => (
+            <Pressable
+              key={`hit-${point.key}`}
+              accessibilityRole="button"
+              disabled={!selectable[index]}
+              onPress={() => selectable[index] && setUserSelected(index)}
+              style={styles.hitArea}
+            />
+          ))}
         </View>
-      ) : null}
+
+        {active && labelPlacement && showFloatingLabels ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.pointLabel,
+              {
+                left: `${(labelPlacement.left / width) * 100}%`,
+                top: labelPlacement.top,
+              },
+            ]}>
+            <Text style={styles.pointScore}>{formatEvolutionScore(active.point.score)}</Text>
+            {activeIsFirst ? (
+              <Text style={styles.pointInitial}>{evolutionInitialBucketLabel(period)}</Text>
+            ) : (
+              <>
+                <Text style={[styles.pointDelta, { color: activeGainColor }]}>
+                  {`${(activeGain ?? 0) > 0 ? '↗' : (activeGain ?? 0) < 0 ? '↘' : '→'} ${formatEvolutionDelta(activeGain ?? 0)}`}
+                </Text>
+                <Text style={styles.pointVersus}>{versusLabel}</Text>
+              </>
+            )}
+          </View>
+        ) : null}
+      </View>
+
+      <Text style={styles.footer}>{evolutionChartFooter(period)}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', position: 'relative' },
+  wrap: { width: '100%', gap: 8 },
   emptyCard: { minHeight: 180, alignItems: 'center', justifyContent: 'center' },
   emptyText: { color: '#BEB6A4', fontFamily: fonts.text, fontSize: 13, textAlign: 'center' },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 4,
+  },
+  headerCopy: { flex: 1, gap: 2 },
+  headerSubtitle: {
+    color: '#D8D0C4',
+    fontFamily: fonts.text,
+    fontSize: 11,
+    fontStyle: 'italic',
+    lineHeight: 14,
+  },
+  headerTotal: {
+    color: '#FFE089',
+    fontFamily: fonts.display,
+    fontSize: 22,
+    lineHeight: 26,
+    letterSpacing: 0.3,
+  },
+  headerTrend: { alignItems: 'flex-end', gap: 3, maxWidth: '46%' },
+  trendPill: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  trendPillNeutral: {
+    borderColor: 'rgba(232,212,170,0.45)',
+    backgroundColor: 'rgba(18,16,12,0.92)',
+  },
+  trendPillText: {
+    fontFamily: fonts.display,
+    fontSize: 11,
+    letterSpacing: 0.3,
+    lineHeight: 13,
+  },
+  headerVersus: {
+    color: '#A8A29A',
+    fontFamily: fonts.text,
+    fontSize: 10,
+    lineHeight: 12,
+    textAlign: 'right',
+  },
+  chartStage: { width: '100%', position: 'relative' },
   hitRow: {
     position: 'absolute',
     inset: 0,
@@ -367,59 +393,46 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
   },
   hitArea: { flex: 1 },
-  endBubbleWrap: {
+  pointLabel: {
     position: 'absolute',
-    width: bubbleWidth,
+    width: 108,
     alignItems: 'center',
-    gap: 4,
+    gap: 1,
   },
-  endBubble: {
-    minWidth: 118,
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    alignItems: 'center',
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 5,
-  },
-  endBubbleTitle: {
+  pointScore: {
+    color: '#FFFFFF',
     fontFamily: fonts.display,
-    fontSize: 13,
-    letterSpacing: 0.3,
-    lineHeight: 15,
+    fontSize: 15,
+    lineHeight: 17,
+    textShadowColor: 'rgba(0,0,0,0.85)',
+    textShadowRadius: 6,
   },
-  endBubbleCopy: {
-    color: '#E8E0D0',
+  pointDelta: {
+    fontFamily: fonts.display,
+    fontSize: 12,
+    lineHeight: 14,
+    textShadowColor: 'rgba(0,0,0,0.85)',
+    textShadowRadius: 6,
+  },
+  pointVersus: {
+    color: '#B8B0A4',
+    fontFamily: fonts.text,
+    fontSize: 9,
+    lineHeight: 11,
+  },
+  pointInitial: {
+    color: '#E8D4AA',
     fontFamily: fonts.text,
     fontSize: 10,
     lineHeight: 12,
-    textAlign: 'center',
   },
-  tooltip: {
-    marginTop: 10,
-    alignItems: 'center',
-    gap: 2,
-  },
-  tooltipHeadline: {
-    color: '#FFE089',
-    fontFamily: fonts.display,
-    fontSize: 12,
-    letterSpacing: 0.7,
-    textTransform: 'uppercase',
-  },
-  tooltipValue: {
-    color: '#FFFFFF',
-    fontFamily: fonts.display,
-    fontSize: 18,
-  },
-  tooltipMeta: {
-    color: '#CFC7B6',
+  footer: {
+    color: '#A8A29A',
     fontFamily: fonts.text,
     fontSize: 11,
-    lineHeight: 15,
+    fontStyle: 'italic',
+    lineHeight: 14,
     textAlign: 'center',
+    paddingHorizontal: 6,
   },
 });
