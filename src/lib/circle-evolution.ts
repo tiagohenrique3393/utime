@@ -269,3 +269,76 @@ export function formatEvolutionScore(value: number | null | undefined) {
     maximumFractionDigits: 1,
   }).format(score);
 }
+
+export function evolutionPeriodHeadline(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'EVOLUÇÃO NA SEMANA';
+  }
+  if (kind === 'mes') {
+    return 'EVOLUÇÃO NO MÊS';
+  }
+  return 'EVOLUÇÃO NO ANO';
+}
+
+export function evolutionVersusLabel(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'versus semana anterior';
+  }
+  if (kind === 'mes') {
+    return 'versus mês anterior';
+  }
+  return 'versus ano anterior';
+}
+
+export function evolutionPeriodNoun(kind: CirclePeriod) {
+  if (kind === 'semana') {
+    return 'semana';
+  }
+  if (kind === 'mes') {
+    return 'mês';
+  }
+  return 'ano';
+}
+
+export function formatEvolutionPercent(value: number) {
+  const rounded = Math.round(value * 10) / 10;
+  const sign = rounded > 0 ? '+' : rounded < 0 ? '−' : '';
+  const absolute = Math.abs(rounded);
+  return `${sign}${new Intl.NumberFormat('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(absolute)}%`;
+}
+
+export function evolutionStoryCopy(kind: CirclePeriod, comparison: EvolutionComparison) {
+  const state = evolutionComparisonState(comparison);
+  const noun = evolutionPeriodNoun(kind);
+  if (state === 'missing') {
+    return 'O comparativo só aparece quando existe um período equivalente confiável.';
+  }
+  if (state === 'zero-base') {
+    return `O ${noun} equivalente anterior não teve pontos; a variação percentual fica indisponível.`;
+  }
+  if (comparison.trend === 'same') {
+    return `Você manteve a mesma pontuação versus ${noun} anterior.`;
+  }
+  const amount = formatEvolutionDelta(Math.abs(comparison.delta)).replace(/^[-+−]/, '');
+  if (comparison.trend === 'up') {
+    return `Você somou ${amount} pontos a mais do que n${kind === 'ano' ? 'o' : 'a'} ${noun} anterior.`;
+  }
+  return `Você somou ${amount} pontos a menos do que n${kind === 'ano' ? 'o' : 'a'} ${noun} anterior.`;
+}
+
+export function evolutionGrowthCapsuleLabel(comparison: EvolutionComparison) {
+  const state = evolutionComparisonState(comparison);
+  if (state !== 'valid' || comparison.percent == null) {
+    return null;
+  }
+  if (comparison.trend === 'same') {
+    return 'ESTÁVEL · 0,0%';
+  }
+  if (comparison.trend === 'up') {
+    return `CRESCIMENTO DE ${formatEvolutionPercent(comparison.percent)}`;
+  }
+  return `QUEDA DE ${formatEvolutionPercent(comparison.percent)}`;
+}

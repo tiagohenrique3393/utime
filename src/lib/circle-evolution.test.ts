@@ -3,8 +3,13 @@ import {
   buildEvolutionPoints,
   compareEvolutionPeriods,
   evolutionComparisonState,
+  evolutionGrowthCapsuleLabel,
+  evolutionPeriodHeadline,
   evolutionPointHeadline,
+  evolutionStoryCopy,
+  evolutionVersusLabel,
   formatEvolutionDelta,
+  formatEvolutionPercent,
   formatEvolutionScore,
   lastAccumulatedEvolutionScore,
 } from '@/lib/circle-evolution';
@@ -132,5 +137,17 @@ assertEqual(evolutionPointHeadline('semana', week[4]!), '04/12/2026', 'headline 
 assertEqual(formatEvolutionDelta(12), '+12', 'delta formatado');
 assertEqual(formatEvolutionScore(1284), '1.284', 'score formatado com milhar');
 assertEqual(formatEvolutionScore(3295), '3.295', 'score anual formatado');
+assertEqual(evolutionPeriodHeadline('semana'), 'EVOLUÇÃO NA SEMANA', 'headline visual semana');
+assertEqual(evolutionPeriodHeadline('mes'), 'EVOLUÇÃO NO MÊS', 'headline visual mês');
+assertEqual(evolutionPeriodHeadline('ano'), 'EVOLUÇÃO NO ANO', 'headline visual ano');
+assertEqual(evolutionVersusLabel('semana'), 'versus semana anterior', 'versus semana');
+assertEqual(formatEvolutionPercent(0.9), '+0,9%', 'percentual formatado');
+assertEqual(
+  evolutionStoryCopy('semana', up),
+  'Você somou 12 pontos a mais do que na semana anterior.',
+  'story positiva',
+);
+assertEqual(evolutionGrowthCapsuleLabel(up), 'CRESCIMENTO DE +0,9%', 'cápsula crescimento');
+assertEqual(evolutionGrowthCapsuleLabel(zeroBase), null, 'cápsula ausente em base zero');
 
 console.log('circle-evolution-ok');

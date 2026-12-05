@@ -33,6 +33,10 @@ import {
   buildEvolutionPoints,
   compareEvolutionPeriods,
   evolutionComparisonState,
+  evolutionGrowthCapsuleLabel,
+  evolutionPeriodHeadline,
+  evolutionStoryCopy,
+  evolutionVersusLabel,
   formatEvolutionDelta,
   formatEvolutionScore,
   lastAccumulatedEvolutionScore,
@@ -71,8 +75,9 @@ const metal = {
   goldHot: '#F0D78C',
   silver: '#C5C8CE',
   bronze: '#C48A5A',
-  up: '#3DDC84',
-  down: '#E07A7A',
+  up: '#5CFF9A',
+  down: '#FF6B6B',
+  neutral: '#A8A29A',
 } as const;
 
 type HistoryTab = 'podios' | 'constancia' | 'evolucao';
@@ -690,51 +695,101 @@ export default function CircleHistoryScreen() {
               <Text style={styles.mineEyebrow}>SUA PONTUAÇÃO ATUAL</Text>
               <Text style={styles.evoRankValue}>{formatEvolutionScore(evolutionCardScore)}</Text>
               <Text style={styles.evoPointsLabel}>pontos</Text>
+              <View style={styles.scoreFlare} />
             </View>
             <View style={styles.evoDivider} />
             <View style={styles.evoDelta}>
-              <Text style={styles.mineEyebrow}>EVOLUÇÃO NO PERÍODO</Text>
+              <Text style={styles.mineEyebrow}>{evolutionPeriodHeadline(kind)}</Text>
               {selectedComparisonState === 'valid' ? (
                 <>
-                  <Text
-                    style={[
-                      styles.evoDeltaValue,
-                      {
-                        color:
+                  <View style={styles.evoDeltaRow}>
+                    <Text
+                      style={[
+                        styles.evoTrendArrow,
+                        {
+                          color:
+                            selectedComparison.trend === 'up'
+                              ? metal.up
+                              : selectedComparison.trend === 'down'
+                                ? metal.down
+                                : metal.neutral,
+                        },
+                      ]}>
+                      {selectedComparison.trend === 'up' ? '↗' : selectedComparison.trend === 'down' ? '↘' : '→'}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.evoDeltaValue,
+                        {
+                          color:
+                            selectedComparison.trend === 'up'
+                              ? metal.up
+                              : selectedComparison.trend === 'down'
+                                ? metal.down
+                                : metal.neutral,
+                        },
+                      ]}>
+                      {`${formatEvolutionDelta(selectedComparison.delta)} pontos`}
+                    </Text>
+                  </View>
+                  <Text style={styles.evoVersus}>{evolutionVersusLabel(kind)}</Text>
+                  <Text style={styles.evoDeltaHint}>{evolutionStoryCopy(kind, selectedComparison)}</Text>
+                  {evolutionGrowthCapsuleLabel(selectedComparison) ? (
+                    <View
+                      style={[
+                        styles.growthCapsule,
+                        {
+                          borderColor:
+                            selectedComparison.trend === 'up'
+                              ? 'rgba(92,255,154,0.55)'
+                              : selectedComparison.trend === 'down'
+                                ? 'rgba(255,107,107,0.55)'
+                                : 'rgba(168,162,154,0.45)',
+                          backgroundColor:
+                            selectedComparison.trend === 'up'
+                              ? 'rgba(20,48,32,0.92)'
+                              : selectedComparison.trend === 'down'
+                                ? 'rgba(48,20,20,0.92)'
+                                : 'rgba(28,28,28,0.92)',
+                        },
+                      ]}>
+                      <CircleMark
+                        name="chart"
+                        size={12}
+                        color={
                           selectedComparison.trend === 'up'
                             ? metal.up
                             : selectedComparison.trend === 'down'
                               ? metal.down
-                              : palette.textChampagne,
-                      },
-                    ]}>
-                    {`${selectedComparison.delta > 0 ? '+' : selectedComparison.delta < 0 ? '−' : ''}${formatEvolutionDelta(selectedComparison.delta).replace(/^[-+−]/, '')} pontos`}
-                  </Text>
-                  <Text style={styles.evoDeltaHint}>
-                    {`${selectedComparison.percent! > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
-                      minimumFractionDigits: 1,
-                      maximumFractionDigits: 1,
-                    }).format(selectedComparison.percent!)}% no mesmo intervalo`}
-                  </Text>
+                              : metal.neutral
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.growthCapsuleLabel,
+                          {
+                            color:
+                              selectedComparison.trend === 'up'
+                                ? metal.up
+                                : selectedComparison.trend === 'down'
+                                  ? metal.down
+                                  : metal.neutral,
+                          },
+                        ]}>
+                        {evolutionGrowthCapsuleLabel(selectedComparison)}
+                      </Text>
+                    </View>
+                  ) : null}
                 </>
               ) : (
                 <>
                   <Text style={[styles.evoDeltaValue, { color: '#E8D4AA' }]}>
                     {selectedComparisonState === 'zero-base' ? 'SEM PONTUAÇÃO ANTERIOR' : 'SEM COMPARAÇÃO'}
                   </Text>
-                  <Text style={styles.evoDeltaHint}>
-                    {selectedComparisonState === 'zero-base'
-                      ? 'O período equivalente anterior não teve pontos; a variação percentual fica indisponível.'
-                      : 'O comparativo só aparece quando existe um período equivalente confiável.'}
-                  </Text>
+                  <Text style={styles.evoVersus}>{evolutionVersusLabel(kind)}</Text>
+                  <Text style={styles.evoDeltaHint}>{evolutionStoryCopy(kind, selectedComparison)}</Text>
                 </>
               )}
-              {liveRank != null && onPodium(liveRank, liveScore) ? (
-                <View style={styles.podiumPill}>
-                  <CircleMark name="crown" size={12} />
-                  <Text style={styles.podiumPillLabel}>NO PÓDIO</Text>
-                </View>
-              ) : null}
             </View>
           </View>
 
@@ -760,29 +815,27 @@ export default function CircleHistoryScreen() {
                     ? metal.up
                     : delta.trend === 'down'
                       ? metal.down
-                      : delta.trend === 'same'
-                        ? '#A8A29A'
-                        : palette.textChampagne
+                      : metal.neutral
                   : '#E8D4AA';
               return (
                 <View key={item.id} style={styles.deltaCard}>
                   <Text style={styles.deltaCardTitle}>{item.label}</Text>
-                  <Text style={[styles.deltaCardValue, { color: tone }]}>
-                    {deltaState === 'valid'
-                      ? `${delta.delta > 0 ? '+' : delta.delta < 0 ? '−' : ''}${formatEvolutionDelta(delta.delta).replace(/^[-+−]/, '')} pontos`
-                      : deltaState === 'zero-base'
-                        ? 'Sem pontuação anterior'
-                        : 'Sem comparação'}
-                  </Text>
+                  <View style={styles.deltaCardValueRow}>
+                    {deltaState === 'valid' ? (
+                      <Text style={[styles.evoTrendArrowSmall, { color: tone }]}>
+                        {delta.trend === 'up' ? '↗' : delta.trend === 'down' ? '↘' : '→'}
+                      </Text>
+                    ) : null}
+                    <Text style={[styles.deltaCardValue, { color: tone }]}>
+                      {deltaState === 'valid'
+                        ? `${formatEvolutionDelta(delta.delta)} pontos`
+                        : deltaState === 'zero-base'
+                          ? 'Sem pontuação anterior'
+                          : 'Sem comparação'}
+                    </Text>
+                  </View>
                   <Text style={styles.deltaCardHint}>
-                    {deltaState === 'missing'
-                      ? 'Sem comparação'
-                      : deltaState === 'zero-base'
-                        ? 'Sem comparação'
-                        : `${(delta.percent ?? 0) > 0 ? '+' : ''}${new Intl.NumberFormat('pt-BR', {
-                            minimumFractionDigits: 1,
-                            maximumFractionDigits: 1,
-                          }).format(delta.percent ?? 0)}%`}
+                    {deltaState === 'valid' ? evolutionVersusLabel(item.id) : 'Sem comparação'}
                   </Text>
                 </View>
               );
@@ -793,6 +846,12 @@ export default function CircleHistoryScreen() {
             title="O QUE É EVOLUÇÃO?"
             body="Mostra seus pontos acumulados reais no período selecionado. O card superior e o último ponto do gráfico usam a mesma pontuação oficial do Círculo; os comparativos só aparecem quando existe um intervalo equivalente confiável."
           />
+          {liveRank != null && onPodium(liveRank, liveScore) ? (
+            <View style={styles.podiumPill}>
+              <CircleMark name="crown" size={12} />
+              <Text style={styles.podiumPillLabel}>NO PÓDIO NESTE PERÍODO</Text>
+            </View>
+          ) : null}
           <Text style={styles.filterHint}>{`${periodLabel(kind, start)} · ${scope === 'amigos' ? 'AMIGOS' : 'TODOS'}`}</Text>
         </View>
       ) : null}
@@ -807,42 +866,44 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start' },
   back: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   premium: {
-    minHeight: 26,
+    minHeight: 28,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: palette.champagne,
-    backgroundColor: 'rgba(14, 12, 9, 0.9)',
-    paddingHorizontal: 10,
+    borderColor: 'rgba(232,200,142,0.85)',
+    backgroundColor: 'rgba(28, 22, 14, 0.96)',
+    experimental_backgroundImage: 'linear-gradient(180deg, rgba(58,44,22,0.95) 0%, rgba(18,14,10,0.98) 100%)',
+    paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: '0 0 12px rgba(232,200,142,0.28)',
   },
-  premiumLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.6 },
+  premiumLabel: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.7 },
   headCopy: { flex: 1, alignItems: 'center' },
   title: {
     color: palette.text,
     fontFamily: fonts.display,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: 1.2,
+    fontSize: 30,
+    lineHeight: 34,
+    letterSpacing: 1.3,
     textAlign: 'center',
-    textShadowColor: 'rgba(232,200,142,0.35)',
-    textShadowRadius: 12,
+    textShadowColor: 'rgba(232,200,142,0.4)',
+    textShadowRadius: 14,
   },
-  subtitle: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1.1, textAlign: 'center' },
+  subtitle: { marginTop: 4, color: metal.goldHot, fontFamily: fonts.display, fontSize: 11, letterSpacing: 1.2, textAlign: 'center' },
   range: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   arrow: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   rangeLabel: {
     flex: 1,
-    color: palette.textChampagne,
+    color: metal.goldHot,
     fontFamily: fonts.display,
     fontSize: 13,
-    letterSpacing: 0.8,
+    letterSpacing: 0.85,
     textAlign: 'center',
   },
   tabs: { marginTop: 16, flexDirection: 'row', gap: 8 },
   tab: {
     flex: 1,
-    minHeight: 38,
+    minHeight: 40,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(164,161,154,0.34)',
@@ -853,8 +914,9 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   tabOn: {
-    borderColor: palette.champagne,
-    backgroundColor: '#16130F',
+    borderColor: 'rgba(232,200,142,0.92)',
+    backgroundColor: '#17140F',
+    boxShadow: '0 0 14px rgba(232,200,142,0.22)',
   },
   tabLabel: {
     color: palette.muted,
@@ -864,7 +926,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-  tabLabelOn: { color: palette.textChampagne },
+  tabLabelOn: { color: metal.goldHot },
   segments: {
     marginTop: 12,
     flexDirection: 'row',
@@ -872,7 +934,7 @@ const styles = StyleSheet.create({
   },
   segment: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 38,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: 'rgba(164,161,154,0.34)',
@@ -882,8 +944,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   segmentOn: {
-    borderColor: palette.champagne,
-    backgroundColor: '#16130F',
+    borderColor: 'rgba(232,200,142,0.92)',
+    backgroundColor: '#1A150F',
+    experimental_backgroundImage: 'linear-gradient(180deg, rgba(48,38,22,0.95) 0%, rgba(22,18,12,0.98) 100%)',
+    boxShadow: '0 0 12px rgba(232,200,142,0.2)',
   },
   segmentLabel: {
     color: palette.muted,
@@ -893,11 +957,11 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     includeFontPadding: false,
   },
-  segmentLabelOn: { color: palette.textChampagne },
+  segmentLabelOn: { color: metal.goldHot },
   scopeRow: { marginTop: 10, flexDirection: 'row', gap: 8 },
   scopeChip: {
     flex: 1,
-    minHeight: 34,
+    minHeight: 36,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(164,161,154,0.34)',
@@ -907,11 +971,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   scopeChipOn: {
-    borderColor: palette.champagne,
-    backgroundColor: '#16130F',
+    borderColor: 'rgba(232,200,142,0.92)',
+    backgroundColor: '#17140F',
+    boxShadow: '0 0 12px rgba(232,200,142,0.18)',
   },
   scopeLabel: { color: palette.muted, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
-  scopeLabelOn: { color: palette.textChampagne },
+  scopeLabelOn: { color: metal.goldHot },
   notice: { marginTop: 14, color: palette.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
   retry: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
   retryLabel: { color: palette.textChampagne, fontFamily: fonts.text, fontSize: 13 },
@@ -1092,62 +1157,101 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'stretch',
     gap: 0,
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(10, 10, 12, 0.9)',
-    paddingVertical: 14,
+    borderColor: 'rgba(232,200,142,0.62)',
+    backgroundColor: 'rgba(8, 8, 10, 0.94)',
+    paddingVertical: 16,
     paddingHorizontal: 4,
+    boxShadow: '0 0 22px rgba(232,200,142,0.18)',
   },
-  evoRank: { flex: 1, paddingHorizontal: 12 },
+  evoRank: { flex: 1, paddingHorizontal: 12, justifyContent: 'center' },
   evoDivider: {
     width: StyleSheet.hairlineWidth,
     alignSelf: 'stretch',
-    backgroundColor: 'rgba(232,200,142,0.3)',
-    marginVertical: 2,
+    backgroundColor: 'rgba(232,200,142,0.38)',
+    marginVertical: 4,
   },
-  evoRankValue: { marginTop: 4, color: palette.textChampagne, fontFamily: fonts.display, fontSize: 36, lineHeight: 40 },
-  evoPointsLabel: { marginTop: -2, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
-  evoDelta: { flex: 1.2, alignItems: 'flex-start', paddingHorizontal: 12 },
-  evoDeltaValue: { marginTop: 4, fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.4 },
-  evoDeltaHint: { marginTop: 4, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  evoRankValue: {
+    marginTop: 6,
+    color: metal.goldHot,
+    fontFamily: fonts.display,
+    fontSize: 40,
+    lineHeight: 42,
+    letterSpacing: 0.4,
+    textShadowColor: 'rgba(240,215,140,0.45)',
+    textShadowRadius: 14,
+  },
+  evoPointsLabel: { marginTop: 0, color: '#E8E0D0', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
+  scoreFlare: {
+    marginTop: 10,
+    height: 2,
+    width: '78%',
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,220,120,0.55)',
+    boxShadow: '0 0 18px rgba(255,220,120,0.55)',
+  },
+  evoDelta: { flex: 1.25, alignItems: 'flex-start', paddingHorizontal: 12, gap: 4 },
+  evoDeltaRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
+  evoTrendArrow: { fontFamily: fonts.display, fontSize: 18, lineHeight: 20 },
+  evoTrendArrowSmall: { fontFamily: fonts.display, fontSize: 13, lineHeight: 15 },
+  evoDeltaValue: { fontFamily: fonts.display, fontSize: 18, letterSpacing: 0.3, lineHeight: 22 },
+  evoVersus: { color: '#B8B0A4', fontFamily: fonts.text, fontSize: 11, lineHeight: 14 },
+  evoDeltaHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
+  growthCapsule: {
+    marginTop: 6,
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  growthCapsuleLabel: {
+    fontFamily: fonts.display,
+    fontSize: 10,
+    letterSpacing: 0.55,
+    lineHeight: 12,
+  },
   mineEyebrow: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
   podiumPill: {
-    marginTop: 8,
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: palette.champagne,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   podiumPillLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.6 },
   chartCard: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
-    backgroundColor: 'rgba(4, 4, 6, 0.94)',
+    borderColor: 'rgba(232,200,142,0.62)',
+    backgroundColor: 'rgba(4, 4, 6, 0.96)',
     paddingHorizontal: 10,
-    paddingTop: 12,
-    paddingBottom: 10,
-    boxShadow: '0 0 16px rgba(232, 200, 142, 0.16)',
+    paddingTop: 14,
+    paddingBottom: 12,
+    boxShadow: '0 0 20px rgba(232, 200, 142, 0.2)',
   },
   chartTitle: {
-    marginBottom: 8,
+    marginBottom: 10,
     color: palette.text,
     fontFamily: fonts.display,
     fontSize: 12,
-    letterSpacing: 1,
+    letterSpacing: 1.1,
     textAlign: 'center',
   },
   chartBuilding: { marginTop: 8, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15, textAlign: 'center' },
   deltaSectionLabel: {
-    color: '#C4BEB6',
+    color: '#D8D0C4',
     fontFamily: fonts.display,
     fontSize: 10,
-    letterSpacing: 0.8,
+    letterSpacing: 0.9,
     textAlign: 'center',
   },
   deltaCards: { flexDirection: 'row', gap: 8 },
@@ -1155,14 +1259,16 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: palette.lineStrong,
+    borderColor: 'rgba(232,200,142,0.55)',
     backgroundColor: '#09090B',
     paddingVertical: 12,
     paddingHorizontal: 6,
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
+    boxShadow: '0 0 12px rgba(232,200,142,0.12)',
   },
   deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
+  deltaCardValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, flexWrap: 'wrap' },
   deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center', lineHeight: 15 },
   deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center', lineHeight: 13 },
   bottomPad: { height: 88 },
