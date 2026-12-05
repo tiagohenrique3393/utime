@@ -19,6 +19,8 @@ import {
   formatEvolutionPercent,
   formatEvolutionScore,
   lastAccumulatedEvolutionScore,
+  lastEvolutionSubdivisionGain,
+  monthEvolutionAxisX,
 } from '@/lib/circle-evolution';
 import { trajectoryBuckets } from '@/lib/circle-trajectory';
 
@@ -124,20 +126,77 @@ const december = buildEvolutionPoints({
   buckets: decBuckets,
   series: [{ key: '2026-12-w1', label: '1ª SEM', asOf: '2026-12-04', rank: 1, score: 200 }],
   today: '2026-12-04',
-  officialScore: 265,
+  officialScore: 327.5,
+  priorSubdivisionGain: 452.5,
 });
 assertEqual(decBuckets.length, 4, 'eixo do mês mantém S1–S4');
-assertEqual(december[0]?.score, 265, 'S1 único sincroniza com board oficial');
-assertEqual(december[0]?.delta, null, 'único ponto: Semana inicial');
+assertEqual(december[0]?.score, 327.5, 'S1 único sincroniza com board oficial');
+assertEqual(december[0]?.gain, 327.5, 'S1 conquistou 327,5 (âncora 0 não entra no gain)');
+assertEqual(december[0]?.delta, -125, 'S1 etiqueta = 327,5 − 452,5 (semana mês anterior)');
 assertEqual(december[1]?.score, null, 'S2 futuro permanece vazio');
 assertEqual(december[2]?.score, null, 'S3 futuro permanece vazio');
 assertEqual(december[3]?.score, null, 'S4 futuro permanece vazio');
-assertEqual(lastAccumulatedEvolutionScore(december), 265, 'card dezembro = último acumulado');
+assertEqual(lastAccumulatedEvolutionScore(december), 327.5, 'card dezembro = último acumulado');
 assertEqual(
   december.filter((point) => point.score != null).length,
   1,
   'dezembro parcial tem exatamente 1 ponto válido',
 );
+
+// Sem priorSubdivisionGain → Semana inicial (delta null); zero visual não afeta.
+const decemberNoPrior = buildEvolutionPoints({
+  kind: 'mes',
+  buckets: decBuckets,
+  series: [{ key: '2026-12-w1', label: '1ª SEM', asOf: '2026-12-04', rank: 1, score: 327.5 }],
+  today: '2026-12-04',
+  officialScore: 327.5,
+});
+assertEqual(decemberNoPrior[0]?.delta, null, 'sem histórico semanal anterior: Semana inicial');
+assertEqual(lastAccumulatedEvolutionScore(decemberNoPrior), 327.5, 'card intacto sem prior');
+
+// Layout mensal: origem X ≠ Semana 1; linha termina em Semana 1 (não avança para S2).
+const axis = monthEvolutionAxisX({ weekCount: 4, chartWidth: 332, padLeft: 40, padRight: 18 });
+assertEqual(axis.originX, 40, 'origem visual no padLeft');
+assertEqual(axis.weekX(0) > axis.originX, true, 'Semana 1 à direita da origem');
+assertEqual(axis.weekX(0), 40 + axis.stepX, 'Semana 1 = origem + 1 passo');
+assertEqual(axis.weekX(1), 40 + axis.stepX * 2, 'Semana 2 = origem + 2 passos (não recebe o 1º score)');
+assertEqual(axis.weekX(3), 40 + axis.stepX * 4, 'Semana 4 no fim do eixo');
+
+// Semana sem novos pontos = horizontal (gain 0); sem crescimento artificial.
+const flatWeek = buildEvolutionPoints({
+  kind: 'mes',
+  buckets: [
+    { key: '2026-11-w1', label: 'S1', asOf: '2026-11-07' },
+    { key: '2026-11-w8', label: 'S2', asOf: '2026-11-14' },
+    { key: '2026-11-w15', label: 'S3', asOf: '2026-11-21' },
+    { key: '2026-11-w22', label: 'S4', asOf: '2026-11-30' },
+  ],
+  series: [
+    { key: '2026-11-w1', label: 'S1', asOf: '2026-11-07', rank: 1, score: 400 },
+    { key: '2026-11-w8', label: 'S2', asOf: '2026-11-14', rank: 1, score: 400 },
+  ],
+  today: '2026-11-14',
+  officialScore: 400,
+});
+assertEqual(flatWeek[1]?.gain, 0, 'semana sem novos pontos: gain 0 (horizontal)');
+assertEqual(flatWeek[1]?.delta, -400, 'etiqueta = 0 − 400');
+assertEqual(flatWeek[2]?.score, null, 'S3 futuro vazio');
+assertEqual(lastEvolutionSubdivisionGain(flatWeek), 0, 'último gain da série plana');
+
+// priorSubdivisionGain só aplica no mês — semana ignora.
+const weekIgnoresPrior = buildEvolutionPoints({
+  kind: 'semana',
+  buckets: [
+    { key: '2026-12-01', label: 'SEG', asOf: '2026-12-01' },
+    { key: '2026-12-02', label: 'TER', asOf: '2026-12-02' },
+  ],
+  series: [{ key: '2026-12-01', label: 'SEG', asOf: '2026-12-01', rank: 1, score: 50 }],
+  today: '2026-12-01',
+  officialScore: 50,
+  priorSubdivisionGain: 999,
+});
+assertEqual(weekIgnoresPrior[0]?.delta, null, 'semana ignora priorSubdivisionGain');
+assertEqual(lastAccumulatedEvolutionScore(weekIgnoresPrior), 50, 'semana: card = último ponto');
 
 // Ano: Nov 1200 / Dez 327.5 → etiqueta −872.5 (não +327.5).
 const yearBuckets = trajectoryBuckets('ano', '2026-01-01', '2026-12-04');

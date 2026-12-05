@@ -14,6 +14,7 @@ import {
   formatEvolutionAxisTick,
   formatEvolutionDelta,
   formatEvolutionScore,
+  monthEvolutionAxisX,
   type EvolutionPoint,
 } from '@/lib/circle-evolution';
 
@@ -75,6 +76,11 @@ function placeCallout(point: { x: number; y: number }, index: number, total: num
   return { left, top, width: labelWidth };
 }
 
+function scoreY(score: number, topValue: number) {
+  const ratio = topValue <= 0 ? 0 : score / topValue;
+  return height - padBottom - ratio * (height - padTop - padBottom);
+}
+
 export function CircleEvolutionPointsChart({
   period,
   points,
@@ -100,18 +106,34 @@ export function CircleEvolutionPointsChart({
     const maxValue = Math.max(10, ...points.map((point) => point.score ?? 0));
     const ticks = evolutionYAxisTicks(maxValue);
     const topValue = ticks[ticks.length - 1] ?? maxValue;
+    const monthAxis =
+      period === 'mes'
+        ? monthEvolutionAxisX({ weekCount: points.length, chartWidth: width, padLeft, padRight })
+        : null;
     const stepX = points.length <= 1 ? 0 : (width - padLeft - padRight) / (points.length - 1);
+
     const coords = points.map((point, index) => {
       if (point.score == null) {
         return null;
       }
-      const x = points.length <= 1 ? width / 2 : padLeft + stepX * index;
-      const ratio = topValue <= 0 ? 0 : point.score / topValue;
-      const y = height - padBottom - ratio * (height - padTop - padBottom);
+      const x = monthAxis
+        ? monthAxis.weekX(index)
+        : points.length <= 1
+          ? width / 2
+          : padLeft + stepX * index;
+      const y = scoreY(point.score, topValue);
       return { x, y, point, index };
     });
-    return { coords, ticks, topValue };
-  }, [points]);
+
+    // Mês: âncora visual 0 à esquerda de Semana 1 — só apresentação, sem marcador/cálculo.
+    const hasRealScore = coords.some((item) => item != null && (item.point.score ?? 0) > 0);
+    const visualOrigin =
+      monthAxis && hasRealScore
+        ? { x: monthAxis.originX, y: scoreY(0, topValue), isOrigin: true as const }
+        : null;
+
+    return { coords, ticks, topValue, monthAxis, stepX, visualOrigin };
+  }, [period, points]);
 
   const active =
     plotted.coords[selectedIndex] ??
@@ -133,15 +155,17 @@ export function CircleEvolutionPointsChart({
     );
   }
 
-  const line = linearPath(realPoints);
-  const area = areaPath(realPoints);
+  // Trajetória desenhada: origem visual (mês) + pontos reais — nunca ponto isolado com score>0.
+  const drawPoints: { x: number; y: number }[] = plotted.visualOrigin
+    ? [plotted.visualOrigin, ...realPoints]
+    : realPoints;
+  const line = linearPath(drawPoints);
+  const area = areaPath(drawPoints);
   const lastPoint = realPoints[realPoints.length - 1]!;
-  const singlePoint = realPoints.length === 1;
   const versusLabel = evolutionSubdivisionVersusLabel(period);
   const calloutPlacement = active ? placeCallout(active, active.index, points.length) : null;
-  const activeIsFirst = active?.index === 0;
   const activeDelta = active?.point.delta;
-  const showDelta = !activeIsFirst && activeDelta != null;
+  const showDelta = activeDelta != null;
 
   return (
     <View style={styles.wrap}>
@@ -158,8 +182,7 @@ export function CircleEvolutionPointsChart({
           </Defs>
 
           {plotted.ticks.map((tick) => {
-            const ratio = plotted.topValue <= 0 ? 0 : tick / plotted.topValue;
-            const y = height - padBottom - ratio * (height - padTop - padBottom);
+            const y = scoreY(tick, plotted.topValue);
             return (
               <G key={`tick-${tick}`}>
                 <Line
@@ -184,8 +207,8 @@ export function CircleEvolutionPointsChart({
             );
           })}
 
-          {realPoints.length >= 2 ? <Path d={area} fill="url(#utimeEvolutionFill)" /> : null}
-          {realPoints.length > 1 ? (
+          {drawPoints.length >= 2 ? <Path d={area} fill="url(#utimeEvolutionFill)" /> : null}
+          {drawPoints.length > 1 ? (
             <>
               {/* Brilho discreto — sem neon intenso */}
               <Path d={line} stroke="rgba(255,215,101,0.18)" strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
@@ -193,12 +216,16 @@ export function CircleEvolutionPointsChart({
             </>
           ) : null}
 
+          {/* Marcadores só nos pontos registrados — âncora 0 sem bolinha. */}
           {realPoints.map(({ x, y, index }) => {
             const activePoint = active?.index === index;
             const finalPoint = index === lastPoint.index;
-            const radius = finalPoint || activePoint ? (singlePoint ? 5.2 : 4.4) : 3.2;
+            const radius = finalPoint || activePoint ? 4.4 : 3.2;
             return (
               <G key={`wrap-${index}`}>
+                {finalPoint ? (
+                  <Circle cx={x} cy={y} r={radius + 5} fill="rgba(255, 215, 101, 0.16)" />
+                ) : null}
                 <Circle
                   cx={x}
                   cy={y}
@@ -212,7 +239,11 @@ export function CircleEvolutionPointsChart({
           })}
 
           {points.map((point, index) => {
-            const x = points.length <= 1 ? width / 2 : padLeft + ((width - padLeft - padRight) / (points.length - 1)) * index;
+            const x = plotted.monthAxis
+              ? plotted.monthAxis.weekX(index)
+              : points.length <= 1
+                ? width / 2
+                : padLeft + plotted.stepX * index;
             const activeLabel = active?.index === index;
             return (
               <SvgText
@@ -241,7 +272,7 @@ export function CircleEvolutionPointsChart({
           ))}
         </View>
 
-        {/* Callout vertical único perto do ponto selecionado / último válido — sem header L/R. */}
+        {/* Callout vertical no padrão semanal: score + pill +/- + versus — sem caixa/borda externa. */}
         {active && calloutPlacement ? (
           <View
             pointerEvents="none"
@@ -254,9 +285,7 @@ export function CircleEvolutionPointsChart({
               },
             ]}>
             <Text style={styles.calloutScore}>{`${formatEvolutionScore(active.point.score)} pts`}</Text>
-            {activeIsFirst || !showDelta ? (
-              <Text style={styles.calloutInitial}>{evolutionInitialBucketLabel(period)}</Text>
-            ) : (
+            {showDelta ? (
               <>
                 <View
                   style={[
@@ -272,6 +301,8 @@ export function CircleEvolutionPointsChart({
                 </View>
                 <Text style={styles.calloutVersus}>{versusLabel}</Text>
               </>
+            ) : (
+              <Text style={styles.calloutInitial}>{evolutionInitialBucketLabel(period)}</Text>
             )}
           </View>
         ) : null}

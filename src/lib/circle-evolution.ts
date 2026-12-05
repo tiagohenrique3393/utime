@@ -67,7 +67,7 @@ function round1(value: number) {
 }
 
 /** Preenche gain (conquistados) e delta (variação entre conquistas consecutivas). */
-function applySubdivisionMetrics(points: EvolutionPoint[]) {
+function applySubdivisionMetrics(points: EvolutionPoint[], priorSubdivisionGain?: number | null) {
   for (let index = 0; index < points.length; index += 1) {
     const point = points[index];
     if (!point) {
@@ -80,7 +80,13 @@ function applySubdivisionMetrics(points: EvolutionPoint[]) {
     }
     if (index === 0) {
       point.gain = point.score;
-      point.delta = null;
+      // 1ª subdivisão: compara com ganho anterior externo (ex.: última semana do mês passado).
+      // Âncora visual 0 do gráfico NÃO entra aqui.
+      if (priorSubdivisionGain != null && Number.isFinite(priorSubdivisionGain)) {
+        point.delta = round1(point.gain - priorSubdivisionGain);
+      } else {
+        point.delta = null;
+      }
       continue;
     }
     const previous = points[index - 1];
@@ -105,9 +111,15 @@ export function buildEvolutionPoints(input: {
   series: readonly CircleTrajectoryRow[];
   today: string;
   officialScore: number;
+  /**
+   * Só para MÊS (1ª semana): pontos conquistados na última semana do mês anterior.
+   * Não altera scores/acumulados; só a etiqueta interna. Semana/ano ignoram.
+   */
+  priorSubdivisionGain?: number | null;
 }) {
   const byKey = new Map(input.series.map((row) => [row.key, row]));
   const byAsOf = new Map(input.series.map((row) => [row.asOf, row]));
+  const priorGain = input.kind === 'mes' ? input.priorSubdivisionGain : undefined;
 
   const aligned: EvolutionPoint[] = input.buckets.map((bucket) => {
     if (bucket.asOf > input.today) {
@@ -133,7 +145,7 @@ export function buildEvolutionPoints(input: {
     } satisfies EvolutionPoint;
   });
 
-  applySubdivisionMetrics(aligned);
+  applySubdivisionMetrics(aligned, priorGain);
 
   // Último ponto acumulado = mesma fonte oficial do board (sem score local paralelo).
   for (let index = aligned.length - 1; index >= 0; index -= 1) {
@@ -142,7 +154,7 @@ export function buildEvolutionPoints(input: {
       continue;
     }
     point.score = round1(input.officialScore);
-    applySubdivisionMetrics(aligned);
+    applySubdivisionMetrics(aligned, priorGain);
     break;
   }
 
@@ -158,6 +170,39 @@ export function lastAccumulatedEvolutionScore(points: readonly EvolutionPoint[])
     }
   }
   return null;
+}
+
+/** Último ganho de subdivisão válido (ex.: S4 do mês anterior para etiqueta da S1). */
+export function lastEvolutionSubdivisionGain(points: readonly EvolutionPoint[]) {
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const gain = points[index]?.gain;
+    if (gain != null && Number.isFinite(gain)) {
+      return Math.round(gain * 10) / 10;
+    }
+  }
+  return null;
+}
+
+/**
+ * Layout do eixo mensal: origem visual 0 à esquerda ≠ Semana 1.
+ * Retorna X da âncora e das semanas 1..N (não persiste ponto zero).
+ */
+export function monthEvolutionAxisX(input: {
+  weekCount: number;
+  chartWidth: number;
+  padLeft: number;
+  padRight: number;
+}) {
+  const { weekCount, chartWidth, padLeft, padRight } = input;
+  const span = Math.max(0, chartWidth - padLeft - padRight);
+  const stepX = weekCount <= 0 ? 0 : span / weekCount;
+  return {
+    originX: padLeft,
+    stepX,
+    weekX(index: number) {
+      return padLeft + stepX * (index + 1);
+    },
+  };
 }
 
 function daySpan(start: string, endExclusive: string) {

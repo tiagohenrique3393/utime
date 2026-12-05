@@ -69,14 +69,21 @@ const monthPoints = buildEvolutionPoints({
 const monthCardScore = lastAccumulatedEvolutionScore(monthPoints) ?? monthOfficial;
 const monthComparison = compareEvolutionPeriods(monthCardScore, 1545);
 
-/** Mês com 1 ponto — Semana inicial, sem fill de área, sem futuros. */
+/**
+ * Mês com 1 ponto (dez/2026 parcial): trajetória visual 0→327,5 na Semana 1.
+ * Etiqueta vs última semana de novembro (452,5 conquistados) → −125.
+ * Card superior permanece vs mês anterior (independente).
+ */
+const singleMonthOfficial = 327.5;
 const singleMonthPoints = buildEvolutionPoints({
   kind: 'mes',
   buckets: trajectoryBuckets('mes', '2026-12-01', '2026-12-04'),
-  series: [{ key: '2026-12-w1', label: '1ª SEM', asOf: '2026-12-04', rank: 1, score: 265 }],
+  series: [{ key: '2026-12-w1', label: '1ª SEM', asOf: '2026-12-04', rank: 1, score: 327.5 }],
   today: '2026-12-04',
-  officialScore: 265,
+  officialScore: singleMonthOfficial,
+  priorSubdivisionGain: 452.5,
 });
+const singleMonthComparison = compareEvolutionPeriods(singleMonthOfficial, 452.5);
 
 /**
  * Ano: Nov ganhou 1200, Dez ganhou 327.5 → etiqueta −872.5 (não +327.5).
@@ -183,7 +190,7 @@ export default function CirculoEvolucaoPreviewScreen() {
   return (
     <AppScreen width="narrow" backgroundColor="#050505" backdrop={<CirclePlanet cinematic />}>
       <Text style={styles.title}>EVOLUÇÃO</Text>
-      <Text style={styles.subtitle}>CÍRCULO · CALLOUT + MATEMÁTICA DEFINITIVA</Text>
+      <Text style={styles.subtitle}>CÍRCULO · TRAJETÓRIA MENSAL DEFINITIVA</Text>
 
       <View style={styles.periodBar}>
         {(['SEMANA', 'MÊS', 'ANO'] as const).map((label, index) => (
@@ -215,8 +222,8 @@ export default function CirculoEvolucaoPreviewScreen() {
         <CircleEvolutionPointsChart points={monthPoints} period="mes" />
       </View>
 
-      <Text style={styles.sectionLabel}>MÊS · 1 PONTO (Semana inicial)</Text>
-      <ScoreCard kind="mes" score={265} comparison={compareEvolutionPeriods(265, null)} />
+      <Text style={styles.sectionLabel}>MÊS · 1 SEMANA (0→327,5 · etiqueta −125 vs sem. ant.)</Text>
+      <ScoreCard kind="mes" score={singleMonthOfficial} comparison={singleMonthComparison} />
       <View style={styles.chartCard}>
         <Text style={styles.chartTitle}>SUA EVOLUÇÃO DE PONTOS</Text>
         <CircleEvolutionPointsChart points={singleMonthPoints} period="mes" />

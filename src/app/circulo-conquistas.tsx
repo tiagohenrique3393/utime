@@ -17,7 +17,7 @@ import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { useAccountPlan } from '@/lib/account-plan';
 import { getSessionUserId } from '@/lib/accounts';
-import { periodLabel, periodStart, scoreCompletions, shiftPeriod, type CirclePeriod, type CircleRelevance, type RankCompletion } from '@/lib/circle';
+import { periodEnd, periodLabel, periodStart, scoreCompletions, shiftPeriod, type CirclePeriod, type CircleRelevance, type RankCompletion } from '@/lib/circle';
 import {
   circleErrorMessage,
   fetchCircleBoard,
@@ -39,6 +39,7 @@ import {
   formatEvolutionDelta,
   formatEvolutionScore,
   lastAccumulatedEvolutionScore,
+  lastEvolutionSubdivisionGain,
   type EvolutionComparison,
   type EvolutionPoint,
 } from '@/lib/circle-evolution';
@@ -336,12 +337,41 @@ export default function CircleHistoryScreen() {
         }
 
         if (tab === 'evolucao') {
+          let priorSubdivisionGain: number | null = null;
+          // Mês: etiqueta da 1ª semana pode comparar com a última semana do mês anterior.
+          if (kind === 'mes') {
+            try {
+              const previousStart = shiftPeriod('mes', selectedStart, -1);
+              const previousEnd = shiftDateKey(periodEnd('mes', previousStart), -1);
+              const previousBuckets = trajectoryBuckets('mes', previousStart, previousEnd);
+              const previousSeries = await fetchCircleTrajectory('mes', previousStart, trajScope);
+              const previousOfficial =
+                previousSeries.reduce<number | null>((best, row) => {
+                  const score = Number(row.score);
+                  if (!Number.isFinite(score)) {
+                    return best;
+                  }
+                  return best == null || score > best ? Math.round(score * 10) / 10 : best;
+                }, null) ?? 0;
+              const previousPoints = buildEvolutionPoints({
+                kind: 'mes',
+                buckets: previousBuckets,
+                series: previousSeries,
+                today: previousEnd,
+                officialScore: previousOfficial,
+              });
+              priorSubdivisionGain = lastEvolutionSubdivisionGain(previousPoints);
+            } catch {
+              priorSubdivisionGain = null;
+            }
+          }
           const built = buildEvolutionPoints({
             kind,
             buckets,
             series,
             today,
             officialScore: liveBoardScore,
+            priorSubdivisionGain,
           });
           setEvolutionPoints(built);
           setBuilding(built.every((point) => point.score == null));
