@@ -9,8 +9,19 @@ export type EvolutionPoint = {
   label: string;
   asOf: string;
   rangeLabel: string;
+  /** Total acumulado até o bucket (eixo Y do gráfico). */
   score: number | null;
+  /**
+   * Pontos conquistados neste intervalo (= score − score do bucket anterior).
+   * No 1º bucket válido, gain = score (partida do zero no período).
+   */
   gain: number | null;
+  /**
+   * Etiqueta interna do gráfico: gain atual − gain do intervalo anterior.
+   * null no 1º bucket (sem comparação) ou quando falta vizinho válido.
+   * NÃO confundir com o card superior (período × período).
+   */
+  delta: number | null;
 };
 
 export type EvolutionComparison = {
@@ -51,6 +62,43 @@ function rowScore(row: CircleTrajectoryRow | undefined) {
   return Number.isFinite(score) ? Math.round(score * 10) / 10 : null;
 }
 
+function round1(value: number) {
+  return Math.round(value * 10) / 10;
+}
+
+/** Preenche gain (conquistados) e delta (variação entre conquistas consecutivas). */
+function applySubdivisionMetrics(points: EvolutionPoint[]) {
+  for (let index = 0; index < points.length; index += 1) {
+    const point = points[index];
+    if (!point) {
+      continue;
+    }
+    if (point.score == null) {
+      point.gain = null;
+      point.delta = null;
+      continue;
+    }
+    if (index === 0) {
+      point.gain = point.score;
+      point.delta = null;
+      continue;
+    }
+    const previous = points[index - 1];
+    if (!previous || previous.score == null) {
+      point.gain = point.score;
+      point.delta = null;
+      continue;
+    }
+    point.gain = round1(point.score - previous.score);
+    if (previous.gain == null) {
+      point.delta = null;
+    } else {
+      // Etiqueta = conquistados(atual) − conquistados(anterior) — NÃO acumulado−acumulado.
+      point.delta = round1(point.gain - previous.gain);
+    }
+  }
+}
+
 export function buildEvolutionPoints(input: {
   kind: CirclePeriod;
   buckets: readonly TrajectoryBucket[];
@@ -70,6 +118,7 @@ export function buildEvolutionPoints(input: {
         rangeLabel: monthRangeLabel(input.kind, bucket),
         score: null,
         gain: null,
+        delta: null,
       } satisfies EvolutionPoint;
     }
     const row = byKey.get(bucket.key) ?? byAsOf.get(bucket.asOf);
@@ -80,25 +129,11 @@ export function buildEvolutionPoints(input: {
       rangeLabel: monthRangeLabel(input.kind, bucket),
       score: rowScore(row) ?? 0,
       gain: null,
+      delta: null,
     } satisfies EvolutionPoint;
   });
 
-  for (let index = 0; index < aligned.length; index += 1) {
-    const point = aligned[index];
-    if (!point || point.score == null) {
-      continue;
-    }
-    if (index === 0) {
-      point.gain = point.score;
-      continue;
-    }
-    const previous = aligned[index - 1];
-    if (!previous || previous.score == null) {
-      point.gain = point.score;
-      continue;
-    }
-    point.gain = Math.round((point.score - previous.score) * 10) / 10;
-  }
+  applySubdivisionMetrics(aligned);
 
   // Último ponto acumulado = mesma fonte oficial do board (sem score local paralelo).
   for (let index = aligned.length - 1; index >= 0; index -= 1) {
@@ -106,9 +141,8 @@ export function buildEvolutionPoints(input: {
     if (!point || point.score == null) {
       continue;
     }
-    point.score = Math.round(input.officialScore * 10) / 10;
-    const previous = index > 0 ? aligned[index - 1] : null;
-    point.gain = Math.round((point.score - (previous?.score ?? 0)) * 10) / 10;
+    point.score = round1(input.officialScore);
+    applySubdivisionMetrics(aligned);
     break;
   }
 
@@ -298,6 +332,24 @@ export function evolutionInitialBucketLabel(kind: CirclePeriod) {
     return 'Semana inicial';
   }
   return 'Mês inicial';
+}
+
+/**
+ * Escala Y com 4 ticks uniformes e passo “bonito” (0 / 150 / 300 / 450, 0 / 6 mil…).
+ * Garante que maxValue caiba no topo.
+ */
+export function evolutionYAxisTicks(maxValue: number) {
+  const target = Math.max(10, maxValue);
+  const rough = target / 3;
+  const magnitude = Math.pow(10, Math.floor(Math.log10(rough)));
+  const niches = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const candidates = [...niches.map((n) => n * magnitude), ...niches.map((n) => n * magnitude * 10), ...niches.map((n) => n * (magnitude / 10 || 1))].filter(
+    (step) => Number.isFinite(step) && step > 0,
+  );
+  candidates.sort((a, b) => a - b);
+  const step = candidates.find((candidate) => candidate * 3 >= target) ?? Math.ceil(target / 3);
+  const top = step * 3;
+  return [0, round1(step), round1(step * 2), round1(top)];
 }
 
 export function formatEvolutionDelta(value: number) {

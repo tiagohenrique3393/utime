@@ -10,6 +10,7 @@ import {
   evolutionChartSubtitle,
   evolutionInitialBucketLabel,
   evolutionSubdivisionVersusLabel,
+  evolutionYAxisTicks,
   formatEvolutionAxisTick,
   formatEvolutionDelta,
   formatEvolutionScore,
@@ -17,11 +18,11 @@ import {
 } from '@/lib/circle-evolution';
 
 const width = 332;
-const height = 196;
+const height = 210;
 const padLeft = 40;
-const padRight = 16;
-const padTop = 28;
-const padBottom = 34;
+const padRight = 18;
+const padTop = 56;
+const padBottom = 36;
 
 const tone = {
   up: '#5CFF9A',
@@ -31,9 +32,11 @@ const tone = {
   gold: '#FFD765',
   goldHot: '#FFECA8',
   white: '#FFF8EA',
+  ink: '#0B0B0B',
 } as const;
 
-function monotonePath(points: { x: number; y: number }[]) {
+/** Segmentos estritamente lineares (sem curvas monotone/bézier). */
+function linearPath(points: { x: number; y: number }[]) {
   if (points.length === 0) {
     return '';
   }
@@ -41,68 +44,42 @@ function monotonePath(points: { x: number; y: number }[]) {
     return `M ${points[0]!.x} ${points[0]!.y}`;
   }
   let path = `M ${points[0]!.x} ${points[0]!.y}`;
-  for (let index = 0; index < points.length - 1; index += 1) {
+  for (let index = 1; index < points.length; index += 1) {
     const point = points[index]!;
-    const next = points[index + 1]!;
-    const midX = (point.x + next.x) / 2;
-    path += ` C ${midX} ${point.y}, ${midX} ${next.y}, ${next.x} ${next.y}`;
+    path += ` L ${point.x} ${point.y}`;
   }
   return path;
 }
 
+/** Area fill apenas com ≥2 pontos — sem barra vertical sob ponto único. */
 function areaPath(points: { x: number; y: number }[]) {
-  if (points.length === 0) {
+  if (points.length < 2) {
     return '';
   }
-  if (points.length === 1) {
-    const point = points[0]!;
-    const baseline = height - padBottom;
-    return `M ${point.x - 10} ${point.y} L ${point.x + 10} ${point.y} L ${point.x + 10} ${baseline} L ${point.x - 10} ${baseline} Z`;
-  }
   const baseline = height - padBottom;
-  return `${monotonePath(points)} L ${points[points.length - 1]!.x} ${baseline} L ${points[0]!.x} ${baseline} Z`;
+  return `${linearPath(points)} L ${points[points.length - 1]!.x} ${baseline} L ${points[0]!.x} ${baseline} Z`;
 }
 
-function yTicks(maxValue: number) {
-  const top = Math.max(10, Math.ceil(maxValue / 20) * 20);
-  const midLow = Math.round(top / 3);
-  const midHigh = Math.round((top * 2) / 3);
-  return [0, midLow, midHigh, top];
-}
-
-function gainTone(gain: number | null | undefined) {
-  if (gain == null || !Number.isFinite(gain)) {
-    return tone.missing;
-  }
-  if (gain > 0) {
-    return tone.up;
-  }
-  if (gain < 0) {
-    return tone.down;
-  }
-  return tone.neutral;
-}
-
-function placePointLabel(point: { x: number; y: number }, index: number, total: number) {
-  const labelWidth = 108;
-  const preferAbove = point.y > padTop + 56;
-  const top = preferAbove ? Math.max(4, point.y - 58) : Math.min(height - padBottom - 52, point.y + 12);
+function placeCallout(point: { x: number; y: number }, index: number, total: number) {
+  const labelWidth = 112;
+  const preferAbove = point.y > padTop + 48;
+  const top = preferAbove ? Math.max(2, point.y - 62) : Math.min(height - padBottom - 58, point.y + 10);
   let left = point.x - labelWidth / 2;
   if (index === 0) {
-    left = Math.max(4, point.x - 8);
+    left = Math.max(padLeft - 8, point.x - 16);
   } else if (index >= total - 1) {
-    left = Math.min(width - labelWidth - 4, point.x - labelWidth + 8);
+    left = Math.min(width - labelWidth - 2, point.x - labelWidth + 20);
   } else {
     left = Math.max(4, Math.min(left, width - labelWidth - 4));
   }
-  return { left, top };
+  return { left, top, width: labelWidth };
 }
 
 export function CircleEvolutionPointsChart({
   period,
   points,
 }: {
-  /** Mantido por compatibilidade com callers; o gráfico usa só deltas de subdivisão (gain). */
+  /** Mantido por compatibilidade; o gráfico usa só deltas de subdivisão. */
   comparison?: unknown;
   period: CirclePeriod;
   points: readonly EvolutionPoint[];
@@ -121,7 +98,7 @@ export function CircleEvolutionPointsChart({
 
   const plotted = useMemo(() => {
     const maxValue = Math.max(10, ...points.map((point) => point.score ?? 0));
-    const ticks = yTicks(maxValue);
+    const ticks = evolutionYAxisTicks(maxValue);
     const topValue = ticks[ticks.length - 1] ?? maxValue;
     const stepX = points.length <= 1 ? 0 : (width - padLeft - padRight) / (points.length - 1);
     const coords = points.map((point, index) => {
@@ -156,67 +133,27 @@ export function CircleEvolutionPointsChart({
     );
   }
 
-  const line = monotonePath(realPoints);
+  const line = linearPath(realPoints);
   const area = areaPath(realPoints);
   const lastPoint = realPoints[realPoints.length - 1]!;
   const singlePoint = realPoints.length === 1;
-  const latestScore = lastPoint.point.score ?? 0;
-  const latestGain = lastPoint.point.gain;
-  const latestGainColor = gainTone(latestGain);
-  const showLatestGain = lastPoint.index > 0 && latestGain != null;
   const versusLabel = evolutionSubdivisionVersusLabel(period);
-  const labelPlacement = active ? placePointLabel(active, active.index, points.length) : null;
+  const calloutPlacement = active ? placeCallout(active, active.index, points.length) : null;
   const activeIsFirst = active?.index === 0;
-  const activeGain = active?.point.gain;
-  const activeGainColor = gainTone(activeGain);
-  const showFloatingLabels = period !== 'ano' || userSelected != null;
+  const activeDelta = active?.point.delta;
+  const showDelta = !activeIsFirst && activeDelta != null;
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <Text style={styles.headerSubtitle}>{evolutionChartSubtitle(period)}</Text>
-          <Text style={styles.headerTotal}>{`${formatEvolutionScore(latestScore)} pts`}</Text>
-        </View>
-        <View style={styles.headerTrend}>
-          {showLatestGain ? (
-            <View
-              style={[
-                styles.trendPill,
-                {
-                  borderColor: `${latestGainColor}88`,
-                  backgroundColor:
-                    latestGain! > 0
-                      ? 'rgba(20,48,32,0.92)'
-                      : latestGain! < 0
-                        ? 'rgba(48,20,20,0.92)'
-                        : 'rgba(28,28,28,0.92)',
-                },
-              ]}>
-              <Text style={[styles.trendPillText, { color: latestGainColor }]}>
-                {`${latestGain! > 0 ? '↗' : latestGain! < 0 ? '↘' : '→'} ${formatEvolutionDelta(latestGain!)} pts`}
-              </Text>
-            </View>
-          ) : (
-            <View style={[styles.trendPill, styles.trendPillNeutral]}>
-              <Text style={[styles.trendPillText, { color: tone.missing }]}>{evolutionInitialBucketLabel(period)}</Text>
-            </View>
-          )}
-          <Text style={styles.headerVersus}>{showLatestGain ? versusLabel : 'Sem comparação'}</Text>
-        </View>
-      </View>
+      <Text style={styles.subtitle}>{evolutionChartSubtitle(period)}</Text>
 
       <View style={styles.chartStage}>
         <Svg width="100%" viewBox={`0 0 ${width} ${height}`}>
           <Defs>
             <LinearGradient id="utimeEvolutionFill" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.55" />
-              <Stop offset="45%" stopColor="#D7A83A" stopOpacity="0.18" />
+              <Stop offset="0%" stopColor="#FFD765" stopOpacity="0.38" />
+              <Stop offset="55%" stopColor="#D7A83A" stopOpacity="0.12" />
               <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
-            </LinearGradient>
-            <LinearGradient id="utimeEvolutionLine" x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0%" stopColor="#F4C75F" />
-              <Stop offset="100%" stopColor="#FFECA8" />
             </LinearGradient>
           </Defs>
 
@@ -230,15 +167,15 @@ export function CircleEvolutionPointsChart({
                   x2={width - padRight}
                   y1={y}
                   y2={y}
-                  stroke="rgba(255,239,192,0.14)"
-                  strokeDasharray="4 7"
+                  stroke="rgba(255,239,192,0.12)"
+                  strokeDasharray="3 6"
                   strokeWidth={1}
                 />
                 <SvgText
                   x={padLeft - 8}
                   y={y + 3}
                   fontSize={9}
-                  fill="rgba(232,224,210,0.72)"
+                  fill="rgba(232,224,210,0.68)"
                   fontFamily={fonts.display}
                   textAnchor="end">
                   {formatEvolutionAxisTick(tick, period)}
@@ -247,29 +184,28 @@ export function CircleEvolutionPointsChart({
             );
           })}
 
-          <Path d={area} fill="url(#utimeEvolutionFill)" />
+          {realPoints.length >= 2 ? <Path d={area} fill="url(#utimeEvolutionFill)" /> : null}
           {realPoints.length > 1 ? (
             <>
-              <Path d={line} stroke="rgba(255,210,96,0.16)" strokeWidth={10} fill="none" strokeLinecap="round" />
-              <Path d={line} stroke="rgba(255,235,152,0.28)" strokeWidth={5.5} fill="none" strokeLinecap="round" />
-              <Path d={line} stroke="url(#utimeEvolutionLine)" strokeWidth={2.35} fill="none" strokeLinecap="round" />
+              {/* Brilho discreto — sem neon intenso */}
+              <Path d={line} stroke="rgba(255,215,101,0.18)" strokeWidth={5} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <Path d={line} stroke={tone.gold} strokeWidth={1.85} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             </>
           ) : null}
 
           {realPoints.map(({ x, y, index }) => {
             const activePoint = active?.index === index;
             const finalPoint = index === lastPoint.index;
-            const radius = finalPoint ? (singlePoint ? 6.8 : 5.6) : activePoint ? 4.6 : 3.4;
+            const radius = finalPoint || activePoint ? (singlePoint ? 5.2 : 4.4) : 3.2;
             return (
               <G key={`wrap-${index}`}>
-                {finalPoint ? <Circle cx={x} cy={y} r={singlePoint ? 14 : 11} fill="rgba(255,223,124,0.14)" /> : null}
                 <Circle
                   cx={x}
                   cy={y}
                   r={radius}
                   fill={tone.white}
                   stroke={tone.gold}
-                  strokeWidth={finalPoint || activePoint ? 2 : 1.5}
+                  strokeWidth={finalPoint || activePoint ? 1.7 : 1.35}
                 />
               </G>
             );
@@ -282,7 +218,7 @@ export function CircleEvolutionPointsChart({
               <SvgText
                 key={`label-${point.key}`}
                 x={x}
-                y={height - 10}
+                y={height - 12}
                 fontSize={period === 'mes' ? 8.5 : period === 'ano' ? 8.5 : 10}
                 fill={activeLabel ? '#FFF2BA' : '#C9C2B0'}
                 fontFamily={fonts.display}
@@ -305,85 +241,60 @@ export function CircleEvolutionPointsChart({
           ))}
         </View>
 
-        {active && labelPlacement && showFloatingLabels ? (
+        {/* Callout vertical único perto do ponto selecionado / último válido — sem header L/R. */}
+        {active && calloutPlacement ? (
           <View
             pointerEvents="none"
             style={[
-              styles.pointLabel,
+              styles.callout,
               {
-                left: `${(labelPlacement.left / width) * 100}%`,
-                top: labelPlacement.top,
+                left: `${(calloutPlacement.left / width) * 100}%`,
+                top: calloutPlacement.top,
+                width: calloutPlacement.width,
               },
             ]}>
-            <Text style={styles.pointScore}>{formatEvolutionScore(active.point.score)}</Text>
-            {activeIsFirst ? (
-              <Text style={styles.pointInitial}>{evolutionInitialBucketLabel(period)}</Text>
+            <Text style={styles.calloutScore}>{`${formatEvolutionScore(active.point.score)} pts`}</Text>
+            {activeIsFirst || !showDelta ? (
+              <Text style={styles.calloutInitial}>{evolutionInitialBucketLabel(period)}</Text>
             ) : (
               <>
-                <Text style={[styles.pointDelta, { color: activeGainColor }]}>
-                  {`${(activeGain ?? 0) > 0 ? '↗' : (activeGain ?? 0) < 0 ? '↘' : '→'} ${formatEvolutionDelta(activeGain ?? 0)}`}
-                </Text>
-                <Text style={styles.pointVersus}>{versusLabel}</Text>
+                <View
+                  style={[
+                    styles.deltaPill,
+                    {
+                      backgroundColor:
+                        activeDelta! > 0 ? tone.up : activeDelta! < 0 ? tone.down : 'rgba(168,162,154,0.92)',
+                    },
+                  ]}>
+                  <Text style={styles.deltaPillText}>
+                    {`${activeDelta! > 0 ? '↗' : activeDelta! < 0 ? '↘' : '→'} ${formatEvolutionDelta(activeDelta!)} pts`}
+                  </Text>
+                </View>
+                <Text style={styles.calloutVersus}>{versusLabel}</Text>
               </>
             )}
           </View>
         ) : null}
       </View>
 
+      <View style={styles.footerRule} />
       <Text style={styles.footer}>{evolutionChartFooter(period)}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: '100%', gap: 8 },
+  wrap: { width: '100%', gap: 6 },
   emptyCard: { minHeight: 180, alignItems: 'center', justifyContent: 'center' },
   emptyText: { color: '#BEB6A4', fontFamily: fonts.text, fontSize: 13, textAlign: 'center' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingHorizontal: 4,
-  },
-  headerCopy: { flex: 1, gap: 2 },
-  headerSubtitle: {
+  subtitle: {
     color: '#D8D0C4',
     fontFamily: fonts.text,
     fontSize: 11,
     fontStyle: 'italic',
     lineHeight: 14,
-  },
-  headerTotal: {
-    color: '#FFE089',
-    fontFamily: fonts.display,
-    fontSize: 22,
-    lineHeight: 26,
-    letterSpacing: 0.3,
-  },
-  headerTrend: { alignItems: 'flex-end', gap: 3, maxWidth: '46%' },
-  trendPill: {
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-  },
-  trendPillNeutral: {
-    borderColor: 'rgba(232,212,170,0.45)',
-    backgroundColor: 'rgba(18,16,12,0.92)',
-  },
-  trendPillText: {
-    fontFamily: fonts.display,
-    fontSize: 11,
-    letterSpacing: 0.3,
-    lineHeight: 13,
-  },
-  headerVersus: {
-    color: '#A8A29A',
-    fontFamily: fonts.text,
-    fontSize: 10,
-    lineHeight: 12,
-    textAlign: 'right',
+    textAlign: 'center',
+    paddingHorizontal: 8,
   },
   chartStage: { width: '100%', position: 'relative' },
   hitRow: {
@@ -393,41 +304,57 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
   },
   hitArea: { flex: 1 },
-  pointLabel: {
+  callout: {
     position: 'absolute',
-    width: 108,
     alignItems: 'center',
-    gap: 1,
+    gap: 3,
   },
-  pointScore: {
-    color: '#FFFFFF',
+  calloutScore: {
+    color: '#FFE089',
     fontFamily: fonts.display,
-    fontSize: 15,
-    lineHeight: 17,
-    textShadowColor: 'rgba(0,0,0,0.85)',
-    textShadowRadius: 6,
+    fontSize: 14,
+    lineHeight: 16,
+    letterSpacing: 0.2,
+    textShadowColor: 'rgba(0,0,0,0.9)',
+    textShadowRadius: 5,
   },
-  pointDelta: {
+  deltaPill: {
+    borderRadius: 7,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  deltaPillText: {
+    color: tone.ink,
     fontFamily: fonts.display,
-    fontSize: 12,
-    lineHeight: 14,
-    textShadowColor: 'rgba(0,0,0,0.85)',
-    textShadowRadius: 6,
+    fontSize: 11,
+    lineHeight: 13,
+    letterSpacing: 0.2,
   },
-  pointVersus: {
-    color: '#B8B0A4',
+  calloutVersus: {
+    color: '#E8E2D8',
     fontFamily: fonts.text,
     fontSize: 9,
+    fontStyle: 'italic',
     lineHeight: 11,
+    textShadowColor: 'rgba(0,0,0,0.85)',
+    textShadowRadius: 4,
   },
-  pointInitial: {
+  calloutInitial: {
     color: '#E8D4AA',
     fontFamily: fonts.text,
     fontSize: 10,
+    fontStyle: 'italic',
     lineHeight: 12,
   },
+  footerRule: {
+    alignSelf: 'center',
+    width: '88%',
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: 'rgba(232,200,142,0.55)',
+    marginTop: 2,
+  },
   footer: {
-    color: '#A8A29A',
+    color: '#C9B88A',
     fontFamily: fonts.text,
     fontSize: 11,
     fontStyle: 'italic',

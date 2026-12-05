@@ -13,6 +13,7 @@ import {
   evolutionStoryCopy,
   evolutionSubdivisionVersusLabel,
   evolutionVersusLabel,
+  evolutionYAxisTicks,
   formatEvolutionAxisTick,
   formatEvolutionDelta,
   formatEvolutionPercent,
@@ -50,10 +51,42 @@ const week = buildEvolutionPoints({
 
 assertEqual(week[0]?.score, 12, 'score inicial');
 assertEqual(week[1]?.gain, 0, 'dia sem pontos mantém linha');
+assertEqual(week[1]?.delta, -12, 'Ter: gain 0 − Seg 12 = −12 (não acumulado−acumulado)');
 assertEqual(week[3]?.score, 38, 'acumulado intermediário');
 assertEqual(week[4]?.score, 50, 'último ponto sincroniza com score oficial');
+assertEqual(week[4]?.gain, 12, 'Sex: conquistados = 50−38');
+assertEqual(week[4]?.delta, -1, 'Sex: gain 12 − Qui gain 13 = −1');
 assertEqual(week[5]?.score, null, 'futuro sem projeção');
+assertEqual(week[0]?.delta, null, 'primeiro bucket sem comparação interna');
 assertEqual(lastAccumulatedEvolutionScore(week), 50, 'card e último ponto da semana iguais');
+
+// Caso canônico: Sex 70 / Sáb 40 → etiqueta −30 (não +40).
+const sexSab = buildEvolutionPoints({
+  kind: 'semana',
+  buckets: [
+    { key: '2026-12-01', label: 'SEG', asOf: '2026-12-01' },
+    { key: '2026-12-02', label: 'TER', asOf: '2026-12-02' },
+    { key: '2026-12-03', label: 'QUA', asOf: '2026-12-03' },
+    { key: '2026-12-04', label: 'QUI', asOf: '2026-12-04' },
+    { key: '2026-12-05', label: 'SEX', asOf: '2026-12-05' },
+    { key: '2026-12-06', label: 'SÁB', asOf: '2026-12-06' },
+    { key: '2026-12-07', label: 'DOM', asOf: '2026-12-07' },
+  ],
+  series: [
+    { key: '2026-12-01', label: 'SEG', asOf: '2026-12-01', rank: 1, score: 200 },
+    { key: '2026-12-02', label: 'TER', asOf: '2026-12-02', rank: 1, score: 250 },
+    { key: '2026-12-03', label: 'QUA', asOf: '2026-12-03', rank: 1, score: 300 },
+    { key: '2026-12-04', label: 'QUI', asOf: '2026-12-04', rank: 1, score: 360 },
+    { key: '2026-12-05', label: 'SEX', asOf: '2026-12-05', rank: 1, score: 430 },
+    { key: '2026-12-06', label: 'SÁB', asOf: '2026-12-06', rank: 1, score: 470 },
+  ],
+  today: '2026-12-06',
+  officialScore: 470,
+});
+assertEqual(sexSab[4]?.gain, 70, 'Sex conquistou 70');
+assertEqual(sexSab[5]?.gain, 40, 'Sáb conquistou 40');
+assertEqual(sexSab[5]?.delta, -30, 'Sáb etiqueta = 40−70 = −30 (não +40)');
+assertEqual(lastAccumulatedEvolutionScore(sexSab), 470, 'card = último ponto Sex/Sáb');
 
 const month = buildEvolutionPoints({
   kind: 'mes',
@@ -64,16 +97,25 @@ const month = buildEvolutionPoints({
     { key: '2026-12-w22', label: 'S4', asOf: '2026-12-31' },
   ],
   series: [
-    { key: '2026-12-w1', label: 'S1', asOf: '2026-12-07', rank: 2, score: 110 },
-    { key: '2026-12-w8', label: 'S2', asOf: '2026-12-14', rank: 2, score: 220 },
+    { key: '2026-12-w1', label: 'S1', asOf: '2026-12-07', rank: 2, score: 327.5 },
+    { key: '2026-12-w8', label: 'S2', asOf: '2026-12-14', rank: 2, score: 690 },
+    { key: '2026-12-w15', label: 'S3', asOf: '2026-12-21', rank: 1, score: 1050 },
+    { key: '2026-12-w22', label: 'S4', asOf: '2026-12-31', rank: 1, score: 1420 },
   ],
-  today: '2026-12-14',
-  officialScore: 220,
+  today: '2026-12-31',
+  officialScore: 1420,
 });
 
 assertEqual(month[0]?.rangeLabel, '1–7', 'bucket S1 cobre 1-7');
-assertEqual(month[3]?.score, null, 'S4 futuro em mês parcial');
-assertEqual(lastAccumulatedEvolutionScore(month), 220, 'card e último ponto do mês iguais');
+assertEqual(month[0]?.gain, 327.5, 'S1 conquistou 327.5');
+assertEqual(month[0]?.delta, null, 'S1 Semana inicial sem comparação');
+assertEqual(month[1]?.gain, 362.5, 'S2 conquistou 362.5');
+assertEqual(month[1]?.delta, 35, 'S2 etiqueta +35 = 362.5−327.5');
+assertEqual(month[2]?.gain, 360, 'S3 conquistou 360');
+assertEqual(month[2]?.delta, -2.5, 'S3 etiqueta −2.5 = 360−362.5');
+assertEqual(month[3]?.gain, 370, 'S4 conquistou 370');
+assertEqual(month[3]?.delta, 10, 'S4 etiqueta +10 = 370−360');
+assertEqual(lastAccumulatedEvolutionScore(month), 1420, 'card e último ponto do mês iguais');
 
 // Dezembro em andamento: 1 ponto válido (S1), semanas futuras null — sem zerar futuro.
 const decBuckets = trajectoryBuckets('mes', '2026-12-01', '2026-12-04');
@@ -86,6 +128,7 @@ const december = buildEvolutionPoints({
 });
 assertEqual(decBuckets.length, 4, 'eixo do mês mantém S1–S4');
 assertEqual(december[0]?.score, 265, 'S1 único sincroniza com board oficial');
+assertEqual(december[0]?.delta, null, 'único ponto: Semana inicial');
 assertEqual(december[1]?.score, null, 'S2 futuro permanece vazio');
 assertEqual(december[2]?.score, null, 'S3 futuro permanece vazio');
 assertEqual(december[3]?.score, null, 'S4 futuro permanece vazio');
@@ -96,22 +139,26 @@ assertEqual(
   'dezembro parcial tem exatamente 1 ponto válido',
 );
 
-// Ano: card e último ponto usam officialScore mesmo se a série histórica divergir.
+// Ano: Nov 1200 / Dez 327.5 → etiqueta −872.5 (não +327.5).
 const yearBuckets = trajectoryBuckets('ano', '2026-01-01', '2026-12-04');
 const year = buildEvolutionPoints({
   kind: 'ano',
   buckets: yearBuckets,
   series: [
-    { key: '2026-01-01', label: 'JAN', asOf: '2026-01-31', rank: 3, score: 400 },
-    { key: '2026-11-01', label: 'NOV', asOf: '2026-11-30', rank: 1, score: 3146 },
-    { key: '2026-12-01', label: 'DEZ', asOf: '2026-12-04', rank: 1, score: 3146 },
+    { key: '2026-01-01', label: 'JAN', asOf: '2026-01-31', rank: 3, score: 0 },
+    { key: '2026-10-01', label: 'OUT', asOf: '2026-10-31', rank: 1, score: 14692.5 },
+    { key: '2026-11-01', label: 'NOV', asOf: '2026-11-30', rank: 1, score: 15892.5 },
+    { key: '2026-12-01', label: 'DEZ', asOf: '2026-12-04', rank: 1, score: 15892.5 },
   ],
   today: '2026-12-04',
-  officialScore: 3295,
+  officialScore: 16220,
 });
-assertEqual(lastAccumulatedEvolutionScore(year), 3295, 'ano: card = último ponto = board (não série local)');
-assertEqual(year[11]?.score, 3295, 'DEZ recebe score oficial do board');
-assertEqual(year[10]?.score, 3146, 'NOV preserva acumulado histórico da trajetória');
+assertEqual(lastAccumulatedEvolutionScore(year), 16220, 'ano: card = último ponto = board');
+assertEqual(year[11]?.score, 16220, 'DEZ recebe score oficial do board');
+assertEqual(year[10]?.score, 15892.5, 'NOV preserva acumulado histórico');
+assertEqual(year[10]?.gain, 1200, 'NOV conquistou 1200');
+assertEqual(year[11]?.gain, 327.5, 'DEZ conquistou 327.5');
+assertEqual(year[11]?.delta, -872.5, 'DEZ etiqueta = 327.5−1200 = −872.5 (não +327.5)');
 
 const up = compareEvolutionPeriods(1284, 1272);
 assertEqual(up.delta, 12, 'delta +12');
@@ -147,6 +194,9 @@ assertEqual(formatEvolutionScore(1284), '1.284', 'score formatado com milhar');
 assertEqual(formatEvolutionScore(3295), '3.295', 'score anual formatado');
 assertEqual(formatEvolutionAxisTick(6000, 'ano'), '6 mil', 'eixo anual abreviado');
 assertEqual(formatEvolutionAxisTick(450, 'semana'), '450', 'eixo semanal sem abreviação');
+assertEqual(evolutionYAxisTicks(430).join(','), '0,150,300,450', 'eixo semana arredondado 0/150/300/450');
+assertEqual(evolutionYAxisTicks(1420).join(','), '0,500,1000,1500', 'eixo mês arredondado');
+assertEqual(evolutionYAxisTicks(16220).join(','), '0,6000,12000,18000', 'eixo ano arredondado');
 assertEqual(evolutionPeriodHeadline('semana'), 'EVOLUÇÃO NA SEMANA', 'headline visual semana');
 assertEqual(evolutionPeriodHeadline('mes'), 'EVOLUÇÃO NO MÊS', 'headline visual mês');
 assertEqual(evolutionPeriodHeadline('ano'), 'EVOLUÇÃO NO ANO', 'headline visual ano');
