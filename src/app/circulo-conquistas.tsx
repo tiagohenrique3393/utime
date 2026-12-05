@@ -368,6 +368,7 @@ export default function CircleHistoryScreen() {
               rangeLabel: bucket.label,
               score: null,
               gain: null,
+              delta: null,
             })),
           );
           setBuilding(true);
@@ -745,12 +746,23 @@ export default function CircleHistoryScreen() {
                                 : 'rgba(168,162,154,0.45)',
                           backgroundColor:
                             selectedComparison.trend === 'up'
-                              ? 'rgba(20,48,32,0.92)'
+                              ? 'rgba(20,48,32,0.55)'
                               : selectedComparison.trend === 'down'
-                                ? 'rgba(48,20,20,0.92)'
-                                : 'rgba(28,28,28,0.92)',
+                                ? 'rgba(48,20,20,0.55)'
+                                : 'rgba(28,28,28,0.55)',
                         },
                       ]}>
+                      <CircleMark
+                        name="chart"
+                        size={11}
+                        color={
+                          selectedComparison.trend === 'up'
+                            ? metal.up
+                            : selectedComparison.trend === 'down'
+                              ? metal.down
+                              : metal.neutral
+                        }
+                      />
                       <Text
                         style={[
                           styles.growthCapsuleLabel,
@@ -763,7 +775,7 @@ export default function CircleHistoryScreen() {
                                   : metal.neutral,
                           },
                         ]}>
-                        {`${selectedComparison.trend === 'up' ? '📈' : selectedComparison.trend === 'down' ? '📉' : '↔'} ${evolutionGrowthCapsuleLabel(selectedComparison)}`}
+                        {evolutionGrowthCapsuleLabel(selectedComparison)}
                       </Text>
                     </View>
                   ) : null}
@@ -771,12 +783,12 @@ export default function CircleHistoryScreen() {
               ) : (
                 <>
                   <Text style={[styles.evoDeltaValue, { color: '#E8D4AA' }]}>
-                    {selectedComparisonState === 'zero-base' ? 'SEM PONTUAÇÃO ANTERIOR' : 'SEM COMPARAÇÃO'}
+                    {selectedComparisonState === 'zero-base' ? 'Sem pontuação anterior' : 'Sem comparação'}
                   </Text>
                   <Text style={styles.evoVersus}>{evolutionVersusLabel(kind)}</Text>
                   <Text style={styles.evoDeltaHint}>
                     {selectedComparisonState === 'zero-base'
-                      ? 'Base zero · variação % indisponível'
+                      ? 'Sem comparação percentual'
                       : 'Sem intervalo equivalente confiável'}
                   </Text>
                 </>
@@ -793,44 +805,6 @@ export default function CircleHistoryScreen() {
               period={kind}
             />
             {building ? <Text style={styles.chartBuilding}>Período ainda sem pontos registrados.</Text> : null}
-          </View>
-
-          <Text style={styles.deltaSectionLabel}>COMPARAÇÃO COM O PERÍODO ANTERIOR</Text>
-          <View style={styles.deltaCards}>
-            {periods.map((item) => {
-              const delta = periodComparisons[item.id];
-              const deltaState = evolutionComparisonState(delta);
-              const tone =
-                deltaState === 'valid'
-                  ? delta.trend === 'up'
-                    ? metal.up
-                    : delta.trend === 'down'
-                      ? metal.down
-                      : metal.neutral
-                  : '#E8D4AA';
-              return (
-                <View key={item.id} style={styles.deltaCard}>
-                  <Text style={styles.deltaCardTitle}>{item.label}</Text>
-                  <View style={styles.deltaCardValueRow}>
-                    {deltaState === 'valid' ? (
-                      <Text style={[styles.evoTrendArrowSmall, { color: tone }]}>
-                        {delta.trend === 'up' ? '↗' : delta.trend === 'down' ? '↘' : '→'}
-                      </Text>
-                    ) : null}
-                    <Text style={[styles.deltaCardValue, { color: tone }]}>
-                      {deltaState === 'valid'
-                        ? `${formatEvolutionDelta(delta.delta)} pontos`
-                        : deltaState === 'zero-base'
-                          ? 'Sem pontuação anterior'
-                          : 'Sem comparação'}
-                    </Text>
-                  </View>
-                  <Text style={styles.deltaCardHint}>
-                    {deltaState === 'valid' ? evolutionVersusLabel(item.id) : 'Sem comparação'}
-                  </Text>
-                </View>
-              );
-            })}
           </View>
 
           <InfoCard
@@ -1185,7 +1159,6 @@ const styles = StyleSheet.create({
   evoDelta: { flex: 1.25, alignItems: 'flex-start', paddingHorizontal: 12, gap: 4 },
   evoDeltaRow: { marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   evoTrendArrow: { fontFamily: fonts.display, fontSize: 18, lineHeight: 20 },
-  evoTrendArrowSmall: { fontFamily: fonts.display, fontSize: 13, lineHeight: 15 },
   evoDeltaValue: { fontFamily: fonts.display, fontSize: 18, letterSpacing: 0.3, lineHeight: 22 },
   evoVersus: { color: '#B8B0A4', fontFamily: fonts.text, fontSize: 11, lineHeight: 14 },
   evoDeltaHint: { color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
@@ -1195,7 +1168,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    borderRadius: 999,
+    borderRadius: 8,
     borderWidth: 1,
     paddingHorizontal: 9,
     paddingVertical: 4,
@@ -1238,29 +1211,5 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   chartBuilding: { marginTop: 8, color: '#C4BEB6', fontFamily: fonts.text, fontSize: 11, lineHeight: 15, textAlign: 'center' },
-  deltaSectionLabel: {
-    color: '#D8D0C4',
-    fontFamily: fonts.display,
-    fontSize: 10,
-    letterSpacing: 0.9,
-    textAlign: 'center',
-  },
-  deltaCards: { flexDirection: 'row', gap: 8 },
-  deltaCard: {
-    flex: 1,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(232,200,142,0.55)',
-    backgroundColor: '#09090B',
-    paddingVertical: 12,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 5,
-    boxShadow: '0 0 12px rgba(232,200,142,0.12)',
-  },
-  deltaCardTitle: { color: palette.muted, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
-  deltaCardValueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3, flexWrap: 'wrap' },
-  deltaCardValue: { fontFamily: fonts.display, fontSize: 12, textAlign: 'center', lineHeight: 15 },
-  deltaCardHint: { color: '#A8A29A', fontFamily: fonts.text, fontSize: 10, textAlign: 'center', lineHeight: 13 },
   bottomPad: { height: 88 },
 });
