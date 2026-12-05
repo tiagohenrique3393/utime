@@ -30,7 +30,14 @@ npx expo start
 - **iOS:** abra no Expo Go ou rode `npm run ios` em um Mac com Xcode.
 - **Prévia no navegador:** `npm run web`.
 
-A tela inicial está em `src/app/index.tsx`. Novas rotas entram como arquivos em `src/app/`.
+```bash
+npm run lint
+npm run typecheck
+npm test                 # unitários + SQL estáticos
+npm run e2e:auth         # smoke autenticado (requer UTIME_E2E_FREE_EMAIL/PASSWORD)
+```
+
+A tela inicial está em `src/app/index.tsx`. Novas rotas entram como arquivos em `src/app/`. Rotas `*-preview` só funcionam em desenvolvimento (`__DEV__` ou `EXPO_PUBLIC_ALLOW_PREVIEWS=1`).
 
 ## Autenticação
 

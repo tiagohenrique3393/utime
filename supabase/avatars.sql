@@ -1,5 +1,8 @@
 -- Fotos de perfil do UTime.
--- Execute este arquivo uma vez no SQL Editor do Supabase.
+-- Preferir o fluxo consolidado:
+--   1) APPLY-PROD-avatars-VERIFY.sql (somente leitura)
+--   2) APPLY-PROD-avatars-CONSOLIDATED.sql se VERIFY indicar gap
+-- Este arquivo permanece como fonte histórica idempotente.
 -- Não altera pontuação, hábitos, RLS das outras tabelas nem as funções do ranking.
 
 alter table public.profiles
@@ -66,6 +69,20 @@ with check (
   bucket_id = 'avatars'
   and (storage.foldername(name))[1] = (select auth.uid()::text)
   and name ~ ('^' || (select auth.uid()::text) || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(webp|jpeg|png)$')
+);
+
+drop policy if exists avatars_update_own on storage.objects;
+create policy avatars_update_own
+on storage.objects
+for update
+to authenticated
+using (
+  bucket_id = 'avatars'
+  and (storage.foldername(name))[1] = (select auth.uid()::text)
+)
+with check (
+  bucket_id = 'avatars'
+  and (storage.foldername(name))[1] = (select auth.uid()::text)
 );
 
 drop policy if exists avatars_delete_own on storage.objects;

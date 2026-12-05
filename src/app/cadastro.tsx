@@ -100,6 +100,22 @@ export default function SignUpScreen() {
         style={({ pressed }) => [styles.switchLink, pressed && styles.pressed]}>
         <Text style={styles.switchLabel}>Já tenho uma conta</Text>
       </Pressable>
+
+      <Text style={styles.legalNote}>
+        Ao criar conta, você declara ter lido os{' '}
+        <Text style={styles.legalLink} onPress={() => router.push('/termos')}>
+          Termos de uso
+        </Text>{' '}
+        e a{' '}
+        <Text style={styles.legalLink} onPress={() => router.push('/privacidade')}>
+          Política de privacidade
+        </Text>
+        . Dúvidas:{' '}
+        <Text style={styles.legalLink} onPress={() => router.push('/suporte')}>
+          Suporte
+        </Text>
+        .
+      </Text>
     </AuthScreen>
   );
 }
@@ -187,6 +203,20 @@ const styles = StyleSheet.create({
     color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 15,
+  },
+  legalNote: {
+    marginTop: 18,
+    color: colors.muted,
+    fontFamily: fonts.text,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  legalLink: {
+    color: colors.gold,
+    fontFamily: fonts.text,
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   pressed: {
     opacity: 0.84,

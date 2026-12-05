@@ -11,7 +11,8 @@ import { SmartCheckinHost } from '@/components/smart-checkin-host';
 import { colors } from '@/constants/theme';
 import { applySessionOwner, getSessionUserId } from '@/lib/accounts';
 import { noteHumanActivity } from '@/lib/next-habit-entry';
-import { isPrivatePath } from '@/lib/require-session';
+import { areDevPreviewsAllowed, isDevPreviewPath } from '@/lib/dev-preview';
+import { isPrivatePath } from '@/lib/private-paths';
 import { notePasswordRecovery, prepareAuth } from '@/lib/session';
 import { supabase } from '../../utils/supabase';
 
@@ -79,6 +80,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (!authReady) {
+      return;
+    }
+    if (isDevPreviewPath(pathname) && !areDevPreviewsAllowed()) {
+      router.replace('/');
       return;
     }
     if (isPrivatePath(pathname) && getSessionUserId() === null) {

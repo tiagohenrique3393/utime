@@ -1,9 +1,11 @@
+import { Redirect } from 'expo-router';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { CircleBoard } from '@/components/circle-board';
 import { CirclePlanet } from '@/components/circle-planet';
 import { fonts } from '@/constants/theme';
 import type { CircleEntry, CirclePerson, CircleState } from '@/lib/circle-api';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 
 const page = '#050505';
 
@@ -91,9 +93,9 @@ const faces: CirclePerson[] = [
 
 /**
  * Harness visual (QA) — monta CircleBoard com fixtures reais do componente.
- * Não altera lógica de produção; rota isolada só para captura.
+ * Não altera lógica de produção; bloqueado em produção.
  */
-export default function RankingVisualPreview() {
+function RankingVisualPreviewDev() {
   const { width } = useWindowDimensions();
   const scope = typeof window !== 'undefined' && /scope=amigos/.test(window.location.search) ? 'amigos' : 'todos';
   const entries = scope === 'amigos' ? entriesAmigos : entriesTodos;
@@ -125,6 +127,13 @@ export default function RankingVisualPreview() {
       />
     </View>
   );
+}
+
+export default function RankingVisualPreview() {
+  if (!areDevPreviewsAllowed()) {
+    return <Redirect href="/" />;
+  }
+  return <RankingVisualPreviewDev />;
 }
 
 const styles = StyleSheet.create({

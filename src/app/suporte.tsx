@@ -1,9 +1,14 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { LegalScreen } from '@/components/legal-screen';
 import { PremiumChevronIcon, PremiumSupportIcon } from '@/components/premium-icons';
 import { fonts, goldFill, ui } from '@/constants/theme';
+import {
+  configuredSupportEmail,
+  supportMailto,
+  supportUnavailableMessage,
+} from '@/lib/support-channel';
 
 const CATEGORIES = [
   'Minha conta',
@@ -17,12 +22,26 @@ const CATEGORIES = [
 export default function SuporteScreen() {
   const [selected, setSelected] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const email = configuredSupportEmail();
 
-  function requestHelp(category: string) {
+  async function requestHelp(category: string) {
     setSelected(category);
-    setNotice(
-      'O canal oficial de atendimento ainda não está configurado neste ambiente. A estrutura da solicitação fica pronta; informe o e-mail ou integração de suporte para ativar o envio.',
-    );
+    if (!email) {
+      setNotice(supportUnavailableMessage());
+      return;
+    }
+    const url = supportMailto(email, category);
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (!supported) {
+        setNotice(`Envie um e-mail para ${email} informando a categoria “${category}”.`);
+        return;
+      }
+      await Linking.openURL(url);
+      setNotice(`Abrindo seu aplicativo de e-mail para ${email}.`);
+    } catch {
+      setNotice(`Não foi possível abrir o e-mail automaticamente. Escreva para ${email}.`);
+    }
   }
 
   return (
@@ -33,7 +52,11 @@ export default function SuporteScreen() {
           <PremiumSupportIcon size={22} />
           <View style={styles.heroCopy}>
             <Text style={styles.heroTitle}>COMO PODEMOS AJUDAR?</Text>
-            <Text style={styles.heroText}>Estamos aqui para ajudar você na sua jornada.</Text>
+            <Text style={styles.heroText}>
+              {email
+                ? `Canal oficial: ${email}`
+                : 'Escolha um tema. O envio será ativado quando o responsável publicar o e-mail oficial.'}
+            </Text>
           </View>
         </View>
       }>
@@ -50,7 +73,7 @@ export default function SuporteScreen() {
         accessibilityRole="button"
         onPress={() => requestHelp(selected || 'Outras dúvidas')}
         style={({ pressed }) => [styles.cta, pressed && styles.ctaPressed]}>
-        <Text style={styles.ctaLabel}>ENTRAR EM CONTATO</Text>
+        <Text style={styles.ctaLabel}>{email ? 'ENVIAR E-MAIL' : 'ENTRAR EM CONTATO'}</Text>
       </Pressable>
 
       {notice ? <Text style={styles.notice}>{notice}</Text> : null}

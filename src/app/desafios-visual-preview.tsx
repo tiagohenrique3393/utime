@@ -6,13 +6,13 @@ import { DesafiosExperience } from '@/components/desafios-experience';
 import { fonts } from '@/constants/theme';
 import type { ChallengeSnapshot } from '@/lib/desafios-api';
 import { emptyCommitments } from '@/lib/desafios';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 import { todayKey } from '@/lib/habit-day';
 import type { JourneyId } from '@/lib/profile';
 
 /**
  * Harness visual (QA) — home de DESAFIOS Premium sem auth.
- * Disponível apenas em desenvolvimento (`__DEV__`). Em produção redireciona
- * para /desafios, preservando o gate Premium/sessão real.
+ * Disponível apenas em desenvolvimento. Em produção redireciona para `/`.
  * Query local: ?journey=metime|womantime
  */
 function queryJourney(): JourneyId {
@@ -80,8 +80,8 @@ function DesafiosVisualPreviewDev() {
 }
 
 export default function DesafiosVisualPreview() {
-  if (!__DEV__) {
-    return <Redirect href="/desafios" />;
+  if (!areDevPreviewsAllowed()) {
+    return <Redirect href="/" />;
   }
   return <DesafiosVisualPreviewDev />;
 }

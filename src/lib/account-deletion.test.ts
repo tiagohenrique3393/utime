@@ -6,6 +6,7 @@ import {
   accessTokenIsFresh,
   deletionFailureMessage,
   deletionMessages,
+  isMissingAvatarStorageError,
   deletionOutcome,
   exitReasons,
   isRecentSignIn,
@@ -66,6 +67,8 @@ assertEqual(deletionFailureMessage('failed').includes('Nada foi apagado'), false
 assertEqual(deletionMessages.partialRemoval.includes('incompleta'), true, 'remocao parcial');
 assertEqual(deletionMessages.afterRemoval.includes('fotos foram removidas'), true, 'falha depois das fotos');
 assertEqual(deletionMessages.beforeRemoval.includes('Nenhum arquivo foi removido'), true, 'falha antes da remocao');
+assertEqual(isMissingAvatarStorageError({ message: 'Bucket not found', statusCode: '404' }), true, 'bucket ausente');
+assertEqual(isMissingAvatarStorageError({ message: 'jwt expired' }), false, 'erro de sessao nao e bucket');
 
 function tokenWithIat(iatSeconds: number) {
   const payload = btoa(JSON.stringify({ iat: iatSeconds })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');

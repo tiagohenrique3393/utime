@@ -6,55 +6,53 @@ import { fonts, ui } from '@/constants/theme';
 export default function TermosScreen() {
   return (
     <LegalScreen title="TERMOS DE USO">
-      <Text style={styles.notice}>
-        Textos iniciais para estruturação. Não constituem documento jurídico definitivo. Versão provisória — validação jurídica pendente.
-      </Text>
+      <Text style={styles.meta}>Versão 1.0 · Descreve o funcionamento atual do UTime (web). Vigência comercial de loja: Fase 2.</Text>
 
       <LegalSection title="SOBRE O UTIME">
-        O UTime foi desenvolvido para ajudar você a construir hábitos, fortalecer a disciplina e acompanhar sua evolução nos três pilares: Corpo, Mente e Espírito.
+        O UTime é um aplicativo de hábitos e disciplina nos três pilares Corpo, Mente e Espírito. Oferece acompanhamento diário, progresso, constância, Círculo e Desafios conforme o plano da conta.
       </LegalSection>
 
       <LegalSection title="SUA CONTA">
-        Mantenha suas informações atualizadas e proteja seus dados de acesso. Sua conta é pessoal, e a utilização do aplicativo deve respeitar os direitos dos demais usuários.
+        Você pode criar conta com e-mail e senha ou com Google. Mantenha o acesso em segurança. A conta é pessoal; não compartilhe credenciais nem tente manipular rankings ou explorar falhas.
       </LegalSection>
 
       <LegalSection title="PLANO GRATUITO">
-        O plano gratuito permite utilizar os recursos essenciais de organização e acompanhamento de hábitos disponibilizados pelo UTime.
+        No plano gratuito você usa os recursos essenciais de hábitos, hidratação, check-ins de sono e humor, e o Progresso no período diário. Recursos Premium aparecem bloqueados ou com tela de apresentação Premium.
       </LegalSection>
 
       <LegalSection title="PLANO PREMIUM">
-        O UTime Premium oferece acesso ao Progresso semanal, mensal e anual, ao Círculo, incluindo ranking geral e entre amigos, e aos Desafios pessoais. As condições comerciais da assinatura serão apresentadas antes da confirmação da compra.
+        O Premium libera Progresso semanal, mensal e anual, Círculo (ranking geral e entre amigos, trajetória e conquistas) e Desafios pessoais. A compra nas lojas Apple/Google ainda não está ativa neste estágio; contas Premium existentes (incluindo autorizações vitalícias administrativas) são controladas no servidor e não podem ser concedidas pelo aplicativo.
       </LegalSection>
 
       <LegalSection title="ASSINATURAS E CANCELAMENTOS">
-        As assinaturas serão adquiridas pela loja de aplicativos correspondente. O gerenciamento da renovação e as solicitações relacionadas à compra poderão ser realizados pelos canais indicados na seção Assinatura. O cancelamento da renovação não implica automaticamente o reembolso do período já contratado, respeitados os direitos previstos na legislação aplicável.
+        Quando a cobrança for ativada, a assinatura será adquirida e gerenciada pela loja de aplicativos correspondente (App Store ou Google Play). Cancelamento de renovação e reembolso seguem as regras da loja e a legislação aplicável. A exclusão da conta UTime não cancela automaticamente uma assinatura ativa na loja.
       </LegalSection>
 
       <LegalSection title="USO RESPONSÁVEL">
-        Utilize o UTime de maneira respeitosa, sem práticas fraudulentas, manipulação de rankings, exploração de vulnerabilidades ou violação dos direitos de outros usuários.
+        Utilize o UTime de forma respeitosa, sem fraude, manipulação de pontuação, abuso de Círculo/Desafios ou violação dos direitos de outros usuários.
       </LegalSection>
 
       <LegalSection title="SAÚDE E BEM-ESTAR">
-        O UTime é uma ferramenta de organização de hábitos e desenvolvimento pessoal. Não substitui orientação médica, psicológica, nutricional ou de outros profissionais especializados.
+        O UTime é ferramenta de organização de hábitos e desenvolvimento pessoal. Não substitui orientação médica, psicológica, nutricional ou de outros profissionais.
       </LegalSection>
 
       <LegalSection title="PROPRIEDADE INTELECTUAL">
-        Os elementos visuais, textos, marcas e funcionalidades do UTime estão sujeitos aos direitos de propriedade intelectual aplicáveis.
+        Marca, textos, elementos visuais e funcionalidades do UTime estão sujeitos aos direitos de propriedade intelectual aplicáveis.
       </LegalSection>
 
       <LegalSection title="SUPORTE">
-        Em caso de dúvidas ou dificuldades, utilize os canais de atendimento disponíveis na seção Suporte.
+        Solicitações devem usar a seção Suporte do aplicativo. O canal oficial de e-mail será publicado pelo responsável do produto quando estiver disponível.
       </LegalSection>
 
-      <LegalSection title="VALIDAÇÃO JURÍDICA">
-        Estrutura preparada para incluir identificação do responsável legal, dados empresariais aplicáveis, data de vigência, versão do documento, regras contratuais completas e canal oficial de atendimento — sem inventar CNPJ, endereço ou e-mail.
+      <LegalSection title="IDENTIFICAÇÃO DO RESPONSÁVEL">
+        Dados empresariais definitivos (razão social, CNPJ, endereço e contato jurídico) serão incluídos nesta seção quando fornecidos pelo responsável legal. Este documento não inventa CNPJ, endereço ou e-mail.
       </LegalSection>
     </LegalScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  notice: {
+  meta: {
     marginTop: 4,
     color: ui.champagne,
     fontFamily: fonts.text,
