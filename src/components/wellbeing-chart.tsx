@@ -583,7 +583,14 @@ export function WellbeingChart({
       <View style={styles.figure}>
         {node(
           'svg',
-          { viewBox: `0 0 ${width} ${height}`, width: '100%', height: '100%', accessibilityElementsHidden: true },
+          {
+            viewBox: `0 0 ${width} ${height}`,
+            width: '100%',
+            height: '100%',
+            // RN a11y prop — omit on web DOM to avoid React unknown-prop warning.
+            ...(Platform.OS === 'web' ? {} : { accessibilityElementsHidden: true }),
+            'aria-hidden': true,
+          },
           createElement(
             'defs',
             null,

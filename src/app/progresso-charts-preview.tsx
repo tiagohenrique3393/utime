@@ -21,8 +21,11 @@ type Fixture = {
   sleep: (number | null)[];
   mood: (number | null)[];
   endPercent: number;
+  /** Tom da etiqueta final = % vs META 70%. */
   tone: HabitEndLabelTone;
   compare: string;
+  /** Cor do texto de comparação do card (independente da etiqueta). */
+  compareTone: HabitEndLabelTone;
 };
 
 const week: Fixture = {
@@ -32,8 +35,10 @@ const week: Fixture = {
   sleep: [74.2, 73.8, 73.5, 73.3, 73.2, 73.1, 73.04],
   mood: [55.0, 57.2, 58.8, 60.1, 61.5, 62.4, 63.33],
   endPercent: 75.32,
-  tone: 'down',
+  // Compare down; badge verde porque 75,32% ≥ META (refs).
+  tone: 'up',
   compare: '↘ −6,5% vs. semana ant.',
+  compareTone: 'down',
 };
 
 const month: Fixture = {
@@ -45,6 +50,7 @@ const month: Fixture = {
   endPercent: 75.76,
   tone: 'up',
   compare: '↗ +1,4% vs. mês ant.',
+  compareTone: 'up',
 };
 
 const year: Fixture = {
@@ -54,8 +60,10 @@ const year: Fixture = {
   sleep: [70.0, 70.8, 71.4, 71.9, 72.2, 72.5, 72.7, 72.9, 73.0, 73.1, 73.15, 73.19],
   mood: [48.0, 50.5, 52.8, 54.5, 56.0, 57.2, 58.0, 58.8, 59.5, 60.2, 60.7, 61.17],
   endPercent: 70.39,
-  tone: 'neutral',
+  // Card: SEM COMPARAÇÃO; badge verde porque 70,39% ≥ META.
+  tone: 'up',
   compare: 'SEM COMPARAÇÃO',
+  compareTone: 'neutral',
 };
 
 function ChartCard({ fixture }: { fixture: Fixture }) {
@@ -63,7 +71,12 @@ function ChartCard({ fixture }: { fixture: Fixture }) {
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <Text style={styles.period}>{fixture.title}</Text>
-        <Text style={[styles.compare, fixture.tone === 'up' && styles.up, fixture.tone === 'down' && styles.down]}>
+        <Text
+          style={[
+            styles.compare,
+            fixture.compareTone === 'up' && styles.up,
+            fixture.compareTone === 'down' && styles.down,
+          ]}>
           {fixture.compare}
         </Text>
       </View>

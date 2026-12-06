@@ -528,7 +528,7 @@ function ProgressBody({
               ? null
               : {
                   percent: habitScore,
-                  tone: habitEndLabelTone(habitCompare.kind === 'delta' ? habitCompare.delta : null),
+                  tone: habitEndLabelTone(habitScore),
                 }
           }
         />
