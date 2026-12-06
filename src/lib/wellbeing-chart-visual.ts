@@ -2,6 +2,9 @@
 
 export type HabitEndLabelTone = 'up' | 'down' | 'neutral';
 
+/** Meta oficial do gráfico (mesma linha vermelha META 70%). */
+export const HABIT_END_LABEL_GOAL = 70;
+
 /**
  * SEMANA/MÊS/ANO: origem visual 0% em padX; bucket i em padX + step*(i+1).
  * Não inventa valores — só desloca X para o lead-in de acumulação.
@@ -27,6 +30,66 @@ export function visualOriginX(firstSolidX: number, count: number, width: number,
   return Math.max(padX, firstSolidX - step);
 }
 
+/**
+ * Fecha um path de curva (já com M inicial) em polígono de preenchimento
+ * da linha até a base Y=0% do gráfico. Acompanha a extensão real da curva
+ * (origem visual → ponta), inclusive quando o 1º sólido não está em padX.
+ */
+export function closeStrokeAsArea(strokePath: string, baseY: number, endX: number) {
+  const trimmed = strokePath.trim();
+  if (!trimmed || !Number.isFinite(endX)) {
+    return null;
+  }
+  const move = trimmed.match(/^M\s+([-\d.]+)\s+([-\d.]+)/);
+  if (!move) {
+    return null;
+  }
+  const startX = Number(move[1]);
+  const startY = Number(move[2]);
+  if (!Number.isFinite(startX) || !Number.isFinite(startY)) {
+    return null;
+  }
+  const afterMove = trimmed.replace(/^M\s+[-\d.]+\s+[-\d.]+/, '').trim();
+  // Sobe da base até o 1º ponto (origem visual 0% ou 1º registro), segue a curva, desce à base.
+  if (!afterMove) {
+    return `M ${startX} ${baseY} L ${startX} ${startY} L ${endX} ${baseY} Z`;
+  }
+  return `M ${startX} ${baseY} L ${startX} ${startY} ${afterMove} L ${endX} ${baseY} Z`;
+}
+
+/**
+ * Y do rótulo META 70%: só move o texto (linha permanece em goalY).
+ * Evita sobrepor a ponta de hábitos e a curva de humor à direita.
+ */
+export function metaLabelOffsetY(options: {
+  goalY: number;
+  habitLastY: number | null;
+  moodLastY: number | null;
+  habitLastX: number | null;
+  width: number;
+  showEndLabel: boolean;
+}) {
+  const { goalY, habitLastY, moodLastY, habitLastX, width, showEndLabel } = options;
+  const nearRight = habitLastX != null && habitLastX > width - 130;
+  const habitConflict =
+    showEndLabel && habitLastY != null && nearRight && Math.abs(habitLastY - goalY) < 18;
+  const moodConflict = moodLastY != null && Math.abs(moodLastY - goalY) < 16;
+  if (habitConflict && moodConflict) {
+    // Hábitos na ponta + humor perto de 70%: sobe o texto (acima da META).
+    return goalY - 12;
+  }
+  if (habitConflict) {
+    // Cede para baixo da linha, longe da badge da ponta.
+    return goalY + 14;
+  }
+  if (moodConflict) {
+    // Humor perto de 70%: sobe para não cruzar a tracejada amarela.
+    return goalY - 12;
+  }
+  // Padrão: ligeiramente acima da linha, sem colar nela.
+  return goalY - 10;
+}
+
 /** Etiqueta final permanente: sempre 2 casas com vírgula (refs SEMANA/MÊS/ANO). */
 export function formatHabitEndPercent(value: number) {
   return `${new Intl.NumberFormat('pt-BR', {
@@ -36,12 +99,17 @@ export function formatHabitEndPercent(value: number) {
 }
 
 /**
- * Tom da etiqueta final = mesmo delta do cartão COMPARAÇÃO (período anterior).
- * Positivo → verde; negativo → vermelho; sem comparação / igualdade → neutro.
+ * Tom da etiqueta final = % atual vs META 70% (não o delta da COMPARAÇÃO).
+ * Refs: SEMANA −6,5% ainda com badge verde porque 75,32% ≥ meta;
+ * ANO sem comparação ainda verde porque 70,39% ≥ meta.
+ * Regra FINAL: >= 70% → verde; < 70% → vermelho.
  */
-export function habitEndLabelTone(delta: number | null | undefined): HabitEndLabelTone {
-  if (delta == null || !Number.isFinite(delta) || delta === 0) {
+export function habitEndLabelTone(
+  percent: number | null | undefined,
+  goal: number = HABIT_END_LABEL_GOAL,
+): HabitEndLabelTone {
+  if (percent == null || !Number.isFinite(percent)) {
     return 'neutral';
   }
-  return delta > 0 ? 'up' : 'down';
+  return percent >= goal ? 'up' : 'down';
 }
