@@ -4,6 +4,7 @@ import {
   cumulativeBucketX,
   formatHabitEndPercent,
   habitEndLabelTone,
+  visualOriginX,
 } from '@/lib/wellbeing-chart-visual';
 
 function assertEqual<T>(actual: T, expected: T, label: string) {
@@ -24,35 +25,33 @@ function assertClose(actual: number, expected: number, label: string) {
   }
 }
 
-// Etiqueta final: 2 casas + vírgula; tom = % atual vs META 70% (não o delta).
+// Etiqueta final: 2 casas + vírgula; tom = delta vs período anterior (não vs META).
 assertEqual(formatHabitEndPercent(75.32), '75,32%', 'etiqueta 2 casas');
 assertEqual(formatHabitEndPercent(70), '70,00%', 'inteiro ainda com 2 casas');
 assertEqual(formatHabitEndPercent(100), '100,00%', '100% com 2 casas');
 assertEqual(formatHabitEndPercent(0), '0,00%', '0% com 2 casas');
-assertEqual(habitEndLabelTone(75.32), 'up', 'semana 75,32% ≥ meta → verde');
-assertEqual(habitEndLabelTone(75.76), 'up', 'mês 75,76% ≥ meta → verde');
-assertEqual(habitEndLabelTone(70.39), 'up', 'ano 70,39% ≥ meta → verde');
-assertEqual(habitEndLabelTone(70), 'neutral', 'exato na meta → neutro');
-assertEqual(habitEndLabelTone(69.99), 'down', 'abaixo da meta → vermelho');
-assertEqual(habitEndLabelTone(0), 'down', '0% → vermelho');
-assertEqual(habitEndLabelTone(null), 'neutral', 'sem score → neutro');
+assertEqual(habitEndLabelTone(1.4), 'up', 'delta positivo → verde');
+assertEqual(habitEndLabelTone(-6.5), 'down', 'delta negativo → vermelho');
+assertEqual(habitEndLabelTone(0), 'neutral', 'delta zero → neutro');
+assertEqual(habitEndLabelTone(null), 'neutral', 'sem comparação → neutro');
 assertEqual(habitEndLabelTone(undefined), 'neutral', 'undefined → neutro');
 
-// Comparação dos cards permanece independente do tom da etiqueta.
 const up = relativePercentDelta(75.76, 74.36);
 assertEqual(up.kind, 'delta', 'comparação válida');
 if (up.kind === 'delta') {
-  assert(up.delta > 0, 'mês +1,4% no card');
-  assertEqual(habitEndLabelTone(75.76), 'up', 'etiqueta mês ainda vs meta');
+  assertEqual(habitEndLabelTone(up.delta), 'up', 'mês +1,4% → etiqueta verde');
 }
 const down = relativePercentDelta(75.32, 81.82);
-assertEqual(down.kind, 'delta', 'semana com queda no card');
+assertEqual(down.kind, 'delta', 'semana com queda');
 if (down.kind === 'delta') {
-  assert(down.delta < 0, 'semana −6,5% no card');
-  assertEqual(habitEndLabelTone(75.32), 'up', 'etiqueta semana verde apesar do delta');
+  assertEqual(habitEndLabelTone(down.delta), 'down', 'semana −6,5% → etiqueta vermelha');
 }
 assertEqual(relativePercentDelta(70, null).kind, 'none', 'SEM COMPARAÇÃO no card');
-assertEqual(habitEndLabelTone(70.39), 'up', 'ANO sem comparação: badge verde vs meta');
+assertEqual(
+  habitEndLabelTone(relativePercentDelta(70, null).kind === 'delta' ? 1 : null),
+  'neutral',
+  'ANO sem comparação → etiqueta neutra',
+);
 
 // Origem visual: padX ≠ primeiro bucket; último bucket = borda direita.
 const width = 340;
@@ -62,6 +61,14 @@ assertClose(cumulativeBucketX(6, 7, width, padX), width - padX, 'DOM na borda di
 assert(cumulativeBucketX(0, 4, width, padX) > padX, '1ª SEM à direita da origem');
 assertClose(cumulativeBucketX(3, 4, width, padX), width - padX, '4ª SEM na borda');
 assertClose(cumulativeBucketX(11, 12, width, padX), width - padX, 'Dez na borda');
+
+// Origem cola no 1º sólido — não no canto esquerdo quando o ano começa tarde.
+const novX = cumulativeBucketX(10, 12, width, padX);
+const yearOrigin = visualOriginX(novX, 12, width, padX);
+assertClose(yearOrigin, cumulativeBucketX(9, 12, width, padX), 'origem ANO = passo antes de Nov');
+assert(yearOrigin > padX, 'origem ANO ≠ padX quando 1º registro é Nov');
+const segX = cumulativeBucketX(0, 7, width, padX);
+assertClose(visualOriginX(segX, 7, width, padX), padX, 'origem SEMANA com SEG = padX');
 
 // Cenários de calendário: 28 / 29 / 30 / 31 dias + bissexto.
 const feb28 = monthCalendarWeeks('2026-02-28');
@@ -113,5 +120,23 @@ assertEqual(extremes.habitScore, 50, 'mês hábitos (0+100)/2');
 assert(extremes.habit[0] != null && extremes.habit[3] === extremes.habitScore, '4ª = card');
 assertEqual(extremes.moodScore, 70, 'humor meta 70%');
 assertEqual(extremes.sleepScore, 50, 'sono (0+100)/2');
+
+// ANO: meses antes do 1º registro permanecem null (sem fabricar crescimento).
+const lateYear = wellbeingSeries({
+  today: '2026-12-06',
+  period: 'ano',
+  sleep: [{ localDate: '2026-11-15', score: 80 }],
+  mood: [{ localDate: '2026-11-15', period: 'manha', score: 60 }],
+  habits: [
+    { key: '2026-11-10', label: '10', value: 60 },
+    { key: '2026-12-01', label: '1', value: 80 },
+  ],
+});
+assertEqual(lateYear.habit[0], null, 'Jan sem registro');
+assertEqual(lateYear.habit[9], null, 'Out sem registro');
+assertEqual(lateYear.habit[10], 60, 'Nov = 1º acumulado real');
+assertEqual(lateYear.habit[11], lateYear.habitScore, 'Dez ponta = card');
+assertEqual(lateYear.sleep[9], null, 'Out sono sem registro');
+assertEqual(lateYear.mood[9], null, 'Out humor sem registro');
 
 console.log('wellbeing-chart-visual-ok');

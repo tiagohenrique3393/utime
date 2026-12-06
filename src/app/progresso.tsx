@@ -517,6 +517,7 @@ function ProgressBody({
 
       <View style={styles.chartCard}>
         <WellbeingChart
+          key={period}
           labels={series.labels}
           habits={series.habit}
           sleep={series.sleep}
@@ -528,7 +529,7 @@ function ProgressBody({
               ? null
               : {
                   percent: habitScore,
-                  tone: habitEndLabelTone(habitScore),
+                  tone: habitEndLabelTone(habitCompare.kind === 'delta' ? habitCompare.delta : null),
                 }
           }
         />
