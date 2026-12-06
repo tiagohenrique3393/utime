@@ -517,6 +517,7 @@ function ProgressBody({
 
       <View style={styles.chartCard}>
         <WellbeingChart
+          key={period}
           labels={series.labels}
           habits={series.habit}
           sleep={series.sleep}
