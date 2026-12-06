@@ -1,9 +1,11 @@
 import { relativePercentDelta } from '@/lib/progress-compare';
 import { monthCalendarWeeks, wellbeingSeries } from '@/lib/progress-wellbeing';
 import {
+  closeStrokeAsArea,
   cumulativeBucketX,
   formatHabitEndPercent,
   habitEndLabelTone,
+  metaLabelOffsetY,
   visualOriginX,
 } from '@/lib/wellbeing-chart-visual';
 
@@ -70,6 +72,53 @@ assert(yearOrigin > padX, 'origem ANO ≠ padX quando 1º registro é Nov');
 const segX = cumulativeBucketX(0, 7, width, padX);
 assertClose(visualOriginX(segX, 7, width, padX), padX, 'origem SEMANA com SEG = padX');
 
+// Fill: fecha a curva até a base cobrindo origem → ponta (ANO tardio incluso).
+const lateStroke = `M ${yearOrigin} 154 C 270 154, 275 120, ${novX} 112 C 290 100, 298 70, 304 56`;
+const lateArea = closeStrokeAsArea(lateStroke, 154, 304);
+assert(lateArea != null && lateArea.startsWith(`M ${yearOrigin} 154`), 'fill começa na origem real');
+assert(lateArea!.includes('L 304 154 Z'), 'fill fecha na ponta até a base');
+assert(closeStrokeAsArea('', 154, 304) == null, 'stroke vazio → sem fill');
+assert(closeStrokeAsArea('M 36 154', 154, 36) != null, 'ponto único ainda gera fill');
+
+// META: só o texto se move; evita humor ~70% e badge da ponta.
+const goalY = 154 - 0.7 * (154 - 14);
+assertEqual(
+  metaLabelOffsetY({
+    goalY,
+    habitLastY: goalY - 2,
+    moodLastY: goalY + 20,
+    habitLastX: width - 40,
+    width,
+    showEndLabel: true,
+  }),
+  goalY + 14,
+  'META desce quando hábitos ~70% à direita',
+);
+assertEqual(
+  metaLabelOffsetY({
+    goalY,
+    habitLastY: goalY + 40,
+    moodLastY: goalY + 2,
+    habitLastX: width - 40,
+    width,
+    showEndLabel: true,
+  }),
+  goalY - 12,
+  'META sobe quando humor ~70%',
+);
+assertEqual(
+  metaLabelOffsetY({
+    goalY,
+    habitLastY: goalY + 40,
+    moodLastY: goalY + 40,
+    habitLastX: width - 40,
+    width,
+    showEndLabel: false,
+  }),
+  goalY - 10,
+  'META padrão acima da linha',
+);
+
 // Cenários de calendário: 28 / 29 / 30 / 31 dias + bissexto.
 const feb28 = monthCalendarWeeks('2026-02-28');
 assertEqual(feb28[3]?.dates.at(-1), '2026-02-28', 'fev 28');
@@ -134,8 +183,10 @@ const lateYear = wellbeingSeries({
 });
 assertEqual(lateYear.habit[0], null, 'Jan sem registro');
 assertEqual(lateYear.habit[9], null, 'Out sem registro');
-assertEqual(lateYear.habit[10], 60, 'Nov = 1º acumulado real');
+assertEqual(lateYear.habit[10], 30, 'Nov = 60/2 (crescimento, não média isolada)');
 assertEqual(lateYear.habit[11], lateYear.habitScore, 'Dez ponta = card');
+assertEqual(lateYear.habitScore, 70, 'ano card = (60+80)/2');
+assert(lateYear.habit[10]! < lateYear.habit[11]!, 'ano hábitos cresce Nov→Dez');
 assertEqual(lateYear.sleep[9], null, 'Out sono sem registro');
 assertEqual(lateYear.mood[9], null, 'Out humor sem registro');
 

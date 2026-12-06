@@ -29,10 +29,10 @@ type Fixture = {
 const week: Fixture = {
   title: 'SEMANA',
   labels: ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'],
-  // Acumulado real (médias parciais) com ponta = card; origem visual 0% no chart.
-  habits: [48.2, 55.6, 61.0, 66.4, 70.1, 73.0, 75.32],
-  sleep: [74.2, 73.8, 73.5, 73.3, 73.2, 73.1, 73.04],
-  mood: [55.0, 57.2, 58.8, 60.1, 61.5, 62.4, 63.33],
+  // Crescimento acumulado (soma/N); ponta = card; origem visual 0% no chart.
+  habits: [10.8, 21.5, 32.3, 43.0, 53.8, 64.5, 75.32],
+  sleep: [10.4, 20.9, 31.3, 41.7, 52.2, 62.6, 73.04],
+  mood: [9.0, 18.1, 27.1, 36.2, 45.2, 54.3, 63.33],
   endPercent: 75.32,
   tone: 'down',
   compare: '↘ −6,5% vs. semana ant.',
@@ -41,9 +41,9 @@ const week: Fixture = {
 const month: Fixture = {
   title: 'MÊS',
   labels: ['1ª SEM', '2ª SEM', '3ª SEM', '4ª SEM'],
-  habits: [58.4, 65.2, 71.0, 75.76],
-  sleep: [73.4, 73.3, 73.2, 73.13],
-  mood: [52.0, 58.5, 63.0, 66.67],
+  habits: [18.9, 37.9, 56.8, 75.76],
+  sleep: [18.3, 36.6, 54.8, 73.13],
+  mood: [16.7, 33.3, 50.0, 66.67],
   endPercent: 75.76,
   tone: 'up',
   compare: '↗ +1,4% vs. mês ant.',
@@ -53,9 +53,9 @@ const year: Fixture = {
   title: 'ANO',
   labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
   // Nulls antes do 1º registro — sem fabricar crescimento precoce.
-  habits: [null, null, null, null, null, null, null, null, null, 62.0, 68.2, 70.39],
-  sleep: [null, null, null, null, null, null, null, null, null, 70.0, 72.1, 73.19],
-  mood: [null, null, null, null, null, null, null, null, null, 48.0, 56.5, 61.17],
+  habits: [5.9, 11.7, 17.6, 23.5, 29.3, 35.2, 41.1, 46.9, 52.8, 58.7, 64.5, 70.39],
+  sleep: [6.1, 12.2, 18.3, 24.4, 30.5, 36.6, 42.7, 48.8, 54.9, 61.0, 67.1, 73.19],
+  mood: [5.1, 10.2, 15.3, 20.4, 25.5, 30.6, 35.7, 40.8, 45.9, 51.0, 56.1, 61.17],
   endPercent: 70.39,
   tone: 'neutral',
   compare: 'SEM COMPARAÇÃO',
@@ -99,7 +99,7 @@ export default function ProgressoChartsPreviewScreen() {
       <View style={styles.wrap}>
         <Text style={styles.brand}>UTIME</Text>
         <Text style={styles.title}>PREVIEW · GRÁFICOS PROGRESSO</Text>
-        <Text style={styles.sub}>Origem visual 0% · etiqueta = comparação · META 70%</Text>
+        <Text style={styles.sub}>Crescimento acumulado · fill verde · META 70% · origem 0%</Text>
         <ChartCard fixture={week} />
         <ChartCard fixture={month} />
         <ChartCard fixture={year} />

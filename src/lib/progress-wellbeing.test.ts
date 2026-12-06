@@ -1,5 +1,6 @@
 import { progressReport } from '@/lib/progress-view';
 import {
+  cumulativeContribution,
   currentPeriodDates,
   monthCalendarWeeks,
   moodAverage,
@@ -32,6 +33,29 @@ const mood = [
 assertEqual(sleepAverage(['2026-11-27'], sleep), 90, 'sono dia');
 assertEqual(moodAverage(['2026-11-27'], mood), 90, 'humor média períodos');
 assertEqual(moodAverage(['2026-11-26'], mood), null, 'sem humor não vira 0');
+
+// Crescimento acumulado ≠ média progressiva: soma/N fixo do período.
+const contribOf = (key: string) => ({ '2026-11-23': 40, '2026-11-27': 36.36 }[key] ?? null);
+assertEqual(
+  cumulativeContribution(['2026-11-23'], ['2026-11-23', '2026-11-27'], contribOf),
+  20,
+  '1º dia = contribuição/N (não 40)',
+);
+assertEqual(
+  cumulativeContribution(['2026-11-23', '2026-11-27'], ['2026-11-23', '2026-11-27'], contribOf),
+  38.18,
+  'ponta = média oficial',
+);
+assertEqual(
+  cumulativeContribution(['2026-11-23', '2026-11-24'], ['2026-11-23', '2026-11-27'], contribOf),
+  20,
+  'dia sem registro mantém acumulado',
+);
+assertEqual(
+  cumulativeContribution(['2026-11-22'], ['2026-11-23', '2026-11-27'], contribOf),
+  null,
+  'antes do 1º registro = null',
+);
 
 const series = wellbeingSeries({
   today: '2026-11-27',
@@ -108,18 +132,22 @@ assertEqual(week.labels.length, 7, 'semana 7 dias');
 assertEqual(week.labels[0], 'SEG', 'semana começa segunda');
 assertEqual(week.labels[6], 'DOM', 'semana termina domingo');
 assertEqual(week.lineStyle, 'curve', 'semana curva');
-// Acumulado: SEG=40; até SEX=(40+36.36)/2; futuro SÁB/DOM=null
-assertEqual(week.habit[0], 40, 'semana SEG = dia isolado');
-assertEqual(week.habit[4], 38.18, 'semana SEX = média acumulada');
+// Crescimento acumulado: soma/N do período (N=2). SEG=40/2=20; SEX=(40+36.36)/2.
+assertEqual(week.habit[0], 20, 'semana SEG = contribuição/N (não média isolada)');
+assertEqual(week.habit[4], 38.18, 'semana SEX = ponta oficial');
 assertEqual(week.habit[5], null, 'semana SÁB futuro');
 assertEqual(week.habit[6], null, 'semana DOM futuro');
 assertEqual(week.habit[4], week.habitScore, 'semana última ponta hábitos = card');
 assertEqual(week.sleep[4], week.sleepScore, 'semana última ponta sono = card');
 assertEqual(week.mood[4], week.moodScore, 'semana última ponta humor = card');
+assertEqual(week.habitScore, 38.18, 'semana hábitos oficiais intactos');
 assertEqual(week.sleepScore, 80, 'semana sono média (70+90)/2');
 assertEqual(week.moodScore, 90, 'semana humor só dia com registro');
-assertEqual(week.habit[1], 40, 'terça sem dado mantém acumulado de SEG');
+assertEqual(week.habit[1], 20, 'terça sem dado mantém acumulado de SEG');
 assertEqual(week.sleep[0], null, 'SEG sem sono ≠ 0');
+assertEqual(week.sleep[3], 35, 'QUI sono = 70/2 (crescimento, não 70 isolado)');
+assert(week.habit[0]! < week.habit[4]!, 'hábitos sobe ao longo da semana');
+assert(week.sleep[3]! < week.sleep[4]!, 'sono sobe com 2º registro');
 
 const year = wellbeingSeries({
   today: '2026-11-27',
@@ -137,7 +165,7 @@ assertEqual(year.labels[9], 'Out', 'outubro presente nos labels');
 assertEqual(year.labels[11], 'Dez', 'dez');
 assertEqual(year.habit[11], null, 'dezembro futuro sem dado');
 assertEqual(year.habit[0], null, 'jan sem registro ≠ 0');
-assertEqual(year.habit[10], 70, 'nov = média acumulada do ano (60+80)/2');
+assertEqual(year.habit[10], 70, 'nov = soma/N do ano (60+80)/2');
 assertEqual(year.habit[10], year.habitScore, 'ano última ponta hábitos = card');
 assertEqual(year.sleep[10], year.sleepScore, 'ano última ponta sono = card');
 assertEqual(year.mood[10], year.moodScore, 'ano última ponta humor = card');
@@ -193,12 +221,16 @@ const monthSeries = wellbeingSeries({
   ],
 });
 assertEqual(monthSeries.labels, ['1ª SEM', '2ª SEM', '3ª SEM', '4ª SEM'], 'mês rótulos');
-assertEqual(monthSeries.habit[0], 50, '1ª SEM = só dias 1–7');
-assertEqual(monthSeries.habit[1], 60, '2ª SEM acumulado (50+70)/2');
-assertEqual(monthSeries.habit[2], Math.round(((50 + 70 + 80) / 3) * 100) / 100, '3ª SEM acumulado');
+// N=4 registros: 1ª=50/4; 2ª=(50+70)/4; 3ª=(50+70+80)/4; 4ª=média oficial.
+assertEqual(monthSeries.habit[0], 12.5, '1ª SEM = 50/4 (crescimento, não 50 isolado)');
+assertEqual(monthSeries.habit[1], 30, '2ª SEM = (50+70)/4');
+assertEqual(monthSeries.habit[2], 50, '3ª SEM = (50+70+80)/4');
 assertEqual(monthSeries.habit[3], monthSeries.habitScore, '4ª SEM = card hábitos');
+assertEqual(monthSeries.habitScore, 72.5, 'mês hábitos oficiais intactos');
 assertEqual(monthSeries.sleep[3], monthSeries.sleepScore, '4ª SEM = card sono');
 assertEqual(monthSeries.mood[3], monthSeries.moodScore, '4ª SEM = card humor');
+assert(monthSeries.habit[0]! < monthSeries.habit[1]!, 'mês hábitos cresce bucket a bucket');
+assert(monthSeries.habit[1]! < monthSeries.habit[2]!, 'mês hábitos 2ª→3ª');
 assert(fullMonth[3]!.dates.includes('2026-11-29'), '4ª SEM inclui dia 29');
 assert(fullMonth[3]!.dates.includes('2026-11-30'), '4ª SEM inclui dia 30');
 

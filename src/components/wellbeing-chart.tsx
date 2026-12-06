@@ -1,12 +1,14 @@
-import { createElement, useState, type ReactNode } from 'react';
+import { createElement, useId, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fonts, ui } from '@/constants/theme';
 import { progressBandColor } from '@/lib/progress-color';
 import {
+  closeStrokeAsArea,
   cumulativeBucketX,
   formatHabitEndPercent,
   habitEndLabelTone,
+  metaLabelOffsetY,
   visualOriginX,
   type HabitEndLabelTone,
 } from '@/lib/wellbeing-chart-visual';
@@ -213,12 +215,9 @@ function smoothAreaPath(points: ({ x: number; y: number } | null)[], height: num
     return null;
   }
   const base = height - padY;
-  if (run.length === 1) {
-    return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} L ${run[0].x} ${base} Z`;
-  }
-  const full = monotoneCubicPath(run);
-  const afterMove = full.replace(/^M\s+[-\d.]+ [-\d.]+/, '').trim();
-  return `M ${run[0].x} ${base} L ${run[0].x} ${run[0].y} ${afterMove} L ${run[run.length - 1].x} ${base} Z`;
+  const stroke = monotoneCubicPath(run);
+  // Fecha a mesma curva do traço até Y=0% — cobre origem visual → ponta real.
+  return closeStrokeAsArea(stroke, base, run[run.length - 1]!.x);
 }
 
 /** Remove platôs e funde pontos quase colados — só para o traçado SVG. */
@@ -371,6 +370,7 @@ export function WellbeingChart({
     Boolean(timed?.mood?.some((entry) => entry.value != null));
 
   const [tip, setTip] = useState<{ title: string; lines: string[] } | null>(null);
+  const gradientUid = useId().replace(/:/g, '');
 
   if (!hasAny) {
     return <Text style={styles.empty}>Sem dados suficientes para o gráfico neste período.</Text>;
@@ -529,8 +529,9 @@ export function WellbeingChart({
   const moodLast = showMood ? lastSolid(moodPts) : null;
 
   const goalY = height - padY - (goalPercent / 100) * (height - padY * 2);
-  const habitGradientId = `habit-fill-${highlight}`;
-  const moodGradientId = `mood-fill-${highlight}`;
+  // IDs únicos: vários gráficos na mesma página (preview) não podem compartilhar o mesmo fill.
+  const habitGradientId = `habit-fill-${highlight}-${gradientUid}`;
+  const moodGradientId = `mood-fill-${highlight}-${gradientUid}`;
 
   const endTone = habitEndLabel?.tone ?? 'neutral';
   const endColor = endLabelColor(endTone);
@@ -558,10 +559,15 @@ export function WellbeingChart({
     endTopPct = (top / height) * 100;
   }
 
-  // Conflito com META: move o texto META, não a etiqueta da ponta.
-  const metaNearEnd =
-    showEndLabel && habitLast != null && Math.abs(habitLast.y - goalY) < 18 && habitLast.x > width - 120;
-  const metaLabelY = metaNearEnd ? goalY + 14 : goalY - 4;
+  // Só o texto META se move; a linha horizontal permanece em Y=70%.
+  const metaLabelY = metaLabelOffsetY({
+    goalY,
+    habitLastY: habitLast?.y ?? null,
+    moodLastY: moodLast?.y ?? null,
+    habitLastX: habitLast?.x ?? null,
+    width,
+    showEndLabel,
+  });
 
   return (
     <View>
@@ -602,8 +608,8 @@ export function WellbeingChart({
             createElement(
               'linearGradient',
               { id: habitGradientId, x1: '0', y1: '0', x2: '0', y2: '1' },
-              createElement('stop', { offset: '0%', stopColor: colors.habits, stopOpacity: '0.42' }),
-              createElement('stop', { offset: '45%', stopColor: colors.habits, stopOpacity: '0.16' }),
+              createElement('stop', { offset: '0%', stopColor: colors.habits, stopOpacity: '0.5' }),
+              createElement('stop', { offset: '40%', stopColor: colors.habits, stopOpacity: '0.2' }),
               createElement('stop', { offset: '100%', stopColor: colors.habits, stopOpacity: '0' }),
             ),
             createElement(
