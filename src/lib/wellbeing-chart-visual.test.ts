@@ -27,33 +27,38 @@ function assertClose(actual: number, expected: number, label: string) {
   }
 }
 
-// Etiqueta final: 2 casas + vírgula; tom = delta vs período anterior (não vs META).
+// Etiqueta final: 2 casas + vírgula; tom = % atual vs META 70% (não o delta).
 assertEqual(formatHabitEndPercent(75.32), '75,32%', 'etiqueta 2 casas');
 assertEqual(formatHabitEndPercent(70), '70,00%', 'inteiro ainda com 2 casas');
 assertEqual(formatHabitEndPercent(100), '100,00%', '100% com 2 casas');
 assertEqual(formatHabitEndPercent(0), '0,00%', '0% com 2 casas');
-assertEqual(habitEndLabelTone(1.4), 'up', 'delta positivo → verde');
-assertEqual(habitEndLabelTone(-6.5), 'down', 'delta negativo → vermelho');
-assertEqual(habitEndLabelTone(0), 'neutral', 'delta zero → neutro');
-assertEqual(habitEndLabelTone(null), 'neutral', 'sem comparação → neutro');
+assertEqual(habitEndLabelTone(75.32), 'up', 'semana 75,32% ≥ meta → verde');
+assertEqual(habitEndLabelTone(75.76), 'up', 'mês 75,76% ≥ meta → verde');
+assertEqual(habitEndLabelTone(70.39), 'up', 'ano 70,39% ≥ meta → verde');
+assertEqual(habitEndLabelTone(70), 'up', 'exato 70% ≥ meta → verde');
+assertEqual(habitEndLabelTone(69.99), 'down', 'abaixo da meta → vermelho');
+assertEqual(habitEndLabelTone(68.5), 'down', '68,50% → vermelho');
+assertEqual(habitEndLabelTone(55), 'down', '55% → vermelho');
+assertEqual(habitEndLabelTone(0), 'down', '0% → vermelho');
+assertEqual(habitEndLabelTone(100), 'up', '100% → verde');
+assertEqual(habitEndLabelTone(null), 'neutral', 'sem score → neutro');
 assertEqual(habitEndLabelTone(undefined), 'neutral', 'undefined → neutro');
 
+// Comparação dos cards permanece independente do tom da etiqueta.
 const up = relativePercentDelta(75.76, 74.36);
 assertEqual(up.kind, 'delta', 'comparação válida');
 if (up.kind === 'delta') {
-  assertEqual(habitEndLabelTone(up.delta), 'up', 'mês +1,4% → etiqueta verde');
+  assert(up.delta > 0, 'mês +1,4% no card');
+  assertEqual(habitEndLabelTone(75.76), 'up', 'etiqueta mês ainda vs meta');
 }
 const down = relativePercentDelta(75.32, 81.82);
-assertEqual(down.kind, 'delta', 'semana com queda');
+assertEqual(down.kind, 'delta', 'semana com queda no card');
 if (down.kind === 'delta') {
-  assertEqual(habitEndLabelTone(down.delta), 'down', 'semana −6,5% → etiqueta vermelha');
+  assert(down.delta < 0, 'semana −6,5% no card');
+  assertEqual(habitEndLabelTone(75.32), 'up', 'etiqueta semana verde apesar do delta');
 }
 assertEqual(relativePercentDelta(70, null).kind, 'none', 'SEM COMPARAÇÃO no card');
-assertEqual(
-  habitEndLabelTone(relativePercentDelta(70, null).kind === 'delta' ? 1 : null),
-  'neutral',
-  'ANO sem comparação → etiqueta neutra',
-);
+assertEqual(habitEndLabelTone(70.39), 'up', 'ANO sem comparação: badge verde vs meta');
 
 // Origem visual: padX ≠ primeiro bucket; último bucket = borda direita.
 const width = 340;

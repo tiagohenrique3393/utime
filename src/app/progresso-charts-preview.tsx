@@ -21,9 +21,11 @@ type Fixture = {
   sleep: (number | null)[];
   mood: (number | null)[];
   endPercent: number;
-  /** Tom da etiqueta final = mesmo delta do cartão COMPARAÇÃO. */
+  /** Tom da etiqueta final = % atual vs META 70% (não a comparação). */
   tone: HabitEndLabelTone;
   compare: string;
+  /** Cor do texto de comparação do card (independente da etiqueta). */
+  compareTone: HabitEndLabelTone;
 };
 
 const week: Fixture = {
@@ -34,8 +36,10 @@ const week: Fixture = {
   sleep: [10.4, 20.9, 31.3, 41.7, 52.2, 62.6, 73.04],
   mood: [9.0, 18.1, 27.1, 36.2, 45.2, 54.3, 63.33],
   endPercent: 75.32,
-  tone: 'down',
+  // Compare down; badge verde porque 75,32% ≥ META (refs).
+  tone: 'up',
   compare: '↘ −6,5% vs. semana ant.',
+  compareTone: 'down',
 };
 
 const month: Fixture = {
@@ -47,6 +51,7 @@ const month: Fixture = {
   endPercent: 75.76,
   tone: 'up',
   compare: '↗ +1,4% vs. mês ant.',
+  compareTone: 'up',
 };
 
 const year: Fixture = {
@@ -57,8 +62,10 @@ const year: Fixture = {
   sleep: [6.1, 12.2, 18.3, 24.4, 30.5, 36.6, 42.7, 48.8, 54.9, 61.0, 67.1, 73.19],
   mood: [5.1, 10.2, 15.3, 20.4, 25.5, 30.6, 35.7, 40.8, 45.9, 51.0, 56.1, 61.17],
   endPercent: 70.39,
-  tone: 'neutral',
+  // Card: SEM COMPARAÇÃO; badge verde porque 70,39% ≥ META.
+  tone: 'up',
   compare: 'SEM COMPARAÇÃO',
+  compareTone: 'neutral',
 };
 
 function ChartCard({ fixture }: { fixture: Fixture }) {
@@ -69,8 +76,8 @@ function ChartCard({ fixture }: { fixture: Fixture }) {
         <Text
           style={[
             styles.compare,
-            fixture.tone === 'up' && styles.up,
-            fixture.tone === 'down' && styles.down,
+            fixture.compareTone === 'up' && styles.up,
+            fixture.compareTone === 'down' && styles.down,
           ]}>
           {fixture.compare}
         </Text>
@@ -99,7 +106,7 @@ export default function ProgressoChartsPreviewScreen() {
       <View style={styles.wrap}>
         <Text style={styles.brand}>UTIME</Text>
         <Text style={styles.title}>PREVIEW · GRÁFICOS PROGRESSO</Text>
-        <Text style={styles.sub}>Crescimento acumulado · fill verde · META 70% · origem 0%</Text>
+        <Text style={styles.sub}>Crescimento acumulado · fill verde · etiqueta vs META 70% · origem 0%</Text>
         <ChartCard fixture={week} />
         <ChartCard fixture={month} />
         <ChartCard fixture={year} />
