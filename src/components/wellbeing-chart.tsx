@@ -538,31 +538,30 @@ export function WellbeingChart({
   const showEndLabel =
     showHabits && habitLast != null && endPercent != null && Number.isFinite(endPercent) && timed == null;
 
-  // Etiqueta colada à ponta: centrada no X do último ponto, logo acima; anti-clipping sem saltar de bucket.
+  // Etiqueta colada à ponta: centrada no X do último ponto, logo acima (gap mínimo).
   let endLeftPct = habitLast ? (habitLast.x / width) * 100 : 0;
   let endTopPct = habitLast ? (habitLast.y / height) * 100 : 0;
   if (showEndLabel && habitLast) {
     const labelW = 56;
     const labelH = 18;
-    // Âncora no centro do ponto (± leve viés à direita); só clamp nas bordas.
     let left = habitLast.x - labelW / 2 + 4;
     left = Math.max(2, Math.min(width - labelW - 2, left));
+    // Gap fixo de 3px acima da ponta — evita “flutuar” longe.
     let top = habitLast.y - labelH - 3;
-    // Se colide com META 70%, sobe mais ou desce sob a ponta — sem afastar no eixo X.
-    if (Math.abs(top + labelH / 2 - goalY) < 10 || Math.abs(habitLast.y - goalY) < 12) {
-      const above = habitLast.y - labelH - 10;
-      const below = habitLast.y + 5;
-      top = above >= 2 ? above : below;
+    // Só micro-ajuste se o centro da badge cair exatamente em cima da linha META.
+    const labelMidY = top + labelH / 2;
+    if (Math.abs(labelMidY - goalY) < 5) {
+      top = habitLast.y < goalY ? habitLast.y - labelH - 5 : habitLast.y + 3;
     }
     top = Math.max(2, Math.min(height - labelH - 2, top));
     endLeftPct = (left / width) * 100;
     endTopPct = (top / height) * 100;
   }
 
-  // META à direita; se a ponta/etiqueta está perto, META desce para não sobrepor.
+  // Conflito com META: move o texto META, não a etiqueta da ponta.
   const metaNearEnd =
-    showEndLabel && habitLast != null && Math.abs(habitLast.y - goalY) < 16 && habitLast.x > width - 110;
-  const metaLabelY = metaNearEnd ? goalY + 13 : goalY - 4;
+    showEndLabel && habitLast != null && Math.abs(habitLast.y - goalY) < 18 && habitLast.x > width - 120;
+  const metaLabelY = metaNearEnd ? goalY + 14 : goalY - 4;
 
   return (
     <View>
