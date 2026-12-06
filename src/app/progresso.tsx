@@ -8,6 +8,7 @@ import { InsightCard } from '@/components/insight-card';
 import { ProgressPlanet } from '@/components/progress-planet';
 import { PercentRing } from '@/components/progress-charts';
 import { WellbeingChart } from '@/components/wellbeing-chart';
+import { habitEndLabelTone } from '@/lib/wellbeing-chart-visual';
 import { fonts, ui } from '@/constants/theme';
 import { useAccountPlan } from '@/lib/account-plan';
 import { progressInsight } from '@/lib/checkin-insights';
@@ -522,6 +523,14 @@ function ProgressBody({
           mood={series.mood}
           lineStyle={series.lineStyle}
           timed={series.timed}
+          habitEndLabel={
+            period === 'dia' || habitScore == null
+              ? null
+              : {
+                  percent: habitScore,
+                  tone: habitEndLabelTone(habitCompare.kind === 'delta' ? habitCompare.delta : null),
+                }
+          }
         />
       </View>
 

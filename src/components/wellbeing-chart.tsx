@@ -3,11 +3,21 @@ import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { fonts, ui } from '@/constants/theme';
 import { progressBandColor } from '@/lib/progress-color';
+import {
+  cumulativeBucketX,
+  formatHabitEndPercent,
+  habitEndLabelTone,
+  type HabitEndLabelTone,
+} from '@/lib/wellbeing-chart-visual';
+
+export { cumulativeBucketX, formatHabitEndPercent, habitEndLabelTone };
+export type { HabitEndLabelTone };
 
 const colors = {
   habits: '#39FF73',
   sleep: '#6EB6F2',
   mood: '#E6C14A',
+  endNeutral: '#C9C4BC',
 };
 
 const yMarks = [100, 80, 60, 40, 20, 0] as const;
@@ -20,6 +30,9 @@ function node(type: string, props: Record<string, unknown> | null, ...children: 
   return createElement(type, props, ...children);
 }
 
+/**
+ * Buckets alinhados ao eixo clássico (DIA / fallback): primeiro em padX, último em width-padX.
+ */
 function linePoints(values: readonly (number | null)[], width: number, height: number, padX: number, padY: number) {
   const count = values.length;
   if (count === 0) {
@@ -27,6 +40,27 @@ function linePoints(values: readonly (number | null)[], width: number, height: n
   }
   return values.map((value, index) => {
     const x = count === 1 ? padX + (width - padX * 2) / 2 : padX + (index * (width - padX * 2)) / (count - 1);
+    if (value == null || !Number.isFinite(value)) {
+      return null;
+    }
+    const y = height - padY - (Math.max(0, Math.min(100, value)) / 100) * (height - padY * 2);
+    return { x, y, value, index };
+  });
+}
+
+function linePointsFromOrigin(
+  values: readonly (number | null)[],
+  width: number,
+  height: number,
+  padX: number,
+  padY: number,
+) {
+  const count = values.length;
+  if (count === 0) {
+    return [] as (ChartPoint | null)[];
+  }
+  return values.map((value, index) => {
+    const x = cumulativeBucketX(index, count, width, padX);
     if (value == null || !Number.isFinite(value)) {
       return null;
     }
@@ -215,7 +249,7 @@ function curveControlPoints(pts: ChartPoint[]): ChartPoint[] {
 }
 
 /**
- * Origem visual (00h, 0%) → primeiro registro real.
+ * Origem visual (início do eixo, 0%) → primeiro registro real.
  * Apenas apresentação: não é check-in, não entra em médias/scores.
  */
 function withVisualOrigin(
@@ -238,6 +272,16 @@ function withVisualOrigin(
 
 function formatPct(value: number) {
   return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 }).format(value)}%`;
+}
+
+function endLabelColor(tone: HabitEndLabelTone) {
+  if (tone === 'up') {
+    return colors.habits;
+  }
+  if (tone === 'down') {
+    return progressBandColor.red;
+  }
+  return colors.endNeutral;
 }
 
 function fractionLabel(fraction: number) {
@@ -295,6 +339,7 @@ export function WellbeingChart({
   highlight = 'all',
   timed,
   lineStyle = 'curve',
+  habitEndLabel,
 }: {
   labels: readonly string[];
   habits: readonly (number | null)[];
@@ -307,6 +352,8 @@ export function WellbeingChart({
     mood?: readonly { fraction: number; value: number | null }[];
   };
   lineStyle?: 'step' | 'curve' | 'linear';
+  /** Etiqueta permanente só em hábitos (SEMANA/MÊS/ANO). Tom = comparação; valor = % atual. */
+  habitEndLabel?: { percent: number; tone: HabitEndLabelTone } | null;
 }) {
   const width = 340;
   const height = 168;
@@ -328,15 +375,23 @@ export function WellbeingChart({
     return <Text style={styles.empty}>Gráfico disponível na versão web.</Text>;
   }
 
+  // SEMANA/MÊS/ANO: buckets deslocados para caber origem visual 0%. DIA timed: eixo clássico.
+  const useCumulativeOrigin = timed == null;
   const habitPtsRaw = timed?.habits
     ? fractionPoints(timed.habits, width, height, padX, padY)
-    : linePoints(habits, width, height, padX, padY);
+    : useCumulativeOrigin
+      ? linePointsFromOrigin(habits, width, height, padX, padY)
+      : linePoints(habits, width, height, padX, padY);
   const sleepPts = timed?.sleep
     ? fractionPoints(timed.sleep, width, height, padX, padY)
-    : linePoints(sleep, width, height, padX, padY);
+    : useCumulativeOrigin
+      ? linePointsFromOrigin(sleep, width, height, padX, padY)
+      : linePoints(sleep, width, height, padX, padY);
   const moodPts = timed?.mood
     ? fractionPoints(timed.mood, width, height, padX, padY)
-    : linePoints(mood, width, height, padX, padY);
+    : useCumulativeOrigin
+      ? linePointsFromOrigin(mood, width, height, padX, padY)
+      : linePoints(mood, width, height, padX, padY);
 
   const showHabits = highlight === 'all' || highlight === 'habits';
   const showSleep = highlight === 'all' || highlight === 'sleep';
@@ -345,19 +400,27 @@ export function WellbeingChart({
   // Degrau só quando lineStyle === 'step'. DIA timed: mesma cúbica monotônica da SEMANA.
   const habitIsStep = lineStyle === 'step';
   const habitSolid = habitPtsRaw.filter((point): point is ChartPoint => point != null);
-  const habitDrawPts = timed?.habits ? curveControlPoints(habitSolid) : habitPtsRaw;
+  // SEMANA/MÊS/ANO + sono/humor DIA: origem visual 0% na mesma curva (sem path fantasma).
+  const habitDrawPts = timed?.habits
+    ? curveControlPoints(habitSolid)
+    : useCumulativeOrigin
+      ? withVisualOrigin(habitPtsRaw, padX, height, padY)
+      : habitPtsRaw;
   const habitPts = habitPtsRaw;
   // Um <path> por indicador (subpaths unidos). DIA timed não empilha path fantasma + curva.
   const habitPathD = (habitIsStep ? stepPaths(habitPts) : smoothPaths(habitDrawPts)).filter(Boolean).join(' ') || null;
-  // Sono/humor DIA: origem visual 0% integrada na mesma curva (sem path fantasma extra).
   const sleepDrawPts =
     timed != null && (timed.sleep?.length ?? 0) > 0
       ? withVisualOrigin(sleepPts, padX, height, padY)
-      : sleepPts;
+      : useCumulativeOrigin
+        ? withVisualOrigin(sleepPts, padX, height, padY)
+        : sleepPts;
   const moodDrawPts =
     timed != null && (timed.mood?.length ?? 0) > 0
       ? withVisualOrigin(moodPts, padX, height, padY)
-      : moodPts;
+      : useCumulativeOrigin
+        ? withVisualOrigin(moodPts, padX, height, padY)
+        : moodPts;
   const sleepPathD = showSleep ? smoothPaths(sleepDrawPts).filter(Boolean).join(' ') || null : null;
   const moodPathD = showMood ? smoothPaths(moodDrawPts).filter(Boolean).join(' ') || null : null;
   const habitArea = showHabits
@@ -367,22 +430,6 @@ export function WellbeingChart({
     : null;
   const moodArea =
     showMood && highlight === 'mood' ? smoothAreaPath(moodDrawPts, height, padY) : null;
-
-  /** SEMANA/MÊS/ANO sem timed: lead pontilhado só com um único ponto real. */
-  function ghostLead(pts: (ChartPoint | null)[]) {
-    if (timed != null) {
-      return null;
-    }
-    const solid = pts.filter((point): point is ChartPoint => point != null);
-    if (solid.length !== 1) {
-      return null;
-    }
-    const baseY = height - padY;
-    const midX = (padX + solid[0].x) / 2;
-    return `M ${padX} ${baseY} C ${midX} ${baseY}, ${midX} ${solid[0].y}, ${solid[0].x} ${solid[0].y}`;
-  }
-  const sleepGhost = showSleep ? ghostLead(sleepPts) : null;
-  const moodGhost = showMood ? ghostLead(moodPts) : null;
 
   type Hit = { key: string; x: number; y: number; color: string; title: string; lines: string[] };
   const hits: Hit[] = [];
@@ -478,6 +525,39 @@ export function WellbeingChart({
   const habitGradientId = `habit-fill-${highlight}`;
   const moodGradientId = `mood-fill-${highlight}`;
 
+  const endTone = habitEndLabel?.tone ?? 'neutral';
+  const endColor = endLabelColor(endTone);
+  const endPercent = habitEndLabel?.percent;
+  const showEndLabel =
+    showHabits && habitLast != null && endPercent != null && Number.isFinite(endPercent) && timed == null;
+
+  // Etiqueta à esquerda do último ponto; sobe se colidir com META 70%.
+  let endLeftPct = habitLast ? (habitLast.x / width) * 100 : 0;
+  let endTopPct = habitLast ? (habitLast.y / height) * 100 : 0;
+  if (showEndLabel && habitLast) {
+    const labelW = 64;
+    const labelH = 22;
+    let left = habitLast.x - labelW - 6;
+    if (left < padX) {
+      left = Math.min(habitLast.x + 8, width - labelW - 4);
+    }
+    let top = habitLast.y - labelH - 8;
+    if (Math.abs(habitLast.y - goalY) < 18) {
+      top = habitLast.y < goalY ? habitLast.y - labelH - 10 : habitLast.y + 10;
+    }
+    top = Math.max(2, Math.min(height - labelH - 2, top));
+    left = Math.max(2, Math.min(width - labelW - 2, left));
+    endLeftPct = (left / width) * 100;
+    endTopPct = (top / height) * 100;
+  }
+
+  // META à direita; se o último hábito está alto/perto da direita, META sobe um pouco.
+  const metaNearEnd =
+    showEndLabel && habitLast != null && Math.abs(habitLast.y - goalY) < 14 && habitLast.x > width - 90;
+  const metaLabelY = metaNearEnd ? goalY + 11 : goalY - 4;
+
+  const bucketCount = labels.length;
+
   return (
     <View>
       <View style={styles.legend}>
@@ -531,8 +611,9 @@ export function WellbeingChart({
                 y1: y,
                 x2: width - 8,
                 y2: y,
-                stroke: 'rgba(243, 239, 232, 0.1)',
+                stroke: 'rgba(243, 239, 232, 0.12)',
                 strokeWidth: 1,
+                strokeDasharray: '3 4',
               }),
               node(
                 'text',
@@ -566,7 +647,7 @@ export function WellbeingChart({
             {
               key: 'goal-70-label',
               x: width - 10,
-              y: goalY - 4,
+              y: metaLabelY,
               fill: progressBandColor.red,
               fontSize: 8,
               fontFamily: 'Manrope, sans-serif',
@@ -596,32 +677,10 @@ export function WellbeingChart({
                 d: habitPathD,
                 fill: 'none',
                 stroke: colors.habits,
-                strokeWidth: 2.35,
+                strokeWidth: 2.85,
                 strokeLinejoin: 'round',
                 strokeLinecap: 'round',
-                style: { filter: 'drop-shadow(0 0 5px rgba(57,255,115,0.75))' },
-              })
-            : null,
-          sleepGhost
-            ? node('path', {
-                key: 'sleep-ghost',
-                d: sleepGhost,
-                fill: 'none',
-                stroke: colors.sleep,
-                strokeWidth: 1.5,
-                strokeDasharray: '5 5',
-                opacity: 0.55,
-              })
-            : null,
-          moodGhost
-            ? node('path', {
-                key: 'mood-ghost',
-                d: moodGhost,
-                fill: 'none',
-                stroke: colors.mood,
-                strokeWidth: 1.5,
-                strokeDasharray: '5 5',
-                opacity: 0.55,
+                style: { filter: 'drop-shadow(0 0 6px rgba(57,255,115,0.8))' },
               })
             : null,
           sleepPathD
@@ -630,11 +689,11 @@ export function WellbeingChart({
                 d: sleepPathD,
                 fill: 'none',
                 stroke: colors.sleep,
-                strokeWidth: 1.85,
+                strokeWidth: 1.55,
                 strokeDasharray: '5 5',
                 strokeLinejoin: 'round',
                 strokeLinecap: 'round',
-                style: { filter: 'drop-shadow(0 0 3px rgba(110,182,242,0.55))' },
+                style: { filter: 'drop-shadow(0 0 3px rgba(110,182,242,0.5))' },
               })
             : null,
           moodPathD
@@ -643,11 +702,11 @@ export function WellbeingChart({
                 d: moodPathD,
                 fill: 'none',
                 stroke: colors.mood,
-                strokeWidth: 1.85,
+                strokeWidth: 1.55,
                 strokeDasharray: '5 5',
                 strokeLinejoin: 'round',
                 strokeLinecap: 'round',
-                style: { filter: 'drop-shadow(0 0 3px rgba(230,193,74,0.55))' },
+                style: { filter: 'drop-shadow(0 0 3px rgba(230,193,74,0.5))' },
               })
             : null,
           // DIA timed: só ponta; SEMANA/MÊS/ANO: pontos por bucket (padrão já aprovado).
@@ -660,11 +719,11 @@ export function WellbeingChart({
               key: `hd-${index}`,
               cx: point.x,
               cy: point.y,
-              r: isLast ? 3.4 : 2.2,
+              r: isLast ? 3.6 : 2.3,
               fill: isLast ? colors.habits : '#0A0A0A',
               stroke: isLast ? 'none' : colors.habits,
               strokeWidth: isLast ? 0 : 1.4,
-              style: isLast ? { filter: 'drop-shadow(0 0 4px rgba(57,255,115,0.85))' } : undefined,
+              style: isLast ? { filter: 'drop-shadow(0 0 5px rgba(57,255,115,0.9))' } : undefined,
             });
           }),
           ...sleepDots.map((point, index) => {
@@ -676,7 +735,7 @@ export function WellbeingChart({
               key: `sd-${index}`,
               cx: point.x,
               cy: point.y,
-              r: isLast ? 2.6 : 2.0,
+              r: isLast ? 2.4 : 1.9,
               fill: isLast ? colors.sleep : '#0A0A0A',
               stroke: isLast ? 'none' : colors.sleep,
               strokeWidth: isLast ? 0 : 1.2,
@@ -692,7 +751,7 @@ export function WellbeingChart({
               key: `md-${index}`,
               cx: point.x,
               cy: point.y,
-              r: isLast ? 2.6 : 2.0,
+              r: isLast ? 2.4 : 1.9,
               fill: isLast ? colors.mood : '#0A0A0A',
               stroke: isLast ? 'none' : colors.mood,
               strokeWidth: isLast ? 0 : 1.2,
@@ -715,6 +774,22 @@ export function WellbeingChart({
             ]}
           />
         ))}
+        {showEndLabel ? (
+          <View
+            pointerEvents="none"
+            accessibilityLabel={`Hábitos ${formatHabitEndPercent(endPercent!)}`}
+            style={[
+              styles.endLabel,
+              {
+                left: `${endLeftPct}%`,
+                top: `${endTopPct}%`,
+                borderColor: endColor,
+                shadowColor: endColor,
+              },
+            ]}>
+            <Text style={[styles.endLabelText, { color: endColor }]}>{formatHabitEndPercent(endPercent!)}</Text>
+          </View>
+        ) : null}
       </View>
       {(() => {
         // Default = médias acumuladas do período (último ponto = cards); toque troca o ponto.
@@ -735,7 +810,22 @@ export function WellbeingChart({
       })()}
       <View style={styles.axis}>
         {labels.map((label, index) => {
-          // Até 12 rótulos (DIA/SEMANA/MÊS/ANO): exibir todos. Acima disso, amostrar.
+          if (useCumulativeOrigin && bucketCount > 0) {
+            const x = cumulativeBucketX(index, bucketCount, width, padX);
+            return (
+              <Text
+                key={`${label}-${index}`}
+                style={[
+                  styles.tickAbs,
+                  bucketCount === 12 && styles.tickYear,
+                  {
+                    left: `${(x / width) * 100}%`,
+                  },
+                ]}>
+                {label}
+              </Text>
+            );
+          }
           const show =
             labels.length <= 12 ||
             index === 0 ||
@@ -768,6 +858,26 @@ const styles = StyleSheet.create({
     marginTop: -9,
     borderRadius: 9,
   },
+  endLabel: {
+    position: 'absolute',
+    minWidth: 58,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 7,
+    borderWidth: 1.2,
+    backgroundColor: 'rgba(8,8,8,0.94)',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.85,
+    shadowRadius: 6,
+    elevation: 4,
+  },
+  endLabelText: {
+    fontFamily: fonts.display,
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.3,
+    textAlign: 'center',
+  },
   tipBox: {
     marginTop: 6,
     alignSelf: 'flex-start',
@@ -793,10 +903,27 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  axis: { marginTop: 6, flexDirection: 'row', justifyContent: 'space-between' },
+  axis: {
+    marginTop: 6,
+    minHeight: 16,
+    position: 'relative',
+    width: '100%',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
   tick: { color: ui.faint, fontFamily: fonts.text, fontSize: 10, flex: 1, textAlign: 'center' },
+  tickAbs: {
+    position: 'absolute',
+    color: ui.faint,
+    fontFamily: fonts.text,
+    fontSize: 10,
+    lineHeight: 14,
+    textAlign: 'center',
+    width: 48,
+    marginLeft: -24,
+  },
   // Só redistribui o eixo ANO (12 meses) para caber Jan–Dez sem mudar o desenho.
-  tickYear: { flexShrink: 1, minWidth: 0, paddingHorizontal: 0 },
+  tickYear: { fontSize: 9, width: 28, marginLeft: -14 },
   tickHidden: { opacity: 0 },
   empty: { color: ui.muted, fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
 });
