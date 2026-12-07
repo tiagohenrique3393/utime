@@ -6,6 +6,7 @@ import { progressBandColor } from '@/lib/progress-color';
 import {
   closeStrokeAsArea,
   cumulativeBucketX,
+  endLabelPlacement,
   formatHabitEndPercent,
   habitEndLabelTone,
   metaLabelOffsetY,
@@ -539,24 +540,21 @@ export function WellbeingChart({
   const showEndLabel =
     showHabits && habitLast != null && endPercent != null && Number.isFinite(endPercent) && timed == null;
 
-  // Etiqueta colada à ponta: centrada no X do último ponto, logo acima (gap mínimo).
+  // Etiqueta = % consolidado; Y ancora na ponta individual; evita overlap com META 70%.
   let endLeftPct = habitLast ? (habitLast.x / width) * 100 : 0;
   let endTopPct = habitLast ? (habitLast.y / height) * 100 : 0;
+  let endLabelTopPx: number | null = null;
   if (showEndLabel && habitLast) {
-    const labelW = 56;
-    const labelH = 18;
-    let left = habitLast.x - labelW / 2 + 4;
-    left = Math.max(2, Math.min(width - labelW - 2, left));
-    // Gap fixo de 3px acima da ponta — evita “flutuar” longe.
-    let top = habitLast.y - labelH - 3;
-    // Só micro-ajuste se o centro da badge cair exatamente em cima da linha META.
-    const labelMidY = top + labelH / 2;
-    if (Math.abs(labelMidY - goalY) < 5) {
-      top = habitLast.y < goalY ? habitLast.y - labelH - 5 : habitLast.y + 3;
-    }
-    top = Math.max(2, Math.min(height - labelH - 2, top));
-    endLeftPct = (left / width) * 100;
-    endTopPct = (top / height) * 100;
+    const placed = endLabelPlacement({
+      tipX: habitLast.x,
+      tipY: habitLast.y,
+      goalY,
+      width,
+      height,
+    });
+    endLeftPct = (placed.left / width) * 100;
+    endTopPct = (placed.top / height) * 100;
+    endLabelTopPx = placed.top;
   }
 
   // Só o texto META se move; a linha horizontal permanece em Y=70%.
@@ -567,6 +565,7 @@ export function WellbeingChart({
     habitLastX: habitLast?.x ?? null,
     width,
     showEndLabel,
+    endLabelTop: endLabelTopPx,
   });
 
   return (
@@ -810,7 +809,7 @@ export function WellbeingChart({
         ) : null}
       </View>
       {(() => {
-        // Default = médias acumuladas do período (último ponto = cards); toque troca o ponto.
+        // Default = % individuais do último intervalo; toque troca o ponto.
         // Só aceita tip cujo título existe no período atual (evita DOM após SEMANA→MÊS).
         const tipValid = tip != null && hits.some((hit) => hit.title === tip.title);
         const shown = tipValid

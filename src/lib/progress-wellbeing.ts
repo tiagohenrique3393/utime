@@ -176,9 +176,9 @@ function habitValueOn(habits: readonly PercentPoint[], key: string) {
 }
 
 /**
- * Acumulado real até as datas: média só dos registros válidos no intervalo transcorrido.
- * Ausência ≠ 0%; sem dividir pelo N do período inteiro; sem distribuir o % final.
- * Usado em Sono/Humor e fallback de Hábitos quando não há logs.
+ * Média só dos registros válidos nas datas dadas.
+ * Ausência ≠ 0%; sem inventar; sem dividir pelo N do período inteiro.
+ * Usado em Sono/Humor por intervalo e fallback de Hábitos sem logs.
  */
 export function cumulativeAverage(
   dates: readonly string[],
@@ -191,8 +191,7 @@ export function cumulativeAverage(
 }
 
 /**
- * @deprecated Preferir cumulativeAverage (acumulado até o ponto).
- * Mantido só para testes/diagnóstico da fórmula antiga (÷ N do período inteiro).
+ * @deprecated Fórmula antiga (÷ N do período inteiro) — só testes/diagnóstico.
  */
 export function cumulativeContribution(
   datesThrough: readonly string[],
@@ -255,21 +254,24 @@ export function moodPeriodBreakdown(today: string, rows: readonly MoodPoint[]) {
 }
 
 /**
- * Hábitos: (Σ concluídos / Σ previstos) até a data, quando há logs.
- * Sem logs: média acumulada real dos % diários até o ponto (nunca ÷ N do período inteiro).
- * Arredondamento só na apresentação — a razão permanece exata.
+ * Hábitos no intervalo dado (só aquelas datas — não acumulado até o ponto).
+ * Com logs: (Σ concluídos / Σ previstos) no intervalo.
+ * Sem logs: média dos % diários presentes no intervalo.
  */
-function habitAccumThrough(
-  datesThrough: readonly string[],
+function habitIntervalPercent(
+  intervalDates: readonly string[],
   today: string,
   habits: readonly PercentPoint[],
   logs: readonly HabitLog[] | undefined,
   todayRoutine: TodayRoutine | null | undefined,
 ) {
-  if (logs) {
-    return habitRatioThrough(datesThrough, today, logs, todayRoutine ?? null);
+  if (intervalDates.length === 0) {
+    return null;
   }
-  return cumulativeAverage(datesThrough, (key) => habitValueOn(habits, key));
+  if (logs) {
+    return habitRatioThrough(intervalDates, today, logs, todayRoutine ?? null);
+  }
+  return cumulativeAverage(intervalDates, (key) => habitValueOn(habits, key));
 }
 
 export function wellbeingSeries(options: {
@@ -348,38 +350,19 @@ export function wellbeingSeries(options: {
   }
 
   if (period === 'semana') {
-    // Acumulado real SEG→dia: hábitos = Σ done/Σ planned; sono/humor = média até o ponto.
+    // Cada ponto = % individual do dia (SEG…DOM). Card/etiqueta = consolidado da semana.
     const dates = weekDateKeys(today);
     const labels = dates.map((key) => weekDayLabels[(weekdayIndex(key) + 6) % 7]);
     const elapsed = dates.filter((key) => key <= today);
-    const sleepOf = (key: string) => sleepOn(sleep, key);
-    const moodOf = (key: string) => moodOnDay(mood, key);
-    const habit = dates.map((key, index) => {
+    const habit = dates.map((key) => {
       if (key > today) {
         return null;
       }
-      const through = dates.slice(0, index + 1).filter((item) => item <= today);
-      return habitAccumThrough(through, today, habits, habitLogs, todayRoutine);
+      return habitIntervalPercent([key], today, habits, habitLogs, todayRoutine);
     });
-    const sleepSeries = dates.map((key, index) => {
-      if (key > today) {
-        return null;
-      }
-      return cumulativeAverage(
-        dates.slice(0, index + 1).filter((item) => item <= today),
-        sleepOf,
-      );
-    });
-    const moodSeries = dates.map((key, index) => {
-      if (key > today) {
-        return null;
-      }
-      return cumulativeAverage(
-        dates.slice(0, index + 1).filter((item) => item <= today),
-        moodOf,
-      );
-    });
-    const habitScore = habitAccumThrough(elapsed, today, habits, habitLogs, todayRoutine);
+    const sleepSeries = dates.map((key) => (key > today ? null : sleepOn(sleep, key)));
+    const moodSeries = dates.map((key) => (key > today ? null : moodOnDay(mood, key)));
+    const habitScore = habitIntervalPercent(elapsed, today, habits, habitLogs, todayRoutine);
     const sleepScore = sleepAverage(elapsed, sleep);
     const moodScore = moodAverage(elapsed, mood);
     return {
@@ -395,33 +378,30 @@ export function wellbeingSeries(options: {
   }
 
   if (period === 'mes') {
-    // Acumulado real dia 1→fim do bloco (ou hoje); ponta = card consolidado.
+    // Cada ponto = % individual da semana do mês (1ª–4ª SEM). Card = consolidado do mês.
     const buckets = monthCalendarWeeks(today);
     const monthDates = monthDateKeys(today).filter((key) => key <= today);
     const sleepOf = (key: string) => sleepOn(sleep, key);
     const moodOf = (key: string) => moodOnDay(mood, key);
-    const habit = buckets.map((bucket, index) => {
+    const habit = buckets.map((bucket) => {
       if (bucket.dates.length === 0) {
         return null;
       }
-      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
-      return habitAccumThrough(dates, today, habits, habitLogs, todayRoutine);
+      return habitIntervalPercent(bucket.dates, today, habits, habitLogs, todayRoutine);
     });
-    const sleepSeries = buckets.map((bucket, index) => {
+    const sleepSeries = buckets.map((bucket) => {
       if (bucket.dates.length === 0) {
         return null;
       }
-      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
-      return cumulativeAverage(dates, sleepOf);
+      return cumulativeAverage(bucket.dates, sleepOf);
     });
-    const moodSeries = buckets.map((bucket, index) => {
+    const moodSeries = buckets.map((bucket) => {
       if (bucket.dates.length === 0) {
         return null;
       }
-      const dates = buckets.slice(0, index + 1).flatMap((item) => item.dates);
-      return cumulativeAverage(dates, moodOf);
+      return cumulativeAverage(bucket.dates, moodOf);
     });
-    const habitScore = habitAccumThrough(monthDates, today, habits, habitLogs, todayRoutine);
+    const habitScore = habitIntervalPercent(monthDates, today, habits, habitLogs, todayRoutine);
     const sleepScore = sleepAverage(monthDates, sleep);
     const moodScore = moodAverage(monthDates, mood);
     return {
@@ -436,33 +416,30 @@ export function wellbeingSeries(options: {
     };
   }
 
-  // ANO: acumulado real Jan→fim do mês (ou hoje); futuros/ausência = null; ponta = card.
+  // ANO: cada ponto = % individual do mês (JAN…DEZ). Card = consolidado anual oficial.
   const months = yearMonthKeys(today);
   const yearDates = months.flatMap((month) => month.dates);
   const sleepOf = (key: string) => sleepOn(sleep, key);
   const moodOf = (key: string) => moodOnDay(mood, key);
-  const habit = months.map((month, index) => {
+  const habit = months.map((month) => {
     if (month.dates.length === 0) {
       return null;
     }
-    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
-    return habitAccumThrough(dates, today, habits, habitLogs, todayRoutine);
+    return habitIntervalPercent(month.dates, today, habits, habitLogs, todayRoutine);
   });
-  const sleepSeries = months.map((month, index) => {
+  const sleepSeries = months.map((month) => {
     if (month.dates.length === 0) {
       return null;
     }
-    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
-    return cumulativeAverage(dates, sleepOf);
+    return cumulativeAverage(month.dates, sleepOf);
   });
-  const moodSeries = months.map((month, index) => {
+  const moodSeries = months.map((month) => {
     if (month.dates.length === 0) {
       return null;
     }
-    const dates = months.slice(0, index + 1).flatMap((item) => item.dates);
-    return cumulativeAverage(dates, moodOf);
+    return cumulativeAverage(month.dates, moodOf);
   });
-  const habitScore = habitAccumThrough(yearDates, today, habits, habitLogs, todayRoutine);
+  const habitScore = habitIntervalPercent(yearDates, today, habits, habitLogs, todayRoutine);
   const sleepScore = sleepAverage(yearDates, sleep);
   const moodScore = moodAverage(yearDates, mood);
   return {

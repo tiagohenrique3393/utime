@@ -461,7 +461,7 @@ function ProgressBody({
     dayPlanned: routine?.total ?? todayHabits?.length ?? 0,
     dayCompletedIds,
   });
-  // Fonte única: círculo, card de hábitos e última ponta do gráfico usam series.habitScore.
+  // Círculo / card / etiqueta = consolidado do período. Y dos pontos = % individual do intervalo.
   const habitScore = series.habitScore;
   const prevDates = previousPeriodDates(today, period);
   const previousHabit = habitRatioThrough(prevDates, today, logs, routine);

@@ -3,6 +3,7 @@ import { monthCalendarWeeks, wellbeingSeries } from '@/lib/progress-wellbeing';
 import {
   closeStrokeAsArea,
   cumulativeBucketX,
+  endLabelPlacement,
   formatHabitEndPercent,
   habitEndLabelTone,
   metaLabelOffsetY,
@@ -86,8 +87,10 @@ assert(closeStrokeAsArea('', 154, 304) == null, 'stroke vazio → sem fill');
 assert(closeStrokeAsArea('M 36 154', 154, 36) != null, 'ponto único ainda gera fill');
 
 // META: só o texto se move; evita humor ~70% e badge da ponta.
-const goalY = 154 - 0.7 * (154 - 14);
-assertEqual(
+const height = 168;
+const padY = 14;
+const goalY = height - padY - 0.7 * (height - padY * 2);
+assert(
   metaLabelOffsetY({
     goalY,
     habitLastY: goalY - 2,
@@ -95,8 +98,8 @@ assertEqual(
     habitLastX: width - 40,
     width,
     showEndLabel: true,
-  }),
-  goalY + 14,
+    endLabelTop: goalY - 20,
+  }) >= goalY + 18,
   'META desce quando hábitos ~70% à direita',
 );
 assertEqual(
@@ -124,6 +127,32 @@ assertEqual(
   'META padrão acima da linha',
 );
 
+// Etiqueta × META: ponta ~70% à direita não sobrepõe o texto META.
+const tipY70 = goalY;
+const placedNearMeta = endLabelPlacement({
+  tipX: width - padX,
+  tipY: tipY70,
+  goalY,
+  width,
+  height,
+});
+assert(
+  placedNearMeta.top + 18 < goalY - 4 || placedNearMeta.top > goalY + 6,
+  'badge não cruza a linha META',
+);
+assert(placedNearMeta.left + 56 <= width - 2, 'badge dentro da largura');
+
+const tipMid = goalY - 30;
+const placedAbove = endLabelPlacement({
+  tipX: width - padX,
+  tipY: tipMid,
+  goalY,
+  width,
+  height,
+});
+assertClose(placedAbove.top, tipMid - 18 - 3, 'acima da ponta longe da META');
+assert(placedAbove.top + 18 < goalY - 2, 'badge acima fica longe da META');
+
 // Cenários de calendário: 28 / 29 / 30 / 31 dias + bissexto.
 const feb28 = monthCalendarWeeks('2026-02-28');
 assertEqual(feb28[3]?.dates.at(-1), '2026-02-28', 'fev 28');
@@ -134,7 +163,7 @@ assertEqual(apr30[3]?.dates.at(-1), '2026-04-30', 'abril 30');
 const jan31 = monthCalendarWeeks('2026-01-31');
 assertEqual(jan31[3]?.dates.at(-1), '2026-01-31', 'janeiro 31');
 
-// Novo usuário / parcial: ausência ≠ 0; ponta = card.
+// Novo usuário / parcial: ausência ≠ 0; pontos individuais; card consolidado.
 // 2026-11-27 = sexta; semana SEG 23 → DOM 29.
 const partial = wellbeingSeries({
   today: '2026-11-27',
@@ -145,10 +174,10 @@ const partial = wellbeingSeries({
 });
 assertEqual(partial.habit[0], null, 'SEG sem hábito ≠ 0');
 assertEqual(partial.sleep[0], null, 'SEG sem sono ≠ 0');
-assertEqual(partial.habit[4], 50, 'SEX acumulado');
-assertEqual(partial.habit[4], partial.habitScore, 'ponta hábitos = card');
-assertEqual(partial.sleep[4], partial.sleepScore, 'ponta sono = card');
-assertEqual(partial.mood[4], partial.moodScore, 'ponta humor = card');
+assertEqual(partial.habit[4], 50, 'SEX = % individual');
+assertEqual(partial.habitScore, 50, 'card = único dia');
+assertEqual(partial.sleep[4], 80, 'SEX sono individual');
+assertEqual(partial.mood[4], 70, 'SEX humor individual');
 assertEqual(partial.habit[5], null, 'SÁB futuro');
 assertEqual(partial.habit[6], null, 'DOM futuro');
 
@@ -171,7 +200,8 @@ const extremes = wellbeingSeries({
 });
 assertEqual(extremes.habit[0], 0, '1ª SEM hábitos 0% real');
 assertEqual(extremes.habitScore, 50, 'mês hábitos (0+100)/2');
-assert(extremes.habit[0] != null && extremes.habit[3] === extremes.habitScore, '4ª = card');
+assertEqual(extremes.habit[3], 100, '4ª SEM = 100 individual');
+assert(extremes.habit[3] !== extremes.habitScore, '4ª individual ≠ card');
 assertEqual(extremes.moodScore, 70, 'humor meta 70%');
 assertEqual(extremes.sleepScore, 50, 'sono (0+100)/2');
 
@@ -188,13 +218,13 @@ const lateYear = wellbeingSeries({
 });
 assertEqual(lateYear.habit[0], null, 'Jan sem registro');
 assertEqual(lateYear.habit[9], null, 'Out sem registro');
-assertEqual(lateYear.habit[10], 60, 'Nov = 60 acumulado real (não 60/N do ano)');
-assertEqual(lateYear.habit[11], lateYear.habitScore, 'Dez ponta = card');
+assertEqual(lateYear.habit[10], 60, 'Nov = % individual do mês');
+assertEqual(lateYear.habit[11], 80, 'Dez = % individual do mês');
 assertEqual(lateYear.habitScore, 70, 'ano card = (60+80)/2');
-assert(lateYear.habit[10]! < lateYear.habit[11]!, 'ano hábitos cresce Nov→Dez');
+assert(lateYear.habit[11] !== lateYear.habitScore, 'DEZ individual ≠ card anual');
 assertEqual(lateYear.sleep[9], null, 'Out sono sem registro');
 assertEqual(lateYear.mood[9], null, 'Out humor sem registro');
 assertEqual(lateYear.sleep[10], 80, 'Nov sono = registro real');
-assertEqual(lateYear.sleep[11], 80, 'Dez sono mantém acumulado sem novo check-in');
+assertEqual(lateYear.sleep[11], null, 'Dez sem sono ≠ carrega Nov');
 
 console.log('wellbeing-chart-visual-ok');
