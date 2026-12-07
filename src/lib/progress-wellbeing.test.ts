@@ -1,5 +1,7 @@
-import { progressReport } from '@/lib/progress-view';
+import { exactDailyPercent } from '@/lib/habit-day';
+import { progressReport, type HabitLog } from '@/lib/progress-view';
 import {
+  cumulativeAverage,
   cumulativeContribution,
   currentPeriodDates,
   monthCalendarWeeks,
@@ -21,6 +23,12 @@ function assert(condition: boolean, label: string) {
   }
 }
 
+function assertClose(actual: number | null, expected: number, label: string) {
+  if (actual == null || Math.abs(actual - expected) > 0.01) {
+    throw new Error(`${label}: expected ${expected}, got ${String(actual)}`);
+  }
+}
+
 const sleep = [
   { localDate: '2026-11-26', score: 70, hours: 7, quality: 6 },
   { localDate: '2026-11-27', score: 90, hours: 8, quality: 10 },
@@ -34,27 +42,30 @@ assertEqual(sleepAverage(['2026-11-27'], sleep), 90, 'sono dia');
 assertEqual(moodAverage(['2026-11-27'], mood), 90, 'humor média períodos');
 assertEqual(moodAverage(['2026-11-26'], mood), null, 'sem humor não vira 0');
 
-// Crescimento acumulado ≠ média progressiva: soma/N fixo do período.
+// Acumulado real = média só até o ponto (não ÷ N do período inteiro).
 const contribOf = (key: string) => ({ '2026-11-23': 40, '2026-11-27': 36.36 }[key] ?? null);
+assertEqual(
+  cumulativeAverage(['2026-11-23'], contribOf),
+  40,
+  '1º dia = % real do dia (não 40/N)',
+);
+assertEqual(
+  cumulativeAverage(['2026-11-23', '2026-11-27'], contribOf),
+  38.18,
+  'ponta = média oficial até ali',
+);
+assertEqual(
+  cumulativeAverage(['2026-11-23', '2026-11-24'], contribOf),
+  40,
+  'dia sem registro mantém acumulado',
+);
+assertEqual(cumulativeAverage(['2026-11-22'], contribOf), null, 'antes do 1º registro = null');
+
+// Fórmula antiga (÷ N do período) documentada para contraste — não usada no gráfico.
 assertEqual(
   cumulativeContribution(['2026-11-23'], ['2026-11-23', '2026-11-27'], contribOf),
   20,
-  '1º dia = contribuição/N (não 40)',
-);
-assertEqual(
-  cumulativeContribution(['2026-11-23', '2026-11-27'], ['2026-11-23', '2026-11-27'], contribOf),
-  38.18,
-  'ponta = média oficial',
-);
-assertEqual(
-  cumulativeContribution(['2026-11-23', '2026-11-24'], ['2026-11-23', '2026-11-27'], contribOf),
-  20,
-  'dia sem registro mantém acumulado',
-);
-assertEqual(
-  cumulativeContribution(['2026-11-22'], ['2026-11-23', '2026-11-27'], contribOf),
-  null,
-  'antes do 1º registro = null',
+  'fórmula antiga: 1º dia = contribuição/N',
 );
 
 const series = wellbeingSeries({
@@ -71,17 +82,14 @@ assertEqual(series.moodScore, 90, 'humor score');
 assert(series.timed?.sleep?.[0]?.value === 90, 'sono timed');
 assert(series.timed?.mood?.length === 2, 'humor timed slots');
 assertEqual(series.timed?.habits?.[0], { fraction: 0, value: 0 }, 'hábitos começam em 0');
-// Horários reais distintos por tipo de check-in (manhã 6h, sono ~7h, tarde 15h)
 assertEqual(series.timed!.mood![0].fraction, 6 / 24, 'humor manhã em 06h');
 assertEqual(series.timed!.sleep![0].fraction, 7 / 24, 'sono ~07h');
 assert(series.timed!.mood![0].fraction < series.timed!.mood![1].fraction, 'humor cronológico');
-// Ponta do humor = média do card (90); primeiro ponto preserva o check-in real (80)
 assertEqual(series.timed!.mood![0].value, 80, 'humor manhã real');
 assertEqual(series.timed!.mood![1].value, 90, 'ponta humor = score do card');
 assertEqual(series.moodScore, 90, 'card humor');
 assertEqual(series.timed!.sleep![0].value, series.sleepScore, 'ponta sono = card');
 
-// Ordem invertida na origem dos dados não pode cruzar a curva
 const shuffledMood = wellbeingSeries({
   today: '2026-11-27',
   period: 'dia',
@@ -132,8 +140,8 @@ assertEqual(week.labels.length, 7, 'semana 7 dias');
 assertEqual(week.labels[0], 'SEG', 'semana começa segunda');
 assertEqual(week.labels[6], 'DOM', 'semana termina domingo');
 assertEqual(week.lineStyle, 'curve', 'semana curva');
-// Crescimento acumulado: soma/N do período (N=2). SEG=40/2=20; SEX=(40+36.36)/2.
-assertEqual(week.habit[0], 20, 'semana SEG = contribuição/N (não média isolada)');
+// Acumulado real: SEG=40; SEX=(40+36.36)/2 — sem ÷ N do período.
+assertEqual(week.habit[0], 40, 'semana SEG = % real do dia');
 assertEqual(week.habit[4], 38.18, 'semana SEX = ponta oficial');
 assertEqual(week.habit[5], null, 'semana SÁB futuro');
 assertEqual(week.habit[6], null, 'semana DOM futuro');
@@ -143,10 +151,11 @@ assertEqual(week.mood[4], week.moodScore, 'semana última ponta humor = card');
 assertEqual(week.habitScore, 38.18, 'semana hábitos oficiais intactos');
 assertEqual(week.sleepScore, 80, 'semana sono média (70+90)/2');
 assertEqual(week.moodScore, 90, 'semana humor só dia com registro');
-assertEqual(week.habit[1], 20, 'terça sem dado mantém acumulado de SEG');
+assertEqual(week.habit[1], 40, 'terça sem dado mantém acumulado de SEG');
 assertEqual(week.sleep[0], null, 'SEG sem sono ≠ 0');
-assertEqual(week.sleep[3], 35, 'QUI sono = 70/2 (crescimento, não 70 isolado)');
-assert(week.habit[0]! < week.habit[4]!, 'hábitos sobe ao longo da semana');
+assertEqual(week.sleep[3], 70, 'QUI sono = 70 acumulado real (não 70/N)');
+assertEqual(week.sleep[4], 80, 'SEX sono = média até ali');
+assert(week.habit[0]! > week.habit[4]!, 'hábitos pode cair com 2º registro menor');
 assert(week.sleep[3]! < week.sleep[4]!, 'sono sobe com 2º registro');
 
 const year = wellbeingSeries({
@@ -165,7 +174,7 @@ assertEqual(year.labels[9], 'Out', 'outubro presente nos labels');
 assertEqual(year.labels[11], 'Dez', 'dez');
 assertEqual(year.habit[11], null, 'dezembro futuro sem dado');
 assertEqual(year.habit[0], null, 'jan sem registro ≠ 0');
-assertEqual(year.habit[10], 70, 'nov = soma/N do ano (60+80)/2');
+assertEqual(year.habit[10], 70, 'nov = média acumulada real (60+80)/2');
 assertEqual(year.habit[10], year.habitScore, 'ano última ponta hábitos = card');
 assertEqual(year.sleep[10], year.sleepScore, 'ano última ponta sono = card');
 assertEqual(year.mood[10], year.moodScore, 'ano última ponta humor = card');
@@ -199,7 +208,6 @@ assertEqual(feb[3]?.dates[feb[3]!.dates.length - 1], '2026-02-28', 'fev até 28'
 assertEqual(previousPeriodDates('2026-11-27', 'dia'), ['2026-11-26'], 'ontem');
 assertEqual(currentPeriodDates('2026-11-27', 'dia'), ['2026-11-27'], 'hoje');
 
-// MÊS: acumulado até cada agrupamento 1ª–4ª SEM (dias 29–31 na 4ª).
 const monthSeries = wellbeingSeries({
   today: '2026-11-30',
   period: 'mes',
@@ -221,10 +229,10 @@ const monthSeries = wellbeingSeries({
   ],
 });
 assertEqual(monthSeries.labels, ['1ª SEM', '2ª SEM', '3ª SEM', '4ª SEM'], 'mês rótulos');
-// N=4 registros: 1ª=50/4; 2ª=(50+70)/4; 3ª=(50+70+80)/4; 4ª=média oficial.
-assertEqual(monthSeries.habit[0], 12.5, '1ª SEM = 50/4 (crescimento, não 50 isolado)');
-assertEqual(monthSeries.habit[1], 30, '2ª SEM = (50+70)/4');
-assertEqual(monthSeries.habit[2], 50, '3ª SEM = (50+70+80)/4');
+// Acumulado real até fim de cada bloco — sem ÷ 4 do mês.
+assertEqual(monthSeries.habit[0], 50, '1ª SEM = 50 acumulado real');
+assertEqual(monthSeries.habit[1], 60, '2ª SEM = (50+70)/2');
+assertEqual(monthSeries.habit[2], Math.round(((50 + 70 + 80) / 3) * 100) / 100, '3ª SEM');
 assertEqual(monthSeries.habit[3], monthSeries.habitScore, '4ª SEM = card hábitos');
 assertEqual(monthSeries.habitScore, 72.5, 'mês hábitos oficiais intactos');
 assertEqual(monthSeries.sleep[3], monthSeries.sleepScore, '4ª SEM = card sono');
@@ -234,7 +242,6 @@ assert(monthSeries.habit[1]! < monthSeries.habit[2]!, 'mês hábitos 2ª→3ª')
 assert(fullMonth[3]!.dates.includes('2026-11-29'), '4ª SEM inclui dia 29');
 assert(fullMonth[3]!.dates.includes('2026-11-30'), '4ª SEM inclui dia 30');
 
-// Referências numéricas controladas (layouts SEMANA / MÊS / ANO) — não hardcode de produção.
 const refSleep = [{ localDate: '2026-11-29', score: 73.54 }];
 const refMood = [{ localDate: '2026-11-29', period: 'manha' as const, score: 56.67 }];
 const refWeek = wellbeingSeries({
@@ -275,11 +282,103 @@ assertEqual(refYear.habit[10], 69.19, 'ref ANO ponta Nov = card');
 assertEqual(refYear.sleepScore, 73.54, 'ref ANO sono');
 assertEqual(refYear.moodScore, 56.67, 'ref ANO humor');
 
-// DIA permanece intacto (não usa acumulado semanal/mensal/anual).
 assertEqual(series.habitScore, 36.36, 'dia habitScore intacto');
 assert(series.timed != null, 'dia mantém timed');
 
-// Integração com progressReport: card oficial = última ponta (fonte única).
+// ---------------------------------------------------------------------------
+// Fixture obrigatória SEMANA 30/11/2026–06/12/2026 → 58/77 = 75,32%
+// Trajetória: 0% → 72,73 → 72,73 → 75,76 → 77,27 → 78,18 → 77,27 → 75,32
+// ---------------------------------------------------------------------------
+const fixtureToday = '2026-12-06';
+const fixtureDays: { key: string; done: number; planned: number; dayPct: number; acum: number }[] = [
+  { key: '2026-11-30', done: 8, planned: 11, dayPct: 72.73, acum: 72.73 },
+  { key: '2026-12-01', done: 8, planned: 11, dayPct: 72.73, acum: 72.73 },
+  { key: '2026-12-02', done: 9, planned: 11, dayPct: 81.82, acum: 75.76 },
+  { key: '2026-12-03', done: 9, planned: 11, dayPct: 81.82, acum: 77.27 },
+  { key: '2026-12-04', done: 9, planned: 11, dayPct: 81.82, acum: 78.18 },
+  { key: '2026-12-05', done: 8, planned: 11, dayPct: 72.73, acum: 77.27 },
+  { key: '2026-12-06', done: 7, planned: 11, dayPct: 63.64, acum: 75.32 },
+];
+
+function logsForDay(key: string, done: number, planned: number): HabitLog[] {
+  return Array.from({ length: planned }, (_, index) => ({
+    dateKey: key,
+    habitId: `h${index}`,
+    completed: index < done,
+  }));
+}
+
+const fixtureLogs = fixtureDays.flatMap((day) => logsForDay(day.key, day.done, day.planned));
+const fixtureReport = progressReport({
+  today: fixtureToday,
+  period: 'semana',
+  logs: fixtureLogs,
+  hydration: [],
+  todayRoutine: null,
+  habits: [],
+  todayHabits: null,
+});
+assertClose(fixtureReport.semana, 75.32, 'fixture card = 58/77');
+assertClose(exactDailyPercent(58, 77)!, 75.32467532467533, '58/77 exact');
+
+const fixtureChart = wellbeingSeries({
+  today: fixtureToday,
+  period: 'semana',
+  sleep: [],
+  mood: [],
+  habits: fixtureReport.habitPoints,
+  habitLogs: fixtureLogs,
+});
+assertEqual(fixtureChart.labels, ['SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB', 'DOM'], 'eixo SEG…DOM');
+for (let index = 0; index < fixtureDays.length; index += 1) {
+  const day = fixtureDays[index]!;
+  assertClose(fixtureChart.habit[index], day.acum, `${day.key} acum ${day.acum}`);
+  assertClose(
+    Math.round(((day.done / day.planned) * 100) * 100) / 100,
+    day.dayPct,
+    `${day.key} dia ${day.dayPct}`,
+  );
+}
+assertEqual(fixtureChart.habit[6], fixtureChart.habitScore, 'ponta = card');
+assertClose(fixtureChart.habitScore, 75.32, 'score ≈ 75,32');
+assertEqual(fixtureChart.habitScore, fixtureReport.semana, 'chart = report (exato, sem arredondar)');
+assertClose(exactDailyPercent(58, 77), fixtureChart.habitScore!, 'ponta = 58/77');
+
+// Crescimento / estabilidade / queda / ausência / incompleto
+assert(fixtureChart.habit[0] === fixtureChart.habit[1], 'estabilidade SEG→TER');
+assert(fixtureChart.habit[1]! < fixtureChart.habit[2]!, 'crescimento TER→QUA');
+assert(fixtureChart.habit[4]! > fixtureChart.habit[5]!, 'queda SEX→SÁB');
+assert(fixtureChart.habit[5]! > fixtureChart.habit[6]!, 'queda SÁB→DOM');
+
+const incomplete = wellbeingSeries({
+  today: '2026-12-03',
+  period: 'semana',
+  sleep: [],
+  mood: [],
+  habits: fixtureReport.habitPoints,
+  habitLogs: fixtureLogs,
+});
+assertEqual(incomplete.habit[4], null, 'SEX futuro = null');
+assertEqual(incomplete.habit[5], null, 'SÁB futuro = null');
+assertEqual(incomplete.habit[6], null, 'DOM futuro = null');
+assertClose(incomplete.habit[3]!, 77.27, 'QUI acum parcial');
+assertEqual(incomplete.habit[3], incomplete.habitScore, 'ponta parcial = card');
+
+const absence = wellbeingSeries({
+  today: '2026-12-06',
+  period: 'semana',
+  sleep: [{ localDate: '2026-12-04', score: 80 }],
+  mood: [{ localDate: '2026-12-04', period: 'manha' as const, score: 60 }],
+  habits: [{ key: '2026-12-04', label: 'Sex', value: 50 }],
+});
+assertEqual(absence.habit[0], null, 'ausência hábitos ≠ 0');
+assertEqual(absence.sleep[0], null, 'ausência sono ≠ 0');
+assertEqual(absence.mood[0], null, 'ausência humor ≠ 0');
+assertEqual(absence.habit[4], 50, '1º dia com dado = % real');
+assertEqual(absence.sleep[4], 80, 'sono no 1º registro');
+assertEqual(absence.habit[6], 50, 'dias sem novo dado mantêm acumulado');
+
+// Integração progressReport ↔ última ponta (fonte única).
 const reportHabits = [
   { id: 'c', label: 'Correr', pillar: 'corpo' as const, catalogHabitId: 'corpo-atividade' },
   { id: 'm', label: 'Ler', pillar: 'mente' as const, catalogHabitId: 'mente-leitura' },
@@ -310,6 +409,7 @@ for (const period of ['semana', 'mes', 'ano'] as const) {
     sleep: [],
     mood: [],
     habits: report.habitPoints,
+    habitLogs: reportLogs,
   });
   assertEqual(chart.habitScore, report[period], `${period} habitScore = report`);
   const lastHabit = [...chart.habit].reverse().find((value) => value != null) ?? null;

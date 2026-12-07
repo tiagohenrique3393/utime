@@ -188,11 +188,13 @@ const lateYear = wellbeingSeries({
 });
 assertEqual(lateYear.habit[0], null, 'Jan sem registro');
 assertEqual(lateYear.habit[9], null, 'Out sem registro');
-assertEqual(lateYear.habit[10], 30, 'Nov = 60/2 (crescimento, não média isolada)');
+assertEqual(lateYear.habit[10], 60, 'Nov = 60 acumulado real (não 60/N do ano)');
 assertEqual(lateYear.habit[11], lateYear.habitScore, 'Dez ponta = card');
 assertEqual(lateYear.habitScore, 70, 'ano card = (60+80)/2');
 assert(lateYear.habit[10]! < lateYear.habit[11]!, 'ano hábitos cresce Nov→Dez');
 assertEqual(lateYear.sleep[9], null, 'Out sono sem registro');
 assertEqual(lateYear.mood[9], null, 'Out humor sem registro');
+assertEqual(lateYear.sleep[10], 80, 'Nov sono = registro real');
+assertEqual(lateYear.sleep[11], 80, 'Dez sono mantém acumulado sem novo check-in');
 
 console.log('wellbeing-chart-visual-ok');

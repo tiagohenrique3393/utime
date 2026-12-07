@@ -145,6 +145,8 @@ export default function ProgressoSonoScreen() {
           sleep: sleepRows,
           mood: [],
           habits: report.habitPoints,
+          habitLogs,
+          todayRoutine: routine,
         });
         setSleep(sleepRows);
         setHabitScore(wellbeing.habitScore);

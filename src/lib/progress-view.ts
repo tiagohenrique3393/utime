@@ -196,23 +196,77 @@ function logsOn(logs: readonly HabitLog[], dateKeyValue: string) {
   return [...byHabit.entries()].map(([habitId, completed]) => ({ dateKey: dateKeyValue, habitId, completed }));
 }
 
+/** Contagens oficiais do dia: previstos e concluídos (ausência ≠ 0). */
+export function habitCountsOn(
+  dateKeyValue: string,
+  today: string,
+  logs: readonly HabitLog[],
+  todayRoutine: TodayRoutine | null,
+): { planned: number; done: number } | null {
+  if (dateKeyValue > today) {
+    return null;
+  }
+  if (dateKeyValue === today && todayRoutine) {
+    const planned = Math.max(0, todayRoutine.total);
+    if (planned <= 0) {
+      return null;
+    }
+    return {
+      planned,
+      done: Math.max(0, Math.min(planned, todayRoutine.completed)),
+    };
+  }
+  const rows = logsOn(logs, dateKeyValue);
+  if (rows.length === 0) {
+    return null;
+  }
+  const planned = rows.length;
+  const done = rows.filter((row) => row.completed).length;
+  return { planned, done };
+}
+
+/**
+ * Percentual acumulado real até as datas: (Σ concluídos / Σ previstos) × 100.
+ * Dias sem plano ficam de fora; dia com plano e 0 concluídos entra no denominador.
+ */
+export function habitRatioThrough(
+  dates: readonly string[],
+  today: string,
+  logs: readonly HabitLog[],
+  todayRoutine: TodayRoutine | null,
+) {
+  let planned = 0;
+  let done = 0;
+  let seen = false;
+  for (const key of dates) {
+    if (key > today) {
+      continue;
+    }
+    const counts = habitCountsOn(key, today, logs, todayRoutine);
+    if (!counts || counts.planned <= 0) {
+      continue;
+    }
+    planned += counts.planned;
+    done += counts.done;
+    seen = true;
+  }
+  if (!seen || planned <= 0) {
+    return null;
+  }
+  return exactDailyPercent(done, planned);
+}
+
 export function habitPercentOn(
   dateKeyValue: string,
   today: string,
   logs: readonly HabitLog[],
   todayRoutine: TodayRoutine | null,
 ) {
-  if (dateKeyValue > today) {
+  const counts = habitCountsOn(dateKeyValue, today, logs, todayRoutine);
+  if (!counts) {
     return null;
   }
-  if (dateKeyValue === today && todayRoutine) {
-    return exactDailyPercent(todayRoutine.completed, todayRoutine.total);
-  }
-  const rows = logsOn(logs, dateKeyValue);
-  if (rows.length === 0) {
-    return null;
-  }
-  return exactDailyPercent(rows.filter((row) => row.completed).length, rows.length);
+  return exactDailyPercent(counts.done, counts.planned);
 }
 
 export function recordedPercents(
@@ -606,11 +660,13 @@ export function progressReport(input: {
   const pillars = pillarProgress(scope, input.today, logs, habits, todayHabits).map((pillar) =>
     input.period === 'dia' && todayHabits ? { ...pillar, percent: pillar.percent ?? 0 } : pillar,
   );
+  const ratio = (dates: readonly string[]) => habitRatioThrough(dates, input.today, logs, todayRoutine);
   return {
     dia: percent(input.today),
-    semana: averagePercent(week.map(percent)),
-    mes: averagePercent(month.map(percent)),
-    ano: averagePercent(year.map(percent)),
+    // Período = Σ concluídos / Σ previstos (não média aritmética dos % diários).
+    semana: ratio(week.filter((key) => key <= input.today)),
+    mes: ratio(month.filter((key) => key <= input.today)),
+    ano: ratio(year),
     habitPoints,
     waterPoints,
     water: summarizeWater(waterDates, input.hydration),
