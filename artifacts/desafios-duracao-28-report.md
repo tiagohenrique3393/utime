@@ -34,6 +34,15 @@ ISO local: `ISO_OK` (preserva contrato 30, aceita insert 28, RPC rejeita 30 novo
 - `npx tsc --noEmit` pass
 - `npx expo lint` pass
 
+## Publicação
+- Branch: `cursor/desafios-duracao-28-7c64` (pushed)
+- Commits: `39301c6`, `4876773`
+- **PR create bloqueado** (gh token read-only / integration 403)
+- URL para o parent abrir: https://github.com/tiagohenrique3393/utime/pull/new/cursor/desafios-duracao-28-7c64
+- Após PR: `gh pr merge` + CF Workers Builds + confirmar https://utime.app.br
+- **SQL prod (obrigatório antes/com deploy):** colar `supabase/APPLY-PROD-desafios-duracao-28.sql` no SQL Editor; VERIFY com `VERIFY-PROD-desafios-duracao-28-READ-ONLY.sql`
+
 ## Limitações
 - Sem credencial DB/Supabase nesta VM: APPLY em produção exige SQL Editor (owner) ou secret.
+- Sem permissão de criar/merge PR nesta integração GitHub.
 - Sem login Premium em prod: validação autenticada Man/Woman Time não executada aqui.
