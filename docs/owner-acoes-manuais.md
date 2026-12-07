@@ -1,6 +1,6 @@
 # UTime — Ações manuais do proprietário (lista única)
 
-Atualizado na rodada de correção interna pré-Fase 2. Itens que o código **não** pode fechar sozinho.
+Atualizado pós-validação final Desafios 28 (PR #51 merged + CF + owner APPLY). Itens que o código **não** pode fechar sozinho.
 
 | # | Ação | Status esperado | Bloqueia Fase 2? |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Atualizado na rodada de correção interna pré-Fase 2. Itens que o código **n�
 | O5 | Confirmar APPLY circle / sleep-mood / delete-account + rodar Advisor RLS no Dashboard | Pendente owner (sem service_role no agent) | Recomendado |
 | O6 | Criar conta Free de teste isolada e guardar `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` no environment de agents | E2E smoke: `npm run e2e:auth` | Para QA autenticado; não substitui O1/O2 |
 | O7 | (Fase 2) RevenueCat, EAS, App Store, Google Play | Fora desta rodada | Comercial |
+| O8 | APPLY `supabase/APPLY-PROD-desafios-duracao-28.sql` + VERIFY `supabase/VERIFY-PROD-desafios-duracao-28-READ-ONLY.sql` (prod `svsxqpejzqejcvlshost`) | Owner declara APPLY feito. Agent: PR #51+CF+bundle 7/14/21/28 OK; VERIFY SQL não reexecutado (sem service_role). Relatório: `artifacts/desafios-28-post-sql-validacao-final.md` | Smoke autenticado criar desafio 28 (recomendado) |
 
 ## Não inventar
 
