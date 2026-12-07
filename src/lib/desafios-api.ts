@@ -3,6 +3,7 @@ import {
   emptyCommitments,
   isChallengeDuration,
   isChallengePillar,
+  isStoredChallengeDuration,
   type ChallengeCheckin,
   type ChallengeCommitment,
   type ChallengeDraft,
@@ -12,6 +13,7 @@ import {
   type ChallengePillar,
   type ChallengeStatus,
   type SignatureStroke,
+  type StoredChallengeDuration,
 } from '@/lib/desafios';
 
 export type ChallengePlan = 'free' | 'premium' | 'unavailable';
@@ -19,7 +21,7 @@ export type ChallengePlan = 'free' | 'premium' | 'unavailable';
 export type ActiveChallenge = {
   id: string;
   status: ChallengeStatus;
-  durationDays: ChallengeDuration;
+  durationDays: StoredChallengeDuration;
   startsOn: string;
   endsOn: string;
   signedAt: string;
@@ -40,7 +42,7 @@ export type ActiveChallenge = {
 export type ChallengeHistoryItem = {
   id: string;
   status: ChallengeStatus;
-  durationDays: ChallengeDuration;
+  durationDays: StoredChallengeDuration;
   startsOn: string;
   endsOn: string;
   signedAt: string;
@@ -165,7 +167,7 @@ function strokes(value: unknown): SignatureStroke[] {
 
 function activeContract(value: unknown): ActiveChallenge | null {
   const item = record(value);
-  const duration = typeof item?.durationDays === 'number' && isChallengeDuration(item.durationDays) ? item.durationDays : null;
+  const duration = typeof item?.durationDays === 'number' && isStoredChallengeDuration(item.durationDays) ? item.durationDays : null;
   if (!item || typeof item.id !== 'string' || duration == null) {
     return null;
   }
@@ -201,7 +203,7 @@ function history(value: unknown): ChallengeHistoryItem[] {
   }
   return value.flatMap((entry) => {
     const item = record(entry);
-    const duration = typeof item?.durationDays === 'number' && isChallengeDuration(item.durationDays) ? item.durationDays : null;
+    const duration = typeof item?.durationDays === 'number' && isStoredChallengeDuration(item.durationDays) ? item.durationDays : null;
     const status = text(item?.status);
     if (!item || typeof item.id !== 'string' || duration == null) {
       return [];

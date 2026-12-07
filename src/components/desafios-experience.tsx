@@ -7,6 +7,7 @@ import { AppScreen } from '@/components/app-screen';
 import { fonts } from '@/constants/theme';
 import type { ActiveChallenge, ChallengeHistoryItem, ChallengeSnapshot } from '@/lib/desafios-api';
 import {
+  CHALLENGE_DURATIONS,
   COMMITMENT_LIMIT,
   PILLARS,
   appendSignaturePoint,
@@ -15,6 +16,7 @@ import {
   contractDayNumber,
   contractSpan,
   dayMarks,
+  durationChoices,
   dueReminders,
   formatChallengeDate,
   obligationSummary,
@@ -24,6 +26,7 @@ import {
   type ChallengeDuration,
   type ChallengePillar,
   type SignatureStroke,
+  type StoredChallengeDuration,
 } from '@/lib/desafios';
 import type { JourneyId } from '@/lib/profile';
 
@@ -161,19 +164,18 @@ function GoldButton({ label, onPress, disabled = false }: { label: string; onPre
   );
 }
 
-const DURATION_OPTIONS = [7, 14, 21, 30] as const;
-
 function DurationRow({
   value,
   onChange,
   disabled = false,
   showHint = false,
 }: {
-  value: ChallengeDuration | null;
+  value: StoredChallengeDuration | null;
   onChange?: (value: ChallengeDuration) => void;
   disabled?: boolean;
   showHint?: boolean;
 }) {
+  const options = durationChoices(value);
   return (
     <View style={styles.durationBlock}>
       {showHint ? (
@@ -184,15 +186,20 @@ function DurationRow({
         </View>
       ) : null}
       <View style={styles.durationRow}>
-        {DURATION_OPTIONS.map((item) => {
+        {options.map((item) => {
           const selected = value === item;
+          const selectable = (CHALLENGE_DURATIONS as readonly number[]).includes(item);
           return (
             <Pressable
               key={item}
               accessibilityRole="button"
-              accessibilityState={{ selected, disabled }}
-              disabled={disabled}
-              onPress={() => onChange?.(item)}
+              accessibilityState={{ selected, disabled: disabled || !selectable }}
+              disabled={disabled || !selectable}
+              onPress={() => {
+                if (selectable) {
+                  onChange?.(item as ChallengeDuration);
+                }
+              }}
               style={[styles.duration, selected && styles.durationOn]}>
               <Text style={[styles.durationLabel, selected && styles.durationLabelOn]}>{item} dias</Text>
             </Pressable>
@@ -201,16 +208,21 @@ function DurationRow({
       </View>
       <View style={styles.durationTrack} accessibilityRole="adjustable" accessibilityLabel="Barra de duração do desafio">
         <View style={styles.durationTrackLine} />
-        {DURATION_OPTIONS.map((item) => {
+        {options.map((item) => {
           const selected = value === item;
+          const selectable = (CHALLENGE_DURATIONS as readonly number[]).includes(item);
           return (
             <Pressable
               key={`dot-${item}`}
               accessibilityRole="button"
               accessibilityLabel={`${item} dias`}
-              accessibilityState={{ selected, disabled }}
-              disabled={disabled}
-              onPress={() => onChange?.(item)}
+              accessibilityState={{ selected, disabled: disabled || !selectable }}
+              disabled={disabled || !selectable}
+              onPress={() => {
+                if (selectable) {
+                  onChange?.(item as ChallengeDuration);
+                }
+              }}
               style={styles.durationDotHit}>
               <View style={[styles.durationDot, selected && styles.durationDotOn]} />
             </Pressable>
@@ -352,7 +364,7 @@ export function DesafiosExperience({
   function missingSetup() {
     const start = today || '2026-01-01';
     if (!draft.durationDays) {
-      return 'Escolha a duração: 7, 14, 21 ou 30 dias.';
+      return 'Escolha a duração: 7, 14, 21 ou 28 dias.';
     }
     const built = buildObligations(draft.commitments, start, draft.durationDays);
     return built.ok ? '' : built.message;
