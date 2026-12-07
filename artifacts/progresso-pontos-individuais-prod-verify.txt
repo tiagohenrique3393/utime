@@ -1,0 +1,21 @@
+=== SEMANA (fixture 30/11–06/12) pontos INDIVIDUAIS ===
+SEG=72.73 | TER=72.73 | QUA=81.82 | QUI=81.82 | SEX=81.82 | SÁB=72.73 | DOM=63.64
+acum #49 (ref): 72.73 | 72.73 | 75.76 | 77.27 | 78.18 | 77.27 | 75.32
+card/etiqueta = 75.32%
+DOM individual 63.63636363636363 ≠ card 75.32467532467533: true
+58/77 exact = 75.32467532467533
+
+=== MÊS (PercentPoints) ===
+buckets: 1ª SEM | 2ª SEM | 3ª SEM | 4ª SEM
+points individual: 50.00 | 70.00 | 80.00 | 90.00
+card consolidado: 72.5
+última SEM individual 90 ≠ card 72.5: true
+
+=== ANO ===
+Jan=null | Fev=null | Mar=null | Abr=null | Mai=null | Jun=null | Jul=null | Ago=null | Set=null | Out=60 | Nov=70 | Dez=null
+card: 66.67 (Nov individual=(60+80)/2=70)
+Nov individual 70 — card year 66.67
+
+==== PREVIEW HARNESS NOTE ====
+/progresso-charts-preview ainda com séries monotônicas de demo (não atualizadas neste PR).
+Evidência SEMANA/MÊS/ANO = testes + fixture math + markers no bundle prod.
