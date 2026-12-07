@@ -10,7 +10,7 @@ import type { HabitEndLabelTone } from '@/lib/wellbeing-chart-visual';
 
 /**
  * Harness visual SEMANA / MÊS / ANO — fidelidade às refs anexadas.
- * Séries = trajetórias acumuladas de demonstração; ponta = card oficial da ref.
+ * Séries = demonstração visual; etiqueta = card oficial da ref (vs META 70%).
  * Não altera cálculos de produção.
  */
 

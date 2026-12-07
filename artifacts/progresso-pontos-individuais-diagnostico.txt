@@ -1,0 +1,42 @@
+# Diagnóstico — gráficos Progresso (pontos individuais)
+
+## Problema pós-#49
+`wellbeingSeries` usava acumulado até o ponto (habitRatioThrough / cumulativeAverage
+através de dates.slice(0, index+1)). Isso fazia Y da ponta = card consolidado e
+intermediários = razão/média acumulada — divergente da regra desta tarefa.
+
+## Regra aplicada
+Cada PONTO = % INDIVIDUAL real daquele intervalo:
+- SEMANA: % do dia (SEG…DOM)
+- MÊS: % da semana do mês (1–7, 8–14, 15–21, 22–último; 29–31 inclusos)
+- ANO: % do mês (JAN…DEZ); DEZ no ANO = consolidado do MÊS dezembro
+Sono/Humor: mesma lógica por intervalo.
+Etiqueta / círculo / card Hábitos = consolidado do período (pode ≠ Y da ponta).
+Ausência ≠ 0%; futuros = null; origem visual 0% só no desenho.
+
+## Antes → Depois (fixture SEMANA 30/11–06/12)
+Dia | Individual | Acum (#49) | Agora (ponto)
+SEG | 72,73 | 72,73 | 72,73
+TER | 72,73 | 72,73 | 72,73
+QUA | 81,82 | 75,76 | 81,82
+QUI | 81,82 | 77,27 | 81,82
+SEX | 81,82 | 78,18 | 81,82
+SÁB | 72,73 | 77,27 | 72,73
+DOM | 63,64 | 75,32 | 63,64
+Card/etiqueta | 75,32 | 75,32 | 75,32 (≠ Y DOM)
+
+## Overlap etiqueta × META 70%
+endLabelPlacement: acima → abaixo → empurrão + shift esquerdo.
+metaLabelOffsetY: threshold maior + considera bounding box da badge.
+
+## Arquivos
+- src/lib/progress-wellbeing.ts
+- src/lib/progress-wellbeing.test.ts
+- src/lib/wellbeing-chart-visual.ts
+- src/lib/wellbeing-chart-visual.test.ts
+- src/components/wellbeing-chart.tsx
+- src/app/progresso.tsx
+- src/app/progresso-charts-preview.tsx
+
+## Segurança
+DIA timed intacto. Sem SQL. America/Sao_Paulo / Free-Premium inalterados.

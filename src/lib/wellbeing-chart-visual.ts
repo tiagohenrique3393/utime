@@ -59,7 +59,7 @@ export function closeStrokeAsArea(strokePath: string, baseY: number, endX: numbe
 
 /**
  * Y do rótulo META 70%: só move o texto (linha permanece em goalY).
- * Evita sobrepor a ponta de hábitos e a curva de humor à direita.
+ * Evita sobrepor a etiqueta final de hábitos e a curva de humor à direita.
  */
 export function metaLabelOffsetY(options: {
   goalY: number;
@@ -68,19 +68,41 @@ export function metaLabelOffsetY(options: {
   habitLastX: number | null;
   width: number;
   showEndLabel: boolean;
+  /** Top da badge da etiqueta (quando já calculado) — prioriza afastamento real. */
+  endLabelTop?: number | null;
+  endLabelHeight?: number;
 }) {
-  const { goalY, habitLastY, moodLastY, habitLastX, width, showEndLabel } = options;
+  const {
+    goalY,
+    habitLastY,
+    moodLastY,
+    habitLastX,
+    width,
+    showEndLabel,
+    endLabelTop = null,
+    endLabelHeight = 18,
+  } = options;
   const nearRight = habitLastX != null && habitLastX > width - 130;
-  const habitConflict =
-    showEndLabel && habitLastY != null && nearRight && Math.abs(habitLastY - goalY) < 18;
+  const tipConflict =
+    showEndLabel && habitLastY != null && nearRight && Math.abs(habitLastY - goalY) < 28;
+  const badgeBottom = endLabelTop != null ? endLabelTop + endLabelHeight : null;
+  const badgeConflict =
+    showEndLabel &&
+    nearRight &&
+    badgeBottom != null &&
+    badgeBottom + 4 > goalY - 14 &&
+    endLabelTop != null &&
+    endLabelTop < goalY + 20;
+  const habitConflict = tipConflict || badgeConflict;
   const moodConflict = moodLastY != null && Math.abs(moodLastY - goalY) < 16;
   if (habitConflict && moodConflict) {
-    // Hábitos na ponta + humor perto de 70%: sobe o texto (acima da META).
-    return goalY - 12;
+    // Hábitos na ponta + humor perto de 70%: sobe o texto (acima da META e da badge).
+    return Math.min(goalY - 14, (endLabelTop ?? goalY) - 12);
   }
   if (habitConflict) {
-    // Cede para baixo da linha, longe da badge da ponta.
-    return goalY + 14;
+    // Cede para baixo da linha / abaixo da badge, longe do rótulo da ponta.
+    const belowBadge = badgeBottom != null ? badgeBottom + 12 : goalY + 18;
+    return Math.max(goalY + 18, belowBadge);
   }
   if (moodConflict) {
     // Humor perto de 70%: sobe para não cruzar a tracejada amarela.
@@ -88,6 +110,59 @@ export function metaLabelOffsetY(options: {
   }
   // Padrão: ligeiramente acima da linha, sem colar nela.
   return goalY - 10;
+}
+
+/**
+ * Posição da etiqueta final: colada à ponta, sem cruzar a linha META 70% à direita.
+ * Preferência: acima da ponta → abaixo → acima com empurrão extra se ainda colidir.
+ */
+export function endLabelPlacement(options: {
+  tipX: number;
+  tipY: number;
+  goalY: number;
+  width: number;
+  height: number;
+  labelW?: number;
+  labelH?: number;
+}): { left: number; top: number } {
+  const labelW = options.labelW ?? 56;
+  const labelH = options.labelH ?? 18;
+  const { tipX, tipY, goalY, width, height } = options;
+  let left = tipX - labelW / 2 + 4;
+  left = Math.max(2, Math.min(width - labelW - 2, left));
+
+  const overlapsMeta = (top: number) => {
+    const mid = top + labelH / 2;
+    const bottom = top + labelH;
+    return Math.abs(mid - goalY) < 10 || (top < goalY + 6 && bottom > goalY - 8);
+  };
+
+  // Preferência 1: logo acima da ponta (gap mínimo).
+  let top = tipY - labelH - 3;
+  if (!overlapsMeta(top) && top >= 2) {
+    return { left, top: Math.max(2, Math.min(height - labelH - 2, top)) };
+  }
+
+  // Preferência 2: logo abaixo da ponta (quando a ponta está acima/colada na META).
+  top = tipY + 4;
+  if (!overlapsMeta(top) && top + labelH <= height - 2) {
+    return { left, top: Math.max(2, Math.min(height - labelH - 2, top)) };
+  }
+
+  // Preferência 3: acima com gap maior, empurrando para longe da META.
+  if (tipY <= goalY) {
+    top = Math.min(tipY - labelH - 8, goalY - labelH - 10);
+  } else {
+    top = Math.max(tipY + 6, goalY + 10);
+  }
+  // Se ainda colide horizontalmente com o texto META à direita, desloca a badge para a esquerda.
+  if (left + labelW > width - 72) {
+    left = Math.max(2, width - labelW - 72);
+  }
+  return {
+    left,
+    top: Math.max(2, Math.min(height - labelH - 2, top)),
+  };
 }
 
 /** Etiqueta final permanente: sempre 2 casas com vírgula (refs SEMANA/MÊS/ANO). */
