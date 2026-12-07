@@ -140,6 +140,8 @@ export default function ProgressoHumorScreen() {
           sleep: [],
           mood: rows,
           habits: report.habitPoints,
+          habitLogs,
+          todayRoutine: routine,
         });
         setMood(rows);
         setHabitScore(wellbeing.habitScore);

@@ -32,8 +32,7 @@ import { formatHydrationPercent, hydrationFill, hydrationPercent, loadHydrationU
 import { loadMoodUntil } from '@/lib/mood-store';
 import {
   activationDateKey,
-  averagePercent,
-  habitPercentOn,
+  habitRatioThrough,
   hydrationLoadThrough,
   progressReport,
   type HabitLog,
@@ -452,6 +451,8 @@ function ProgressBody({
     sleep,
     mood,
     habits: report.habitPoints,
+    habitLogs: logs,
+    todayRoutine: routine,
     dayEvents: dayEvents.map((event) => ({
       habitId: event.habitId,
       completed: event.completed,
@@ -463,7 +464,7 @@ function ProgressBody({
   // Fonte única: círculo, card de hábitos e última ponta do gráfico usam series.habitScore.
   const habitScore = series.habitScore;
   const prevDates = previousPeriodDates(today, period);
-  const previousHabit = averagePercent(prevDates.map((key) => habitPercentOn(key, today, logs, routine)));
+  const previousHabit = habitRatioThrough(prevDates, today, logs, routine);
   const habitCompare = relativePercentDelta(habitScore, previousHabit);
   const sleepCompare = relativePercentDelta(
     series.sleepScore,
