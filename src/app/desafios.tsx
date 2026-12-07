@@ -15,7 +15,7 @@ import {
   type ActiveChallenge,
   type ChallengeSnapshot,
 } from '@/lib/desafios-api';
-import { emptyCommitments, type ChallengeDraft, type ChallengePillar, type SignatureStroke } from '@/lib/desafios';
+import { emptyCommitments, isChallengeDuration, type ChallengeDraft, type ChallengePillar, type SignatureStroke } from '@/lib/desafios';
 import { useAccountPlan } from '@/lib/account-plan';
 import { todayKey } from '@/lib/habit-day';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
@@ -166,7 +166,9 @@ export default function DesafiosScreen() {
       setMessage(error);
       return;
     }
-    const draft = { durationDays: snapshot.active.durationDays, commitments: snapshot.active.commitments };
+    // Legado 30 não é mais selecionável: ao editar após rescisão/replace, força nova escolha.
+    const durationDays = isChallengeDuration(snapshot.active.durationDays) ? snapshot.active.durationDays : null;
+    const draft = { durationDays, commitments: snapshot.active.commitments };
     setMessage('');
     await load();
     setSnapshot((current) => ({ ...current, draft, active: null }));

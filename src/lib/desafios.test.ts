@@ -3,11 +3,15 @@ import {
   applySettlement,
   buildObligations,
   canCheckIn,
+  CHALLENGE_DURATIONS,
   contractDayNumber,
   contractSpan,
   dayMarks,
+  durationChoices,
   dueReminders,
   emptyCommitments,
+  isChallengeDuration,
+  isStoredChallengeDuration,
   settleContract,
   appendSignaturePoint,
   signatureIsValid,
@@ -25,20 +29,28 @@ function daily(pillar: ChallengeCommitment['pillar'], text: string): ChallengeCo
   return { pillar, text, frequency: { kind: 'daily' } };
 }
 
+function datesOf(days: number) {
+  const out: string[] = [];
+  for (let i = 0; i < days; i += 1) out.push(addDays('2026-11-04', i));
+  return out;
+}
+
 const trio = [daily('corpo', 'Ir para a academia todos os dias'), daily('mente', 'Ler um livro em 21 dias'), daily('espirito', 'Orar todos os dias')];
 
 const span7 = contractSpan('2026-11-04', 7);
 assertEqual(span7.endsOn, '2026-11-10', 'sete dias terminam no sétimo');
 assertEqual(contractSpan('2026-11-04', 14).endsOn, '2026-11-17', 'quatorze dias');
 assertEqual(contractSpan('2026-11-04', 21).endsOn, '2026-11-24', 'vinte e um dias');
-assertEqual(contractSpan('2026-11-04', 30).endsOn, '2026-12-03', 'trinta dias');
+assertEqual(contractSpan('2026-11-04', 28).endsOn, '2026-12-01', 'vinte e oito dias = 4 semanas');
+assertEqual(contractSpan('2026-11-04', 30).endsOn, '2026-12-03', 'trinta dias legado permanece legível');
 
 const built7 = buildObligations(trio, '2026-11-04', 7);
 assertEqual(built7.ok, true, 'diário de 7 dias é válido');
 assertEqual(built7.ok ? built7.obligations.length : 0, 21, 'três pilares por sete dias');
 assertEqual(buildObligations(trio, '2026-11-04', 14).ok ? 42 : 0, 42, 'quatorze dias geram 42 obrigações');
 assertEqual(buildObligations(trio, '2026-11-04', 21).ok ? 63 : 0, 63, 'vinte e um dias');
-assertEqual(buildObligations(trio, '2026-11-04', 30).ok ? 90 : 0, 90, 'trinta dias');
+assertEqual(buildObligations(trio, '2026-11-04', 28).ok ? 84 : 0, 84, 'vinte e oito dias geram 84 obrigações');
+assertEqual(buildObligations(trio, '2026-11-04', 30).ok, false, 'trinta dias não assina mais (só legado)');
 
 const missing = buildObligations(trio.slice(0, 2), '2026-11-04', 7);
 assertEqual(missing.ok, false, 'sem um pilar não assina');
@@ -169,5 +181,30 @@ assertEqual(dueReminders({
   checkins: [],
 }).length, 0, 'contrato encerrado não gera lembrete');
 assertEqual(dayMarks('2026-11-04', 7, 'corpo', [{ pillar: 'corpo', date: '2026-11-04' }]).filter(Boolean).length, 1, 'círculo verde só no dia cumprido');
-assertEqual(dayMarks('2026-11-04', 30, 'mente', []).length, 30, 'trinta círculos');
+assertEqual(dayMarks('2026-11-04', 28, 'mente', []).length, 28, 'vinte e oito círculos = duração');
+assertEqual(dayMarks('2026-11-04', 30, 'mente', []).length, 30, 'trinta círculos legado preservado');
 assertEqual(addDays('2026-11-04', 0), '2026-11-04', 'data estável');
+
+assertEqual(CHALLENGE_DURATIONS.join(','), '7,14,21,28', 'opções finais de duração');
+assertEqual(isChallengeDuration(28), true, '28 é duração nova');
+assertEqual(isChallengeDuration(30), false, '30 não é mais selecionável');
+assertEqual(isStoredChallengeDuration(30), true, '30 permanece armazenável');
+assertEqual(durationChoices(null).join(','), '7,14,21,28', 'UI nova');
+assertEqual(durationChoices(30).join(','), '7,14,21,30', 'UI legado ativo 30');
+
+const span28 = contractSpan('2026-11-04', 28);
+assertEqual(contractDayNumber(span28.startsOn, span28.endsOn, '2026-11-04'), 1, 'D1 assinatura 28');
+assertEqual(contractDayNumber(span28.startsOn, span28.endsOn, '2026-12-01'), 28, 'D28 último dia');
+const daily28 = buildObligations(trio, '2026-11-04', 28);
+assertEqual(daily28.ok, true, 'contrato 28 válido');
+const all28 = datesOf(28).flatMap((date) => (['corpo', 'mente', 'espirito'] as const).map((pillar) => ({ pillar, date })));
+assertEqual(
+  settleContract({ status: 'active', endsOn: span28.endsOn, obligations: obligationsOf(daily28), checkins: all28, today: '2026-12-01' }).action,
+  'keep',
+  'último dia (28º) não conclui antes da meia-noite',
+);
+assertEqual(
+  settleContract({ status: 'active', endsOn: span28.endsOn, obligations: obligationsOf(daily28), checkins: all28, today: '2026-12-02' }).action,
+  'conclude',
+  'encerramento automático após o 28º dia',
+);

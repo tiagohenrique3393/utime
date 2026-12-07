@@ -64,7 +64,8 @@ create table if not exists public.challenge_contracts (
   concluded_at timestamptz,
   created_at timestamptz not null default now(),
   constraint challenge_contracts_status check (status in ('active', 'concluded', 'rescinded', 'replaced')),
-  constraint challenge_contracts_duration check (duration_days in (7, 14, 21, 30)),
+  -- 30 permanece para contratos históricos; novos só via challenge_build_obligations (7/14/21/28).
+  constraint challenge_contracts_duration check (duration_days in (7, 14, 21, 28, 30)),
   constraint challenge_contracts_span check (ends_on = starts_on + (duration_days - 1)),
   constraint challenge_contracts_signature check (
     (signature_mode = 'typed' and signature_text is not null and signature_strokes is null)
@@ -136,7 +137,7 @@ create table if not exists public.challenge_drafts (
   duration_days integer,
   commitments jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now(),
-  constraint challenge_drafts_duration check (duration_days is null or duration_days in (7, 14, 21, 30)),
+  constraint challenge_drafts_duration check (duration_days is null or duration_days in (7, 14, 21, 28)),
   constraint challenge_drafts_size check (octet_length(commitments::text) <= 8000)
 );
 
@@ -248,8 +249,8 @@ declare
   matched int;
   obligations jsonb := '[]'::jsonb;
 begin
-  if duration_days not in (7, 14, 21, 30) then
-    raise exception 'Escolha uma duração de 7, 14, 21 ou 30 dias.';
+  if duration_days not in (7, 14, 21, 28) then
+    raise exception 'Escolha uma duração de 7, 14, 21 ou 28 dias.';
   end if;
   if jsonb_typeof(commitments) <> 'array' or jsonb_array_length(commitments) <> 3 then
     raise exception 'Informe os três compromissos.';

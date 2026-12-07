@@ -1,10 +1,14 @@
-export const CHALLENGE_DURATIONS = [7, 14, 21, 30] as const;
+/** Durações selecionáveis para novos contratos. */
+export const CHALLENGE_DURATIONS = [7, 14, 21, 28] as const;
+/** Legado: contratos já assinados com 30 dias permanecem válidos. */
+export const LEGACY_CHALLENGE_DURATIONS = [30] as const;
 export const CLAUSE_VERSION = 'desafios-1';
 export const COMMITMENT_LIMIT = 120;
 export const SIGNATURE_NAME_LIMIT = 80;
 export const PILLARS = ['corpo', 'mente', 'espirito'] as const;
 
 export type ChallengeDuration = (typeof CHALLENGE_DURATIONS)[number];
+export type StoredChallengeDuration = ChallengeDuration | (typeof LEGACY_CHALLENGE_DURATIONS)[number];
 export type ChallengePillar = (typeof PILLARS)[number];
 export type ChallengeStatus = 'active' | 'concluded' | 'rescinded' | 'replaced';
 
@@ -41,7 +45,20 @@ export type ChallengeDraft = {
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isChallengeDuration(value: number | null | undefined): value is ChallengeDuration {
-  return value === 7 || value === 14 || value === 21 || value === 30;
+  return value === 7 || value === 14 || value === 21 || value === 28;
+}
+
+/** Aceita durações novas e o legado 30 (contratos já assinados). */
+export function isStoredChallengeDuration(value: number | null | undefined): value is StoredChallengeDuration {
+  return isChallengeDuration(value) || value === 30;
+}
+
+/** Opções de UI: novas = 7/14/21/28; ativo legado 30 mantém 4 chips com 30. */
+export function durationChoices(value: StoredChallengeDuration | null | undefined): readonly StoredChallengeDuration[] {
+  if (value === 30) {
+    return [7, 14, 21, 30];
+  }
+  return CHALLENGE_DURATIONS;
 }
 
 export function isChallengePillar(value: string | null | undefined): value is ChallengePillar {
@@ -66,7 +83,7 @@ export function weekday(dateKey: string) {
   return new Date(Date.UTC(year, month - 1, day)).getUTCDay();
 }
 
-export function contractSpan(startsOn: string, durationDays: ChallengeDuration) {
+export function contractSpan(startsOn: string, durationDays: StoredChallengeDuration) {
   return { startsOn, endsOn: addDays(startsOn, durationDays - 1), durationDays };
 }
 
@@ -94,7 +111,7 @@ function obligation(pillar: ChallengePillar, dueOn: string, windowStart: string,
 
 export function buildObligations(commitments: readonly ChallengeCommitment[], startsOn: string, durationDays: number): { ok: true; obligations: ChallengeObligation[] } | { ok: false; message: string } {
   if (!datePattern.test(startsOn) || !isChallengeDuration(durationDays)) {
-    return { ok: false, message: 'Escolha uma duração de 7, 14, 21 ou 30 dias.' };
+    return { ok: false, message: 'Escolha uma duração de 7, 14, 21 ou 28 dias.' };
   }
   if (commitments.length !== 3) {
     return { ok: false, message: 'Informe os três compromissos.' };
@@ -285,7 +302,7 @@ export function contractDayNumber(startsOn: string, endsOn: string, today: strin
   return dayDistance(startsOn, today) + 1;
 }
 
-export function dayMarks(startsOn: string, durationDays: ChallengeDuration, pillar: ChallengePillar, checkins: readonly ChallengeCheckin[]) {
+export function dayMarks(startsOn: string, durationDays: StoredChallengeDuration, pillar: ChallengePillar, checkins: readonly ChallengeCheckin[]) {
   return datesBetween(startsOn, addDays(startsOn, durationDays - 1)).map((date) => checkins.some((item) => item.pillar === pillar && item.date === date));
 }
 
