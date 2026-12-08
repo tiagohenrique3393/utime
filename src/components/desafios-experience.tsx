@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, us
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
-import { fonts } from '@/constants/theme';
+import { fonts, goldFill } from '@/constants/theme';
 import type { ActiveChallenge, ChallengeHistoryItem, ChallengeSnapshot } from '@/lib/desafios-api';
 import {
   CHALLENGE_DURATIONS,
@@ -1365,7 +1365,7 @@ const styles = StyleSheet.create({
     width: '100%',
     minHeight: 50,
     borderRadius: 14,
-    backgroundColor: '#E8C88E',
+    ...goldFill,
     alignItems: 'center',
     justifyContent: 'center',
     boxShadow: '0 0 18px rgba(230,210,174,0.35)',
