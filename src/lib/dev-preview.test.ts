@@ -9,6 +9,7 @@ function assertEqual<T>(actual: T, expected: T, label: string) {
 const paths = listDevPreviewPaths();
 assertEqual(paths.includes('/preview-premium'), true, 'lista preview-premium');
 assertEqual(paths.includes('/desafios-visual-preview'), true, 'lista desafios preview');
+assertEqual(paths.includes('/desafios-historico-preview'), true, 'lista desafios historico preview');
 assertEqual(paths.includes('/ranking-visual-preview'), true, 'lista ranking preview');
 assertEqual(paths.includes('/circulo-evolucao-preview'), true, 'lista evolucao preview');
 assertEqual(paths.includes('/circulo-historico-preview'), true, 'lista historico preview');
