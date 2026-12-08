@@ -6,6 +6,7 @@
 const previewPaths = new Set([
   '/preview-premium',
   '/desafios-visual-preview',
+  '/desafios-historico-preview',
   '/ranking-visual-preview',
   '/circulo-evolucao-preview',
   '/circulo-historico-preview',

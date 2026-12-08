@@ -4,7 +4,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, us
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
-import { fonts } from '@/constants/theme';
+import { fonts, goldFill } from '@/constants/theme';
 import type { ActiveChallenge, ChallengeHistoryItem, ChallengeSnapshot } from '@/lib/desafios-api';
 import {
   CHALLENGE_DURATIONS,
@@ -33,7 +33,8 @@ import type { JourneyId } from '@/lib/profile';
 const gold = '#E6D2AE';
 const ink = '#161412';
 const green = '#39FF73';
-const red = '#E07A72';
+const red = '#D64545';
+const redSoft = '#E07A72';
 const card = 'rgba(12, 11, 10, 0.92)';
 const line = 'rgba(230, 210, 174, 0.42)';
 
@@ -47,6 +48,14 @@ const figures = {
   mente: require('@/assets/pillars/mente.png'),
   espirito: require('@/assets/pillars/espirito.png'),
 };
+const challengeArt = {
+  trophy: require('@/assets/desafios/trophy-laurels.png'),
+  trophySm: require('@/assets/desafios/trophy-laurels-sm.png'),
+  torn: require('@/assets/desafios/torn-contract.png'),
+  tornSm: require('@/assets/desafios/torn-contract-sm.png'),
+  wax: require('@/assets/desafios/wax-seal.png'),
+  paper: require('@/assets/desafios/torn-paper-modal.jpg'),
+};
 
 const pillarName: Record<ChallengePillar, string> = { corpo: 'Corpo', mente: 'Mente', espirito: 'Espírito' };
 const examples: Record<ChallengePillar, string> = {
@@ -57,7 +66,15 @@ const examples: Record<ChallengePillar, string> = {
 const weekNames = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const weekMarks = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
-export type DesafiosScreenView = 'home' | 'edit' | 'contract' | 'track' | 'history' | 'document';
+export type DesafiosScreenView =
+  | 'home'
+  | 'edit'
+  | 'contract'
+  | 'track'
+  | 'history'
+  | 'history-concluded'
+  | 'history-rescinded'
+  | 'document';
 
 function svg(size: number, ...children: ReactNode[]) {
   return createElement('svg', { width: size, height: size, viewBox: '0 0 24 24', 'aria-hidden': true }, ...children);
@@ -101,6 +118,12 @@ function Mark({ name, size = 18, color = gold }: { name: string; size?: number; 
   }
   if (name === 'torn') {
     return svg(size, createElement('path', { d: 'M7 3.5h8l2 2.2V20l-2-1.2-2 1.2-2-1.2-2 1.2-2-1.2V3.5Z', ...pen }), createElement('path', { d: 'M9 9h6M9 12.5h6', ...pen }));
+  }
+  if (name === 'clock') {
+    return svg(size, createElement('circle', { cx: 12, cy: 12, r: 7.5, ...pen }), createElement('path', { d: 'M12 8.2V12l2.8 1.8', ...pen }));
+  }
+  if (name === 'star') {
+    return svg(size, createElement('path', { d: 'M12 3.5 13.2 9.2 19 10.2 14.6 14l1.4 5.6L12 16.8 8 19.6 9.4 14 5 10.2l5.8-1L12 3.5Z', fill: color, stroke: 'none' }));
   }
   if (name === 'briefcase') {
     return svg(
@@ -526,15 +549,97 @@ export function DesafiosExperience({
       );
     }
     if (view === 'history') {
+      const recent = snapshot.history
+        .filter((item) => item.status === 'concluded' || item.status === 'rescinded')
+        .slice(0, 3);
       return (
         <>
-          <Text accessibilityRole="header" style={styles.screenTitle}>HISTÓRICO DE DESAFIOS</Text>
-          <View style={styles.countRow}>
-            <View style={styles.countCard}><Mark name="trophy" /><Text style={styles.countLabel}>DESAFIOS{'\n'}CONQUISTADOS</Text><Text style={styles.countValue}>{snapshot.counts.concluded}</Text></View>
-            <View style={[styles.countCard, styles.countDanger]}><Mark name="torn" color={red} /><Text style={styles.countLabel}>CONTRATOS{'\n'}RESCINDIDOS</Text><Text style={[styles.countValue, styles.countValueDanger]}>{snapshot.counts.rescinded}</Text></View>
+          <View style={styles.historyTitleRow}>
+            <Mark name="target" size={22} />
+            <Text accessibilityRole="header" style={styles.historyScreenTitle}>HISTÓRICO DE DESAFIOS</Text>
           </View>
-          <Text style={styles.section}>ÚLTIMOS DESAFIOS</Text>
-          {snapshot.history.length === 0 ? <Text style={styles.note}>Nenhum contrato registrado.</Text> : snapshot.history.map((item) => <HistoryRow key={item.id} item={item} onPress={() => onOpenDocument(item.id)} />)}
+          <Text style={styles.historyLead}>Acompanhe seus contratos, conquistas e aprendizados.</Text>
+          <View style={styles.countRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Desafios conquistados"
+              onPress={() => onView('history-concluded')}
+              style={({ pressed }) => [styles.countCard, styles.countGold, pressed && styles.pressed]}>
+              <View style={styles.countGlowGold} />
+              <Image source={challengeArt.trophySm} contentFit="contain" style={styles.countArt as ImageStyle} accessibilityLabel="Troféu" />
+              <Text style={[styles.countLabel, styles.countLabelGold]}>DESAFIOS{'\n'}CONQUISTADOS</Text>
+              <Text style={styles.countValue}>{snapshot.counts.concluded}</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Contratos rescindidos"
+              onPress={() => onView('history-rescinded')}
+              style={({ pressed }) => [styles.countCard, styles.countDanger, pressed && styles.pressed]}>
+              <View style={styles.countGlowRed} />
+              <Image source={challengeArt.tornSm} contentFit="contain" style={styles.countArt as ImageStyle} accessibilityLabel="Contrato rasgado" />
+              <Text style={[styles.countLabel, styles.countLabelRed]}>CONTRATOS{'\n'}RESCINDIDOS</Text>
+              <Text style={[styles.countValue, styles.countValueDanger]}>{snapshot.counts.rescinded}</Text>
+            </Pressable>
+          </View>
+          <View style={styles.sectionRow}>
+            <Mark name="clock" size={16} />
+            <Text style={styles.section}>ÚLTIMOS REGISTROS</Text>
+          </View>
+          {recent.length === 0 ? (
+            <Text style={styles.note}>Seu histórico de desafios aparecerá aqui.</Text>
+          ) : (
+            recent.map((item) => <RecentHistoryRow key={item.id} item={item} onPress={() => onOpenDocument(item.id)} />)
+          )}
+        </>
+      );
+    }
+    if (view === 'history-concluded') {
+      const items = snapshot.history.filter((item) => item.status === 'concluded');
+      return (
+        <>
+          <View style={styles.historyHero}>
+            <View style={styles.historyHeroGlowGold} />
+            <Image source={challengeArt.trophy} contentFit="contain" style={styles.historyHeroArt as ImageStyle} accessibilityLabel="Troféu com louros" />
+          </View>
+          <Text accessibilityRole="header" style={[styles.historyScreenTitle, styles.historyScreenTitleGold, styles.historyHeroTitle]}>DESAFIOS CONQUISTADOS</Text>
+          <Text style={styles.historyLeadCenter}>Todos os desafios concluídos com sucesso.</Text>
+          {items.length === 0 ? (
+            <Text style={styles.noteCenter}>Você ainda não conquistou nenhum desafio.</Text>
+          ) : (
+            items.map((item) => (
+              <HistoryListRow
+                key={item.id}
+                item={item}
+                tone="concluded"
+                onPress={() => onOpenDocument(item.id)}
+              />
+            ))
+          )}
+        </>
+      );
+    }
+    if (view === 'history-rescinded') {
+      const items = snapshot.history.filter((item) => item.status === 'rescinded');
+      return (
+        <>
+          <View style={styles.historyHero}>
+            <View style={styles.historyHeroGlowRed} />
+            <Image source={challengeArt.torn} contentFit="contain" style={styles.historyHeroArt as ImageStyle} accessibilityLabel="Contrato rasgado" />
+          </View>
+          <Text accessibilityRole="header" style={[styles.historyScreenTitle, styles.historyHeroTitle]}>CONTRATOS RESCINDIDOS</Text>
+          <Text style={styles.historyLeadCenter}>Desafios não concluídos dentro do prazo.</Text>
+          {items.length === 0 ? (
+            <Text style={styles.noteCenter}>Você não possui contratos rescindidos.</Text>
+          ) : (
+            items.map((item) => (
+              <HistoryListRow
+                key={item.id}
+                item={item}
+                tone="rescinded"
+                onPress={() => onOpenDocument(item.id)}
+              />
+            ))
+          )}
         </>
       );
     }
@@ -638,15 +743,41 @@ export function DesafiosExperience({
         </Modal>
       ) : null}
       {noticeVisible && snapshot.notice ? (
-        <Modal transparent animationType="fade" visible>
+        <Modal transparent animationType="fade" visible onRequestClose={onHideNotice}>
           <View style={styles.overlay}>
-          <View style={styles.rescinded}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" onPress={onHideNotice} style={styles.noticeClose}><Text style={styles.clearLabel}>×</Text></Pressable>
-            <Mark name="torn" size={28} color="#F4F1EA" />
-            <Text style={styles.rescindedTitle}>SEU CONTRATO{'\n'}FOI RESCINDIDO.</Text>
-            <Text style={styles.rescindedCopy}>{`A meta de ${pillarName[snapshot.notice.pillar]} não foi cumprida até ${formatChallengeDate(snapshot.notice.failedOn)}. O contrato foi encerrado e o histórico permanece.`}</Text>
-            <GoldButton label="ENTENDI" disabled={pending} onPress={onAcknowledge} />
-          </View>
+            <View style={styles.rescindedShell}>
+              <Image source={challengeArt.paper} contentFit="cover" style={styles.rescindedPaper as ImageStyle} accessibilityLabel="Papel rasgado" />
+              <View style={styles.rescindedTear} />
+              <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" onPress={onHideNotice} style={styles.noticeClose}>
+                <Text style={styles.noticeCloseLabel}>×</Text>
+              </Pressable>
+              <Text style={styles.rescindedContractLabel}>C O N T R A T O</Text>
+              <View style={styles.rescindedEmblem}>
+                <Image source={challengeArt.tornSm} contentFit="contain" style={styles.rescindedEmblemArt as ImageStyle} />
+              </View>
+              <Text style={styles.rescindedStatus}>DESAFIO ENCERRADO</Text>
+              <Text style={styles.rescindedTitle}>CONTRATO RESCINDIDO</Text>
+              <Text style={styles.rescindedCopy}>{`A meta de ${pillarName[snapshot.notice.pillar]} não foi cumprida dentro do prazo.`}</Text>
+              <View style={styles.rescindedPillarCard}>
+                <Mark name="star" size={16} color={gold} />
+                <View style={styles.rescindedPillarCopy}>
+                  <Text style={styles.rescindedPillarName}>{pillarName[snapshot.notice.pillar].toUpperCase()}</Text>
+                  <Text style={styles.rescindedPillarDate}>{`Prazo encerrado em ${formatChallengeDate(snapshot.notice.failedOn)}.`}</Text>
+                </View>
+              </View>
+              <View style={styles.rescindedHistoryRow}>
+                <Mark name="clock" size={12} color="#C8C2B8" />
+                <Text style={styles.rescindedHistory}>Seu histórico permanece salvo.</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                disabled={pending}
+                onPress={onAcknowledge}
+                style={({ pressed }) => [styles.rescindedButton, (pressed || pending) && styles.pressed]}>
+                <Text style={styles.goldLabel}>ENTENDI</Text>
+              </Pressable>
+              <Image source={challengeArt.wax} contentFit="contain" style={styles.rescindedWax as ImageStyle} accessibilityLabel="Selo de cera quebrado" />
+            </View>
           </View>
         </Modal>
       ) : null}
@@ -717,17 +848,66 @@ function Square({ icon, label, onPress }: { icon: string; label: string; onPress
   );
 }
 
-function HistoryRow({ item, onPress }: { item: ChallengeHistoryItem; onPress: () => void }) {
-  const concluded = item.status === 'concluded';
+function historyWhen(item: ChallengeHistoryItem) {
+  return item.closedAt ? formatChallengeDate(item.closedAt.slice(0, 10)) : formatChallengeDate(item.startsOn);
+}
+
+function RecentHistoryRow({ item, onPress }: { item: ChallengeHistoryItem; onPress: () => void }) {
   const rescinded = item.status === 'rescinded';
-  const label = concluded ? 'Concluído' : rescinded ? 'Rescindido' : item.status === 'replaced' ? 'Encerrado' : 'Em andamento';
-  const when = item.closedAt ? formatChallengeDate(item.closedAt.slice(0, 10)) : formatChallengeDate(item.startsOn);
+  const when = historyWhen(item);
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.historyRow}>
-      <Mark name={rescinded ? 'torn' : 'trophy'} color={rescinded ? red : gold} />
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.historyRow, rescinded ? styles.historyRowRed : styles.historyRowGold]}>
+      <Image
+        source={rescinded ? challengeArt.tornSm : challengeArt.trophySm}
+        contentFit="contain"
+        style={styles.historyRowArt as ImageStyle}
+        accessibilityLabel={rescinded ? 'Contrato rasgado' : 'Troféu'}
+      />
       <View style={styles.editCopy}>
         <Text style={styles.historyTitle}>{`Desafio de ${item.durationDays} dias`}</Text>
-        <Text style={[styles.historyMeta, rescinded && styles.warning]}>{`${item.durationDays} dias · ${label} em ${when}`}</Text>
+        <Text style={[styles.historyMeta, rescinded ? styles.historyMetaRed : styles.historyMetaGreen]}>
+          {rescinded ? `Rescindido em ${when}` : `Conquistado em ${when}`}
+        </Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function HistoryListRow({
+  item,
+  tone,
+  onPress,
+}: {
+  item: ChallengeHistoryItem;
+  tone: 'concluded' | 'rescinded';
+  onPress: () => void;
+}) {
+  const when = historyWhen(item);
+  const rescinded = tone === 'rescinded';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.historyListRow, rescinded ? styles.historyListRowRed : styles.historyListRowGold]}>
+      <Image
+        source={rescinded ? challengeArt.tornSm : challengeArt.trophySm}
+        contentFit="contain"
+        style={styles.historyListArt as ImageStyle}
+        accessibilityLabel={rescinded ? 'Contrato rasgado' : 'Troféu'}
+      />
+      <View style={styles.editCopy}>
+        <Text style={styles.historyTitle}>{`Desafio de ${item.durationDays} dias`}</Text>
+        <Text style={styles.historyListMeta}>
+          {rescinded
+            ? `${item.durationDays} dias · Rescindido em ${when}`
+            : `${item.durationDays} dias · Concluído em ${when}`}
+        </Text>
+      </View>
+      <View style={[styles.statusPill, rescinded ? styles.statusPillRed : styles.statusPillGreen]}>
+        <Text style={styles.statusPillLabel}>{rescinded ? '✕ Rescindido' : '✓ Concluído'}</Text>
       </View>
     </Pressable>
   );
@@ -970,21 +1150,232 @@ const styles = StyleSheet.create({
   actionRow: { marginTop: 12, flexDirection: 'row', gap: 8 },
   square: { flex: 1, minHeight: 92, borderRadius: 16, borderWidth: 1, borderColor: line, backgroundColor: card, alignItems: 'center', justifyContent: 'center', gap: 6, padding: 6 },
   squareLabel: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 11, lineHeight: 13, textAlign: 'center' },
-  countRow: { marginTop: 12, flexDirection: 'row', gap: 8 },
-  countCard: { flex: 1, minHeight: 110, borderRadius: 16, borderWidth: 1, borderColor: line, backgroundColor: card, padding: 10, gap: 6 },
-  countDanger: { borderColor: 'rgba(224,122,114,0.7)' },
-  countLabel: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 12, lineHeight: 15 },
-  countValue: { color: gold, fontFamily: fonts.display, fontSize: 28 },
+  countRow: { marginTop: 14, flexDirection: 'row', gap: 10 },
+  countCard: {
+    flex: 1,
+    minHeight: 168,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    backgroundColor: 'rgba(8,7,6,0.96)',
+    paddingTop: 14,
+    paddingBottom: 12,
+    paddingHorizontal: 10,
+    gap: 4,
+    alignItems: 'center',
+    overflow: 'hidden',
+  },
+  countGold: {
+    borderColor: 'rgba(230,210,174,0.85)',
+    boxShadow: '0 0 18px rgba(230,210,174,0.28)',
+  },
+  countDanger: {
+    borderColor: 'rgba(214,69,69,0.85)',
+    boxShadow: '0 0 18px rgba(214,69,69,0.28)',
+  },
+  countGlowGold: {
+    position: 'absolute',
+    top: -20,
+    width: 90,
+    height: 90,
+    borderRadius: 999,
+    backgroundColor: 'rgba(230,210,174,0.16)',
+  },
+  countGlowRed: {
+    position: 'absolute',
+    top: -20,
+    width: 90,
+    height: 90,
+    borderRadius: 999,
+    backgroundColor: 'rgba(214,69,69,0.16)',
+  },
+  countArt: { width: 58, height: 58, marginBottom: 2 },
+  countLabel: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 11, lineHeight: 14, letterSpacing: 0.4, textAlign: 'center' },
+  countLabelGold: { color: gold },
+  countLabelRed: { color: '#F0C4C0' },
+  countValue: { marginTop: 2, color: gold, fontFamily: fonts.display, fontSize: 34, lineHeight: 36 },
   countValueDanger: { color: red },
-  historyRow: { marginTop: 8, borderRadius: 14, borderWidth: 1, borderColor: line, backgroundColor: card, padding: 10, flexDirection: 'row', gap: 8, alignItems: 'center' },
+  historyTitleRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  historyScreenTitle: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 24, letterSpacing: 0.4, flexShrink: 1 },
+  historyScreenTitleGold: { color: gold },
+  historyLead: { marginTop: 6, color: '#B7B1A8', fontFamily: fonts.text, fontSize: 13, lineHeight: 18 },
+  historyLeadCenter: { marginTop: 4, marginBottom: 8, color: '#B7B1A8', fontFamily: fonts.text, fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  historyHero: { marginTop: 8, alignItems: 'center', justifyContent: 'center', minHeight: 150 },
+  historyHeroGlowGold: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 999,
+    backgroundColor: 'rgba(230,210,174,0.14)',
+  },
+  historyHeroGlowRed: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 999,
+    backgroundColor: 'rgba(214,69,69,0.16)',
+  },
+  historyHeroArt: { width: 132, height: 132 },
+  historyHeroTitle: { marginTop: 4, textAlign: 'center', alignSelf: 'center' },
+  noteCenter: { marginTop: 18, color: '#C8C2B8', fontFamily: fonts.text, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  historyRow: {
+    marginTop: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: card,
+    padding: 10,
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  historyRowGold: { borderColor: 'rgba(230,210,174,0.55)' },
+  historyRowRed: { borderColor: 'rgba(214,69,69,0.65)', backgroundColor: 'rgba(42,10,14,0.55)' },
+  historyRowArt: { width: 36, height: 36 },
   historyTitle: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 14 },
-  historyMeta: { color: green, fontFamily: fonts.text, fontSize: 12 },
-  overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.72)', alignItems: 'center', justifyContent: 'center', padding: 18 },
+  historyMeta: { fontFamily: fonts.text, fontSize: 12 },
+  historyMetaGreen: { color: green },
+  historyMetaRed: { color: redSoft },
+  historyListRow: {
+    marginTop: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    backgroundColor: card,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    gap: 10,
+    alignItems: 'center',
+  },
+  historyListRowGold: { borderColor: 'rgba(230,210,174,0.7)' },
+  historyListRowRed: { borderColor: 'rgba(214,69,69,0.7)', backgroundColor: 'rgba(42,10,14,0.45)' },
+  historyListArt: { width: 40, height: 40 },
+  historyListMeta: { color: '#9A958C', fontFamily: fonts.text, fontSize: 12 },
+  statusPill: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 5 },
+  statusPillGreen: { backgroundColor: '#1F8A4C' },
+  statusPillRed: { backgroundColor: '#A32632' },
+  statusPillLabel: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.2 },
+  overlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.78)', alignItems: 'center', justifyContent: 'center', padding: 18 },
   dialog: { width: '100%', maxWidth: 420, borderRadius: 18, borderWidth: 1, borderColor: line, backgroundColor: '#100E0C', padding: 16 },
   editor: { marginTop: 10, minHeight: 90, borderRadius: 12, borderWidth: 1, borderColor: line, color: '#F3EFE8', fontFamily: fonts.text, padding: 10, textAlignVertical: 'top' },
   counter: { marginTop: 6, color: '#8C8882', fontFamily: fonts.text, fontSize: 12, textAlign: 'right' },
-  rescinded: { width: '100%', maxWidth: 380, borderRadius: 18, borderWidth: 1, borderColor: '#A32632', backgroundColor: '#2A0A0E', padding: 18, alignItems: 'center', gap: 8 },
-  noticeClose: { alignSelf: 'flex-end', minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
-  rescindedTitle: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 28, lineHeight: 30, textAlign: 'center' },
-  rescindedCopy: { color: '#F3EFE8', fontFamily: fonts.text, fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  rescindedShell: {
+    width: '100%',
+    maxWidth: 360,
+    minHeight: 460,
+    borderRadius: 18,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(163,38,50,0.65)',
+    backgroundColor: '#1A0C0E',
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 22,
+    alignItems: 'center',
+  },
+  rescindedPaper: { ...StyleSheet.absoluteFill, opacity: 0.55 },
+  rescindedTear: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: '48%',
+    width: 3,
+    marginLeft: -1.5,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    boxShadow: '0 0 10px rgba(0,0,0,0.65)',
+  },
+  noticeClose: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    zIndex: 2,
+    minWidth: 36,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  noticeCloseLabel: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 26, lineHeight: 28 },
+  rescindedContractLabel: {
+    marginTop: 8,
+    color: '#D7D0C6',
+    fontFamily: fonts.textMedium,
+    fontSize: 12,
+    letterSpacing: 4,
+    textAlign: 'center',
+  },
+  rescindedEmblem: {
+    marginTop: 12,
+    width: 72,
+    height: 72,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: 'rgba(214,69,69,0.9)',
+    backgroundColor: 'rgba(90,14,20,0.92)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    boxShadow: '0 0 16px rgba(214,69,69,0.35)',
+  },
+  rescindedEmblemArt: { width: 46, height: 46 },
+  rescindedStatus: {
+    marginTop: 14,
+    color: red,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 1.2,
+    textAlign: 'center',
+  },
+  rescindedTitle: {
+    marginTop: 4,
+    color: '#F7F4EF',
+    fontFamily: fonts.display,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: 0.4,
+    textAlign: 'center',
+  },
+  rescindedCopy: {
+    marginTop: 8,
+    color: '#F3EFE8',
+    fontFamily: fonts.text,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 280,
+  },
+  rescindedPillarCard: {
+    marginTop: 14,
+    width: '100%',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(214,69,69,0.55)',
+    backgroundColor: 'rgba(72,12,18,0.88)',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    boxShadow: '0 0 14px rgba(214,69,69,0.28)',
+  },
+  rescindedPillarCopy: { flex: 1, gap: 2 },
+  rescindedPillarName: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 14, letterSpacing: 0.6 },
+  rescindedPillarDate: { color: '#D7D0C6', fontFamily: fonts.text, fontSize: 12 },
+  rescindedHistoryRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rescindedHistory: { color: '#C8C2B8', fontFamily: fonts.text, fontSize: 12 },
+  rescindedButton: {
+    marginTop: 16,
+    width: '100%',
+    minHeight: 50,
+    borderRadius: 14,
+    ...goldFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 0 18px rgba(230,210,174,0.35)',
+  },
+  rescindedWax: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    width: 64,
+    height: 64,
+    opacity: 0.95,
+  },
 });
