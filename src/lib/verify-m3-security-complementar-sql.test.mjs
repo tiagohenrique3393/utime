@@ -13,6 +13,8 @@ const drafts = [
   'supabase/ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql',
   'supabase/VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql',
   'supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql',
+  'supabase/PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql',
+  'supabase/PREPARE-PROD-settle-challenge-contracts-revoke-DRAFT.sql',
 ];
 
 describe('VERIFY M3 security complementar (READ-ONLY + DRAFTs)', () => {
