@@ -5,15 +5,35 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AuthNotice, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { signInWithGoogle, signUpWithEmail } from '@/lib/accounts';
+import {
+  buildConsentMetadata,
+  canSubmitSignup,
+  consentMissingMessage,
+  SENSITIVE_DATA_CONSENT_NOTE,
+} from '@/lib/legal-consent';
 import { isOnboardingComplete } from '@/lib/profile';
 
 export default function SignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
   const [notice, setNotice] = useState<{ message: string; positive: boolean } | null>(null);
 
+  function requireConsent() {
+    const gate = { termsAccepted, privacyAcknowledged };
+    if (!canSubmitSignup(gate)) {
+      setNotice({ message: consentMissingMessage(gate), positive: false });
+      return false;
+    }
+    return true;
+  }
+
   async function handleGoogle() {
+    if (!requireConsent()) {
+      return;
+    }
     const result = await signInWithGoogle();
     if (!result.ok) {
       setNotice({ message: result.message, positive: false });
@@ -25,7 +45,11 @@ export default function SignUpScreen() {
   }
 
   async function handleSubmit() {
-    const result = await signUpWithEmail(email, password);
+    if (!requireConsent()) {
+      return;
+    }
+    const consent = buildConsentMetadata();
+    const result = await signUpWithEmail(email, password, consent);
     if (!result.ok) {
       setNotice({ message: result.message, positive: false });
       return;
@@ -88,6 +112,38 @@ export default function SignUpScreen() {
       />
 
       <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: termsAccepted }}
+        onPress={() => setTermsAccepted((value) => !value)}
+        style={styles.checkRow}>
+        <View style={[styles.box, termsAccepted && styles.boxOn]} />
+        <Text style={styles.checkText}>
+          Li e aceito os{' '}
+          <Text style={styles.legalLink} onPress={() => router.push('/termos')}>
+            Termos de uso
+          </Text>
+          .
+        </Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: privacyAcknowledged }}
+        onPress={() => setPrivacyAcknowledged((value) => !value)}
+        style={styles.checkRow}>
+        <View style={[styles.box, privacyAcknowledged && styles.boxOn]} />
+        <Text style={styles.checkText}>
+          Li e tenho ciência da{' '}
+          <Text style={styles.legalLink} onPress={() => router.push('/privacidade')}>
+            Política de privacidade
+          </Text>
+          .
+        </Text>
+      </Pressable>
+
+      <Text style={styles.sensitiveNote}>{SENSITIVE_DATA_CONSENT_NOTE}</Text>
+
+      <Pressable
         accessibilityRole="button"
         onPress={handleSubmit}
         style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
@@ -102,17 +158,9 @@ export default function SignUpScreen() {
       </Pressable>
 
       <Text style={styles.legalNote}>
-        Ao criar conta, você declara ter lido os{' '}
-        <Text style={styles.legalLink} onPress={() => router.push('/termos')}>
-          Termos de uso
-        </Text>{' '}
-        e a{' '}
-        <Text style={styles.legalLink} onPress={() => router.push('/privacidade')}>
-          Política de privacidade
-        </Text>
-        . Dúvidas:{' '}
+        Dúvidas:{' '}
         <Text style={styles.legalLink} onPress={() => router.push('/suporte')}>
-          Suporte
+          Central de suporte
         </Text>
         .
       </Text>
@@ -180,6 +228,39 @@ const styles = StyleSheet.create({
     color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 16,
+  },
+  checkRow: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  box: {
+    width: 20,
+    height: 20,
+    marginTop: 1,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
+  },
+  boxOn: {
+    borderColor: colors.gold,
+    backgroundColor: colors.gold,
+  },
+  checkText: {
+    flex: 1,
+    color: colors.muted,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  sensitiveNote: {
+    marginTop: 12,
+    color: colors.muted,
+    fontFamily: fonts.text,
+    fontSize: 11,
+    lineHeight: 16,
   },
   primary: {
     height: 58,

@@ -103,7 +103,11 @@ export function applySessionOwner(userId: string | null) {
   return promise;
 }
 
-export async function signUpWithEmail(email: string, password: string): Promise<AuthResult> {
+export async function signUpWithEmail(
+  email: string,
+  password: string,
+  consent?: { termsVersion: string; privacyVersion: string; acceptedAt: string },
+): Promise<AuthResult> {
   const normalized = normalizeEmail(email);
 
   if (!validateEmail(normalized)) {
@@ -117,7 +121,17 @@ export async function signUpWithEmail(email: string, password: string): Promise<
   const { data, error } = await supabase.auth.signUp({
     email: normalized,
     password,
-    options: { emailRedirectTo: appRedirect('/') },
+    options: {
+      emailRedirectTo: appRedirect('/'),
+      data: consent
+        ? {
+            terms_version: consent.termsVersion,
+            privacy_version: consent.privacyVersion,
+            terms_accepted_at: consent.acceptedAt,
+            privacy_acknowledged_at: consent.acceptedAt,
+          }
+        : undefined,
+    },
   });
 
   if (error) {
