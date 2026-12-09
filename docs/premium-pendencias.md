@@ -4,7 +4,7 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 ## Jurídico
 
-- `/termos` e `/privacidade` publicadas como **rascunho revisável** (versão `1.1-draft`) com inventário real e disclaimer O1.
+- `/termos` e `/privacidade` publicadas como **rascunho revisável** (versão `1.2-draft`) com inventário real e disclaimer O1.
 - Pendente: identificação fiscal/endereço e revisão jurídica formal.
 - Não promover como definitivo nas lojas até O1.
 
@@ -12,23 +12,25 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 - `/suporte` pública: FAQ 1–45 pesquisável, categorias, accordion, FALE CONOSCO / Relatar problema, copiar e-mail.
 - E-mail oficial: `utimesuporte@gmail.com` (override opcional `EXPO_PUBLIC_SUPPORT_EMAIL`).
-- Sem chatbot/tickets/IA.
+- Sem chatbot/tickets/IA. Sem prazos inventados além dos legais.
 
 ## Consentimento
 
-- Cadastro exige checkboxes de Termos + ciência da Privacidade.
-- Versão + timestamp gravados em `user_metadata` no sign-up e-mail.
-- SQL aditivo opcional: `supabase/legal-consent.sql` (não bloqueia legado).
+- Cadastro exige checkboxes de Termos (aceite) + ciência da Privacidade.
+- Versão + timestamp + kind em `user_metadata`; Google flushes pós-OAuth sem sobrescrever legado.
+- SQL aditivo opcional: pacote `legal-consent` (4 artefatos) — não bloqueia legado.
 - Sono/humor continuam opcionais; aceite geral ≠ consentimento sensível automático.
+- Auditoria: `docs/legal-consent-audit.md`
 
 ## RevenueCat
 
 - Prep de IDs, stubs compra/restore/manage, distinção free/assinatura/vitalício.
-- Webhook prep SQL (sem conectar).
-- Ver `docs/revenuecat-prep.md` e `docs/loja-pf-checklist.md`.
+- Webhook prep SQL (4 artefatos; sem conectar).
+- Ver `docs/revenuecat-prep.md`, `docs/sql-legal-rc-execution.md`, `docs/loja-pf-checklist.md`.
 
 ## Autorizações vitalícias
 
 - E-mails: `thsouza00793@gmail.com` e `francinegodinhodossantos@gmail.com`.
 - `protect_profile_plan` impede rebaixamento mesmo via webhook futuro.
-- **Ação humana:** reexecutar `supabase/premium-plan-rpc.sql` se ainda pendente.
+- Cancel/expire assinatura ≠ remove vitalício; free não eleva no cliente.
+- **Ação humana:** reexecutar `supabase/premium-plan-rpc.sql` se ainda pendente (O4).

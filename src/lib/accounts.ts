@@ -4,6 +4,14 @@ import { Platform } from 'react-native';
 
 import { supabase } from '../../utils/supabase';
 import { clearOwnAvatar } from '@/lib/avatar';
+import {
+  clearPendingConsent,
+  consentToUserMetadata,
+  readPendingConsent,
+  shouldPersistConsentMetadata,
+  stashPendingConsent,
+  type LegalConsentRecord,
+} from '@/lib/legal-consent';
 import { establishSessionFromUrl } from '@/lib/session';
 import { setHabitOwner } from '@/lib/habit-catalog';
 import { clearAccountPlan } from '@/lib/account-plan';
@@ -103,10 +111,46 @@ export function applySessionOwner(userId: string | null) {
   return promise;
 }
 
+export async function persistLegalConsentIfMissing(consent: LegalConsentRecord): Promise<boolean> {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) {
+    return false;
+  }
+  if (!shouldPersistConsentMetadata(data.user.user_metadata as Record<string, unknown>)) {
+    clearPendingConsent();
+    return false;
+  }
+  const payload = consentToUserMetadata(consent);
+  const { error: updateError } = await supabase.auth.updateUser({ data: payload });
+  if (updateError) {
+    return false;
+  }
+  clearPendingConsent();
+  // Colunas opcionais em profiles (após legal-consent.sql). Update aditivo; ignora se colunas/ausência.
+  await supabase
+    .from('profiles')
+    .update({
+      terms_version: consent.termsVersion,
+      privacy_version: consent.privacyVersion,
+      terms_accepted_at: consent.acceptedAt,
+      privacy_acknowledged_at: consent.acceptedAt,
+    })
+    .eq('user_id', data.user.id);
+  return true;
+}
+
+export async function flushPendingLegalConsent(): Promise<void> {
+  const pending = readPendingConsent();
+  if (!pending) {
+    return;
+  }
+  await persistLegalConsentIfMissing(pending);
+}
+
 export async function signUpWithEmail(
   email: string,
   password: string,
-  consent?: { termsVersion: string; privacyVersion: string; acceptedAt: string },
+  consent?: LegalConsentRecord,
 ): Promise<AuthResult> {
   const normalized = normalizeEmail(email);
 
@@ -123,14 +167,7 @@ export async function signUpWithEmail(
     password,
     options: {
       emailRedirectTo: appRedirect('/'),
-      data: consent
-        ? {
-            terms_version: consent.termsVersion,
-            privacy_version: consent.privacyVersion,
-            terms_accepted_at: consent.acceptedAt,
-            privacy_acknowledged_at: consent.acceptedAt,
-          }
-        : undefined,
+      data: consent ? consentToUserMetadata(consent) : undefined,
     },
   });
 
@@ -240,7 +277,11 @@ export async function signOut(): Promise<void> {
   await applySessionOwner(null);
 }
 
-export async function signInWithGoogle(): Promise<AuthResult> {
+export async function signInWithGoogle(consent?: LegalConsentRecord): Promise<AuthResult> {
+  if (consent) {
+    stashPendingConsent(consent);
+  }
+
   const redirectTo = oauthRedirectTo();
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -251,6 +292,7 @@ export async function signInWithGoogle(): Promise<AuthResult> {
   });
 
   if (error) {
+    clearPendingConsent();
     return { ok: false, message: supabaseErrorText(error) };
   }
 
@@ -259,17 +301,26 @@ export async function signInWithGoogle(): Promise<AuthResult> {
   }
 
   if (!data.url) {
+    clearPendingConsent();
     return { ok: false, message: 'Não foi possível abrir o Google.' };
   }
 
   const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
   if (result.type !== 'success') {
+    clearPendingConsent();
     return { ok: false, message: 'A entrada com Google foi cancelada.' };
   }
 
   const established = await establishSessionFromUrl(result.url);
   if (!established) {
+    clearPendingConsent();
     return { ok: false, message: 'Não foi possível concluir a entrada com Google.' };
+  }
+
+  if (consent) {
+    await persistLegalConsentIfMissing(consent);
+  } else {
+    await flushPendingLegalConsent();
   }
 
   return { ok: true, next: 'app', message: 'Entrada com Google confirmada.' };

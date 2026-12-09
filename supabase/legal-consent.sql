@@ -1,6 +1,16 @@
 -- UTime: colunas opcionais de aceite legal (aditivo, sem destruição).
 -- Não bloqueia usuários existentes. Não altera planos, vitalícios nem RLS destrutivamente.
--- Execute no SQL Editor somente após revisão do responsável.
+-- NÃO execute em produção sem autorização do responsável.
+--
+-- Artefatos (ordem):
+-- 1) DIAGNOSE-PROD-legal-consent-READ-ONLY.sql
+-- 2) este arquivo (APPLY)
+-- 3) VERIFY-PROD-legal-consent-READ-ONLY.sql
+-- 4) ROLLBACK-PROD-legal-consent.sql (somente se precisar reverter)
+--
+-- O que muda: ADD COLUMN IF NOT EXISTS em public.profiles
+--   terms_version, privacy_version, terms_accepted_at, privacy_acknowledged_at
+-- Fonte de verdade no app (cadastro): auth user_metadata; profiles é espelho opcional.
 
 alter table public.profiles
   add column if not exists terms_version text;

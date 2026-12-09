@@ -1,23 +1,29 @@
 # Auditoria FAQ oficiais (1–45) vs código/DB
 
-Data: 2026-12-09 · Branch: `cursor/suporte-legal-revenuecat-prep-7c64`
+Data: 2026-12-09 · Branch: `cursor/legal-sql-rc-final-7c64` (revalidação pós-PR #53)
 
 Regra: divergência → ajustar texto (não mudar regras aprovadas).
 
 | # | Tema | Resultado | Evidência |
 |---|---|---|---|
-| 12 | % progresso | **Texto ajustado** | `exactDailyPercent` / `habitRatioThrough`: (done÷planned)×100; relevância não entra |
-| 13 | Relevância | OK | Ranking usa alta/média/baixa (`circle.ts`) |
-| 15 | Cores | OK | `getProgressColor`: &lt;70 vermelho, &lt;100 verde, 100 dourado |
-| 19 | 10 hábitos | OK | `essentialSlots` 2/4/4 |
-| 20 | 100+10 | **Texto expandido** | essenciais 20/10/5; bônus 5/2.5/1 cap 10; `DAY_CAP` 110 |
-| 21 | Ciclos | OK | semana=segunda, mês=dia 1, ano=1º jan; `America/Sao_Paulo` |
-| 23 | Sair ranking | **Texto expandido** | `circle_leave` + UI: zera ciclos em andamento; histórico preservado |
-| 25 | Duração | OK | `CHALLENGE_DURATIONS` 7/14/21/28; legado 30 |
-| 26 | Um contrato | OK | unique index `challenge_contracts_one_active` |
-| 30 | Humor incompleto | **Texto expandido** | `dailyMoodAverage` ignora ausentes; ausência ≠ 0 |
-| 33 | Preço | **Texto ajustado** | R$ 139,90 referência BR; cobrança ainda não ativa; loja manda depois |
-| 31 | Hidratação | OK | hidratação oficial fora do score de hábitos |
-| demais | — | OK com copy da minuta | alinhado ao produto atual |
+| 4 | Cadastro | OK | Aceite Termos + ciência Privacidade no `cadastro.tsx` |
+| 8 | Exclusão | OK | `/excluir-conta` + aviso de assinatura na loja |
+| 12 | % progresso | OK (PR #53) | `exactDailyPercent` / acumulado; relevância fora |
+| 13 | Relevância | OK | Ranking usa alta/média/baixa |
+| 15 | Cores | OK | `<70` vermelho, `<100` verde, `100` dourado |
+| 19 | 10 hábitos | OK | slots 2/4/4 |
+| 20 | 100+10 | OK (PR #53) | essenciais + bônus cap 10; `DAY_CAP` 110 |
+| 21 | Ciclos | OK | semana/mês/ano · `America/Sao_Paulo` |
+| 23 | Sair ranking | OK (PR #53) | zera ciclos em andamento; histórico preservado |
+| 25 | Duração | OK | 7/14/21/28; legado 30 |
+| 26 | Um contrato | OK | unique active |
+| 28 | Multa | OK | sem multa financeira |
+| 30 | Humor incompleto | OK (PR #53) | ausência ≠ 0 |
+| 32 | Diagnóstico médico | OK | explícito “não” |
+| 33 | Preço | OK (PR #53) | R$ 139,90 ref.; cobrança não ativa |
+| 37–39 | Cancel/restore | OK | vitalício preservado; restore ainda não ativo |
+| 40–42 | Reembolso/CDC | OK | links loja + suporte; sem prazos inventados além dos 7 dias legais |
+| 45 | Contato | OK | `utimesuporte@gmail.com` |
+| demais | — | OK | alinhado ao produto atual |
 
-Arquivo publicado: `src/lib/support-faq.ts` (45 itens).
+Arquivo publicado: `src/lib/support-faq.ts` (45 itens). Mailto confirmado em `support-channel.ts`. Acesso: Perfil + rota pública `/suporte`. Links legais no cadastro.

@@ -1,7 +1,18 @@
 -- UTime: preparação (não ativada) para webhook RevenueCat → Supabase.
 -- Aditivo. Sem grant de Premium pelo cliente. Vitalícios continuam protegidos
 -- por protect_profile_plan / utime_user_has_lifetime*.
--- NÃO conecte o webhook em produção até autenticação, secrets e testes sandbox.
+-- NÃO execute em produção sem autorização. NÃO conecte o webhook até
+-- autenticação, secrets e testes sandbox.
+--
+-- Artefatos (ordem):
+-- 1) DIAGNOSE-PROD-revenuecat-webhook-prep-READ-ONLY.sql
+-- 2) este arquivo (APPLY)
+-- 3) VERIFY-PROD-revenuecat-webhook-prep-READ-ONLY.sql
+-- 4) ROLLBACK-PROD-revenuecat-webhook-prep.sql (somente se precisar reverter)
+--
+-- O que muda: cria tabela public.revenuecat_webhook_events (idempotência),
+-- habilita RLS e revoga acesso de public/anon/authenticated.
+-- Não altera profiles.plan. Não processa eventos.
 
 create table if not exists public.revenuecat_webhook_events (
   dedupe_key text primary key,

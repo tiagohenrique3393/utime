@@ -9,7 +9,7 @@ import { View } from 'react-native';
 
 import { SmartCheckinHost } from '@/components/smart-checkin-host';
 import { colors } from '@/constants/theme';
-import { applySessionOwner, getSessionUserId } from '@/lib/accounts';
+import { applySessionOwner, flushPendingLegalConsent, getSessionUserId } from '@/lib/accounts';
 import { noteHumanActivity } from '@/lib/next-habit-entry';
 import { areDevPreviewsAllowed, isDevPreviewPath } from '@/lib/dev-preview';
 import { isPrivatePath } from '@/lib/private-paths';
@@ -70,6 +70,7 @@ export default function RootLayout() {
       }
       if (session?.user.id) {
         applySessionOwner(session.user.id);
+        void flushPendingLegalConsent();
       }
     });
     return () => {
