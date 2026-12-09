@@ -1,10 +1,21 @@
 # UTime — Auditoria pré-lançamento DEFINITIVA (encerramento)
 
 **Repo:** `tiagohenrique3393/utime`  
-**Base:** `main` tip `eadfd60` (merge #56; inclui #55 + RESTORE legal/RC)  
+**Base original:** `main` tip `eadfd60` (merge #56; inclui #55 + RESTORE legal/RC)  
 **Branch desta entrega:** `cursor/auditoria-pre-lancamento-definitiva-eae6`  
+**Merge:** PR [#57](https://github.com/tiagohenrique3393/utime/pull/57) → `main` @ `371f060` (head `0711905`, 2026-12-09T02:17:59Z)  
 **Data:** 2026-12-09  
 **Modo:** zero DROP/TRUNCATE/DELETE/CASCADE/migração auto em prod; zero webhook; zero aceites fictícios; zero testes em Tiago/Francine; visual preservado.
+
+### Pós-merge (agente)
+
+| Item | Evidência |
+|---|---|
+| CI branch #57 | Workers Builds preview **SUCCESS** (`f725ca38-…`) |
+| Merge | `gh pr merge 57 --merge` → state **MERGED**, tip `371f060` |
+| CF prod `main` | Workers Builds **SUCCESS** (`0159eaf1-…` em `371f060`) |
+| SQL AUDIT RO | revalidado: zero INSERT/UPDATE/DELETE/DROP/ALTER/CREATE/GRANT/REVOKE |
+| Docs stale | `docs/sql-legal-rc-restore.md` + `artifacts/suporte-legal-revenuecat-report.md` alinhados ao claim RESTORE |
 
 ---
 
@@ -367,7 +378,7 @@ Ver `docs/owner-acoes-manuais.md` — **M1→M12**. Resumo:
 | ID | Item | Veredito |
 |---|---|---|
 | A01 | SQL A/B RESTORE + VERIFY unificado (claim owner) | **PASS** |
-| A02 | CF deploy / tip main pós-#55/#56 | **PASS** |
+| A02 | CF deploy / tip main pós-#55/#56/#57 | **PASS** (CF prod SUCCESS em `371f060`) |
 | A03 | Vitalícios 2/2 (claim) | **PASS** |
 | A04 | Estrutura RC prep; webhook off | **PASS** |
 | A05 | AUDIT R01–R10 no repo + RO confirmado | **PASS** |

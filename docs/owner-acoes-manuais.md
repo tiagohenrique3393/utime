@@ -1,6 +1,6 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
 
-Atualizado na auditoria pré-lançamento definitiva (`main` @ `eadfd60+`).  
+Atualizado na auditoria pré-lançamento definitiva (PR #57 merged → `main` @ `371f060`).  
 Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/aceites.
 
 | # | Ordem | Ação | Status | Bloqueia? |
