@@ -20,7 +20,7 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 - Cadastro exige checkboxes de Termos (aceite) + ciência da Privacidade.
 - Versão + timestamp + kind em `user_metadata`; Google flushes pós-OAuth sem sobrescrever legado.
 - Estrutura legal/RC em prod: **restaurada** (VERIFY owner); espelho `profiles` tipicamente NULL até novos writes.
-- Inventário RO users×aceites: **VALIDADO** R01–R10 (M1). R04–R06 = 0 consent; M12 backfill N/A.
+- Inventário RO users×aceites: **VALIDADO** R01–R10 (M1, tip `005adf5` / PR #59). R04–R06 = 0 consent; M12 backfill N/A.
 - Planos: R07 = 2 Premium / 4 Free / 0 nulo; R08/R09 PASS vitalícios + protect.
 - Sono/humor continuam opcionais; aceite geral ≠ consentimento sensível automático.
 - Auditoria: `docs/legal-consent-audit.md`
