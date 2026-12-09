@@ -3,6 +3,7 @@
 **Repo:** `tiagohenrique3393/utime`  
 **Tip `main` referência:** `d8d06d5` (PR #62 merged; CF SUCCESS; utime.app.br OK)  
 **Branch:** `cursor/auditoria-m3-definitiva-seguranca-7c64`  
+**Tip branch:** `a3ece2e`  
 **Data:** 2026-12-09  
 **Modo:** análise + SQLs de *proposta* apenas. **Zero** APPLY/REVOKE/DROP em produção. **Zero** RevenueCat. **Zero** mudança visual / regra de negócio de produto. **Zero** SQL destrutivo.
 
