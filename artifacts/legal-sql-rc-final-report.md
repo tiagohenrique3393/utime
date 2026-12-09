@@ -62,6 +62,9 @@ Pendências internas fecháveis foram resolvidas sem alterar features/cálculos/
 - `docs/sql-legal-rc-execution.md`, `legal-consent-audit.md`, `faq-auditoria.md`, `revenuecat-prep.md`, `owner-acoes-manuais.md`
 - `artifacts/legal-sql-rc-final-report.md`
 
-## Merge
+## PR / Merge
 
-Seguro do ponto de vista de produto: docs continuam **pendente aprovação** / draft; sem cobrança; sem SQL prod aplicado pelo agente.
+- Branch pushada: `cursor/legal-sql-rc-final-7c64`
+- Criação automática de PR via `gh` **bloqueada** (token read-only / 403). Abrir manualmente:
+  https://github.com/tiagohenrique3393/utime/pull/new/cursor/legal-sql-rc-final-7c64
+- Merge é seguro do ponto de vista de produto: docs continuam **pendente aprovação** / draft; sem cobrança; sem SQL prod aplicado pelo agente. Após merge, validar CF Pages com `1.2-draft`.
