@@ -1,8 +1,8 @@
 # UTime — Auditoria definitiva pré-RevenueCat
 
 **Repo:** `tiagohenrique3393/utime`  
-**Tip `main` na abertura desta rodada:** `22a220c` (merge PR #60)  
-**Branch:** `cursor/auditoria-m3-seguranca-7c64` (PR #61 — prepare-only + este relatório)  
+**Tip `main` pós-merge PR #61:** `1558ff3`  
+**Branch de origem:** `cursor/auditoria-m3-seguranca-7c64` (PR #61 — prepare-only + este relatório)  
 **Data:** 2026-12-09  
 **Modo:** READ-ONLY em prod; zero APPLY; zero webhook RC; zero alteração visual/regras; zero inventário Advisor inventado.
 
@@ -29,7 +29,7 @@ CI verde ≠ aprovação funcional/segurança. Esta rodada **não** libera integ
 | Item | Estado |
 |---|---|
 | PR #60 | **MERGED** `22a220c` — docs pré-RC; CF Workers Builds **SUCCESS** (`2026-12-09T19:19:04Z`) |
-| PR #61 | **OPEN** head `d74875b`+ — M3 complementar prepare-only; CF preview **SUCCESS** |
+| PR #61 | **MERGED** `1558ff3` — M3 + auditoria definitiva prepare-only; CF prod **SUCCESS** (`2026-12-09T19:52:32Z`, build `9d1a58dd-4fde-40e6-9229-6bf1a050bcd2`) |
 | Owner paste | M2 D01–D06 **PASS**; M3 V01–V07 **PASS**; Advisor **0 errors / 39 warnings / 9 suggestions** (sem export) |
 | Lifetime 2/2 + `protect_profile_plan` | **PASS** prévio R08/R09 — não reaberto |
 | Deploy → SQL? | **NÃO** — `wrangler.toml` só `npx expo export --platform web`; sem `.github/workflows` de migrate; scripts ISO usam Postgres **local** |
@@ -208,10 +208,10 @@ No **Supabase Dashboard** do projeto UTime:
 | Evidência | Link / valor |
 |---|---|
 | PR #60 merged | https://github.com/tiagohenrique3393/utime/pull/60 → `22a220c` |
-| PR #61 | https://github.com/tiagohenrique3393/utime/pull/61 |
-| CF prod tip main | check-run SUCCESS `22a220c` — Build `5e31b9d3-7d31-4f06-aaff-811bf3842df9` |
-| CF preview PR #61 | SUCCESS head branch — Build `dd22f0fa-98df-4d67-bec5-c0ebdb717def` |
-| Prod | https://utime.app.br → HTTP **200** |
+| PR #61 merged | https://github.com/tiagohenrique3393/utime/pull/61 → tip `1558ff3` |
+| CF prod tip `1558ff3` | SUCCESS — https://github.com/tiagohenrique3393/utime/runs/148614572201 · Build `9d1a58dd-4fde-40e6-9229-6bf1a050bcd2` |
+| CF tip anterior `#60` | SUCCESS `22a220c` — Build `5e31b9d3-7d31-4f06-aaff-811bf3842df9` |
+| Prod | https://utime.app.br → HTTP **200** (home/suporte/termos) |
 | Relatório M3 complementar | `artifacts/auditoria-m3-seguranca-complementar.md` |
 | Owner lista | `docs/owner-acoes-manuais.md` |
 
@@ -220,9 +220,8 @@ No **Supabase Dashboard** do projeto UTime:
 ## 11. Publicação segura (Phase E)
 
 - Conteúdo PR #61 = docs + VERIFY RO + DRAFT/ROLLBACK/VERIFY-POST — **não** dispara migrate no Cloudflare.  
-- **Seguro mergear** do ponto de vista de auto-APPLY em prod.  
-- APPLY dos DRAFTs continua **manual** e **bloqueado** até autorização owner.  
-- Após merge: registrar SHA tip, CF SUCCESS, HTTP 200.
+- **MERGED** em `1558ff3` (2026-12-09T19:47:37Z); CF Workers Builds **SUCCESS**; HTTP prod **200**.  
+- APPLY dos DRAFTs continua **manual** e **bloqueado** até autorização owner — merge **não** executou SQL em prod.
 
 ---
 

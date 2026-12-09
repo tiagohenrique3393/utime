@@ -1,7 +1,7 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
 
 Atualizado na **auditoria definitiva pré-RevenueCat** (2026-12-09).  
-Tip `main` base: `22a220c` (PR #60). M2 D01–D06 e M3 V01–V07: **PASS** (paste owner).  
+Tip `main`: `1558ff3` (PR #61 merged; CF SUCCESS). M2 D01–D06 e M3 V01–V07: **PASS** (paste owner).  
 Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/aceites.
 
 | # | Ordem | Ação | Status | Bloqueia? |
@@ -43,8 +43,10 @@ Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/ace
 
 ## Já resolvido / validado (não repetir sem revalidação)
 
-- PR #60 merged → tip `22a220c`; CF Workers Builds **SUCCESS**; `utime.app.br` **200**
+- PR #61 merged → tip `1558ff3`; CF Workers Builds **SUCCESS**; `utime.app.br` **200**
+- PR #60 merged → tip prévio `22a220c`
 - M2 D01–D06 PASS (owner); M3 V01–V07 PASS (owner)
+- DRAFTs M3 no Git (avatars + close_elapsed) — **não** aplicados em prod
 - SQL legal/RC RESTORE + VERIFY unificado (histórico)
 - Vitalícios 2/2 + `protect_profile_plan`
 - CI/CD Cloudflare: só `expo export` — **não** aplica migrações SQL
