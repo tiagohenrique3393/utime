@@ -34,7 +34,8 @@ export default function SignUpScreen() {
     if (!requireConsent()) {
       return;
     }
-    const result = await signInWithGoogle();
+    const consent = buildConsentMetadata();
+    const result = await signInWithGoogle(consent);
     if (!result.ok) {
       setNotice({ message: result.message, positive: false });
       return;

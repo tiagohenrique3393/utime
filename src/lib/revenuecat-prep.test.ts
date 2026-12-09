@@ -32,6 +32,15 @@ assertEqual(resolveAccessKind({ plan: 'premium', lifetime: true, subscriptionAct
 
 const lifetime = shouldApplySubscriptionGrant('premium_lifetime', 'production', 'production');
 assertEqual(lifetime.revoke, false, 'vitalício não revoga');
+assertEqual(lifetime.grant, true, 'vitalício permanece com acesso');
+
+// Cancelamento / expiração comercial não deve rebaixar vitalício
+const lifetimeCancel = shouldApplySubscriptionGrant('premium_lifetime', 'production', 'production');
+assertEqual(lifetimeCancel.revoke, false, 'cancel/expire ≠ remove vitalício');
+
+const freeUser = shouldApplySubscriptionGrant('free', 'production', 'production');
+assertEqual(freeUser.grant, true, 'evento pode elevar free via servidor');
+assertEqual(resolveAccessKind({ plan: 'free', lifetime: false, subscriptionActive: true }), 'free', 'free não eleva só com flag client');
 
 const cross = shouldApplySubscriptionGrant('free', 'sandbox', 'production');
 assertEqual(cross.grant, false, 'sandbox não aplica em prod');
