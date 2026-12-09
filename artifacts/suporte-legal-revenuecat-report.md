@@ -84,11 +84,15 @@
 - Testes unitários/lint/tsc
 - Auditoria das respostas críticas vs código
 
-### IMPLEMENTADO AGUARDANDO VALIDAÇÃO
+### IMPLEMENTADO — ESTRUTURA PROD RESTAURADA (claim VERIFY)
 
-- SQL `legal-consent.sql` e `revenuecat-webhook-prep.sql` (não aplicados em prod)
-- Consentimento Google (UI exige checkbox; metadata Google OAuth não persistida automaticamente — aceitável sem bloquear legado)
-- Preview Cloudflare pós-merge
+- SQL legal + RC: RESTORE A/B aplicados pelo owner (VERIFY unificado 15 PASS / 3 INFO / 0 FAIL). Webhook **não** conectado.
+- Consentimento Google (UI exige checkbox; flush pós-OAuth sem sobrescrever legado)
+- Inventário RO users×aceites ainda **PENDENTE** owner (M1)
+
+### HISTÓRICO / PREVIEW
+
+- Preview Cloudflare pós-merge (CI Workers Builds)
 
 ### DEPENDENTE DO RESPONSÁVEL
 

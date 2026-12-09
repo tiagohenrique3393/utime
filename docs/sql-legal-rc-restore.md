@@ -1,6 +1,7 @@
 # Restauração pós-rollback — legal + RevenueCat (PR #54)
 
-**Status:** SQLs de RESTORE preparados no repo. **NÃO aplicados** pelo agente (sem secrets / zero APPLY nesta sessão).
+**Status prod (claim owner pós-#55):** RESTORE A (legal) + B (RC) + VERIFY unificado → **15 PASS / 3 INFO / 0 FAIL**. Webhook **não** conectado.  
+**Agente:** sem secrets Supabase; **não** reexecuta APPLY/RESTORE em prod. Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 inventário RO).
 
 ## Contexto
 
@@ -9,6 +10,9 @@
 3. Estrutura precisa ser restaurada sem prejuízo a contas, hábitos, histórico, config, assinaturas ou vitalícios.
 
 ## Ordem de execução manual (SQL Editor)
+
+> **Já executado em prod (claim owner):** passos 1–3 abaixo. Não reaplicar sem necessidade.  
+> **Próximo RO obrigatório:** inventário `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` (M1).
 
 1. **RESTORE Bloco A** — `supabase/RESTORE-PROD-legal-consent.sql`
 2. **RESTORE Bloco B** — `supabase/RESTORE-PROD-revenuecat-webhook-prep.sql`
