@@ -1,6 +1,8 @@
 # SQLs legal-consent e revenuecat-webhook-prep — ordem e artefatos
 
-**Status:** validados localmente (testes de texto/segurança). **NÃO aplicados em produção** nesta rodada. Sem secrets Supabase neste ambiente → diagnóstico RO em prod fica **PENDENTE DE EXECUÇÃO** pelo owner no SQL Editor.
+**Status código:** validados localmente (testes de texto/segurança).  
+**Status prod (claim owner pós-#55):** RESTORE A (legal) + B (RC) + VERIFY unificado → **15 PASS / 3 INFO / 0 FAIL**. Webhook **não** conectado.  
+**Pendente owner:** inventário RO `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` (R01–R10). Sem secrets Supabase neste ambiente de agente.
 
 ## Ordem de execução (quando autorizado)
 

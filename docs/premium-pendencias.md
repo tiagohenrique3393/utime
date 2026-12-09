@@ -18,7 +18,8 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 - Cadastro exige checkboxes de Termos (aceite) + ciência da Privacidade.
 - Versão + timestamp + kind em `user_metadata`; Google flushes pós-OAuth sem sobrescrever legado.
-- SQL aditivo opcional: pacote `legal-consent` (4 artefatos) — não bloqueia legado.
+- Estrutura legal/RC em prod: **restaurada** (VERIFY owner); espelho `profiles` tipicamente NULL até novos writes.
+- Inventário RO users×aceites: **PENDENTE** (M1 em `docs/owner-acoes-manuais.md`).
 - Sono/humor continuam opcionais; aceite geral ≠ consentimento sensível automático.
 - Auditoria: `docs/legal-consent-audit.md`
 
