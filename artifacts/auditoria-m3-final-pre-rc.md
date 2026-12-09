@@ -2,11 +2,14 @@
 
 **Repo:** `tiagohenrique3393/utime`  
 **Base `origin/main` tip:** `a36dca5` (merge PR #63)  
-**Branch:** `cursor/auditoria-m3-final-pre-rc-7c64`  
+**Branch / PR:** `cursor/auditoria-m3-final-pre-rc-7c64` → **PR #64**  
+**Tip branch (esta rodada):** ver git após push (pré-commit docs + VERIFY-BEFORE B/C/D)  
 **Modo:** sync repo + VERIFY/PREPARE/docs. **Zero** APPLY prod nesta rodada. **Zero** RevenueCat. **Zero** mudança visual / regra de negócio.
 
 **Advisor prod (owner 2026-12-09):** **0 errors · 38 warnings · 9 info/suggestions**  
 (antes: 0/39/9 — saiu `public_bucket_allows_listing` via Dashboard rewrite; **não** via nosso APPLY A.)
+
+**CI / CF (tip `0d0eba5`):** Cloudflare Workers Builds **SUCCESS**. `wrangler.toml` build = `npx expo export --platform web` apenas — **CF não executa SQL / migrate**.
 
 ---
 
@@ -15,15 +18,15 @@
 | Decisão | Valor |
 |---|---|
 | **GO RevenueCat integração?** | **NO-GO** |
-| Motivo | M3 ainda **PENDING**: A parcialmente feito no Dashboard (listagem) + repo agora sync; **B/C/D não aplicados**; leaked password Free; E2E auth BLOCKED; O1/O7/O8/O9 externos |
-| **M3 status** | **PENDING residual** — A=ACCEPTED Dashboard + FIXED repo VERIFY/SQL; B/C/D = FIX DRAFT até APPLY autorizado |
+| Motivo | M3 **PENDING residual**: A=ACCEPTED Dashboard + FIXED repo; **B/C/D não aplicados em prod**; leaked password Free; E2E auth BLOCKED; O1/O7/O8/O9 externos |
+| **M3 status** | **PENDING residual** — pacotes B/C/D = FIX DRAFT com VERIFY BEFORE/AFTER/ROLLBACK prontos; aguardam `sim` explícito |
 | Segurança real ≠ zero Advisor | 38 warnings restantes esperados (DEFINER lint + leaked); 9 RLS deny-all intencionais |
 
 ---
 
 ## 1. Avatars — prod Dashboard, 42501, PASS↔broad, sync
 
-### 1.1 Estado prod (owner confirmado)
+### 1.1 Estado prod (owner confirmado) — **ACCEPTED**
 
 | Item | Estado |
 |---|---|
@@ -34,74 +37,30 @@
 | Bucket `public` | **true** (URL `/object/public/...`) |
 | Advisor `public_bucket_allows_listing` | **Removido** (Dashboard, não APPLY A) |
 | Nosso DRAFT A original (drop+rename) | **Nunca aplicado** |
+| ALTER POLICY via SQL Editor | **42501** (`storage.objects` owned by `supabase_storage_admin`) |
 
-### 1.2 Recomendação end-state
+### 1.2 Smoke checklist avatars (owner)
 
-**Manter** `avatars_public_read` endurecida (authenticated + folder) — **ACCEPTED**.
-
-Motivos: Advisor listing já limpo; least surprise vs drop→`avatars_select_own`; mesmo efeito de segurança; display não depende de SELECT policy.
-
-### 1.3 ERROR 42501
-
-`ALTER POLICY` exige ownership da tabela. `storage.objects` é owned by **`supabase_storage_admin`**. SQL Editor como `postgres` (não superuser / não owner) → **ERROR 42501**.
-
-| Caminho | Status |
-|---|---|
-| Dashboard Storage → Policies | **Suportado** (foi o caminho prod) |
-| `ALTER POLICY` SQL Editor | **Bloqueado** 42501 |
-| `DROP POLICY` + `CREATE POLICY` SQL Editor | Pode falhar pelo mesmo ownership; testar; se 42501 → só Dashboard |
-| Repo DRAFT A | DROP+CREATE alinhado ao Dashboard (só se VERIFY falhar / broad reaparecer) |
-
-### 1.4 Por que VERIFY deu PASS e depois “broad reapareceu” (evidência)
-
-| Hipótese | Veredito | Evidência |
+| # | Ação | Esperado |
 |---|---|---|
-| V04 PASS só pelo **nome** `avatars_public_read` | **PROVADA** | `VERIFY-PROD-avatars-security` antigo: `public_read >= 1` sem checar `qual` |
-| S03 WARN só se qual amplo; PASS só se `public_read=0` + `select_own` | **PROVADA** | Após Dashboard harden: S03 caía em **INFO** (nome existe + qual com uid → nem WARN nem PASS antigo) |
-| POST-APPLY P01 falhava se nome existisse | **PROVADA** | Antigo P01 exigia `public_read=0` — Dashboard state = FAIL falso |
-| Confusion presença vs conteúdo | **PROVADA** | Nome mantido; conteúdo mudou |
-| Nosso DRAFT A drop+rename aplicado | **DESCARTADA** | Owner: Dashboard rewrite; DRAFT A nunca autorizado |
-| Migration/script recriou broad após edit | **POSSÍVEL residual** | `avatars.sql` / `APPLY-PROD-avatars-CONSOLIDATED.sql` **ainda tinham** SELECT amplo até este PR — re-APPLY recriaria broad |
-| Algo “reapareceu” sem re-APPLY | Sem evidência prod logs; se VERIFY misturou V04(name) com S03(qual), aparenta oscilação |
+| 1 | Colar `VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql` | P01–P05 **PASS** |
+| 2 | Colar S03 / V04 atualizados | PASS com QUAL (não só nome) |
+| 3 | Free: upload pasta própria + GET public URL | OK |
+| 4 | anon/JWT: `storage.list('')` root avatars | **FAIL** |
+| 5 | Free: list pasta `auth.uid()` | OK |
+| 6 | **Não** re-APPLY `APPLY-PROD-avatars-CONSOLIDATED` de branches antigas | evita broad |
 
-### 1.5 Sync desta rodada (FIXED repo)
+**APPLY A nesta run:** **não** — Dashboard ACCEPTED se VERIFY-POST PASS.
 
-| Artefato | Mudança |
-|---|---|
-| `supabase/avatars.sql` | SELECT endurecido (authenticated+folder); sem anon amplo |
-| `APPLY-PROD-avatars-CONSOLIDATED.sql` | Idem |
-| `PREPARE-PROD-avatars-list-hardening-DRAFT.sql` | Alinhado Dashboard; docs 42501; só se VERIFY falhar |
-| `ROLLBACK-…` | Mantém restauração ampla (emergência; marcado LEGADO) |
-| `VERIFY-POST-APPLY-avatars-…` | P01–P05: **qual** + `broad_select`; aceita public_read harden OU select_own |
-| `VERIFY-PROD-avatars-security` V04 | FAIL se broad; PASS só com QUAL endurecido |
-| S03 / P_S03 | PASS com QUAL harden; WARN se `broad_select>0` |
-| `delete-account.sql` comentário | Sync |
+### 1.3 Sync repo (já em #64)
 
-**APPLY A nesta run:** **não** — Dashboard já suficiente se VERIFY-POST P01–P05 PASS no paste owner.
+SELECT endurecido em `avatars.sql` / CONSOLIDATED / DRAFT A; VERIFY por QUAL; sem `ALTER POLICY` SQL.
 
 ---
 
 ## 2. Matriz Advisor 38 warnings + 9 suggestions
 
-Fórmula atualizada: **37** DEFINER/`function_search_path_mutable` (+ lint DEFINER) + **1** `auth_leaked_password_protection` = **38 warnings**; + **9** `rls_enabled_no_policy` = **47** findings Advisor (0 errors).  
-(`public_bucket_allows_listing` saiu → 38w vs 39w.)
-
-### 2.1 Linhas A01–A37 — DEFINER (WARN search_path)
-
-Ver §3. Classificação por código: SAFE / FIX REQUIRED (B/C/D) / INTENTIONAL.  
-Nota: repo já usa `set search_path = ''` nas 37; Advisor pode continuar listando superfície DEFINER — **não** ALTER cosmético só para silenciar.
-
-### 2.2 Linhas A38–A46 — RLS no policy (SUGGESTION/INFO)
-
-Ver §5. Todas **INTENTIONAL deny-all**.
-
-### 2.3 Linha A47 — leaked password
-
-**PENDING/INFO** Free plan — §6.
-
-### 2.4 Linha A48 (antes) — public bucket listing
-
-**FIXED em prod (Dashboard)** + **FIXED repo sync** esta branch. Residual: re-VERIFY S03/V04/P01–P05.
+Fórmula: **37** DEFINER/`function_search_path_mutable` + **1** `auth_leaked_password_protection` = **38 warnings**; + **9** `rls_enabled_no_policy` = **47** findings (0 errors).
 
 | id | object | alert | risco real | fix / justificação | resultado |
 |---|---|---|---|---|---|
@@ -122,113 +81,118 @@ Ver §5. Todas **INTENTIONAL deny-all**.
 | A35 | `delete_own_account` | idem | Baixo | SAFE (JWT 10min) | SAFE |
 | A36 | `utime_my_plan` | idem | Baixo | SAFE | SAFE |
 | A37 | `utime_ranking` | idem | Médio produto | INTENTIONAL | INTENTIONAL |
-| A38–A46 | 9 tabelas RLS | rls_enabled_no_policy | Nenhum p/ cliente | INTENTIONAL deny-all | INTENTIONAL |
+| A38–A46 | 9 tabelas RLS | rls_enabled_no_policy | Nenhum p/ cliente | INTENTIONAL deny-all | **ACCEPTED WITH JUSTIFICATION** |
 | A47 | Auth | leaked_password | Médio | Free limit; mitigações | PENDING/INFO |
 | A48 | bucket avatars | public_bucket_allows_listing | Alto→mitigado | Dashboard + repo sync | **FIXED**/ACCEPTED |
 
-\*SAFE* se `utime_require_premium` overlays em prod (VERIFY S09).
+\*SAFE* se `utime_require_premium` overlays em prod (VERIFY S09).  
+**Únicos FIX REQUIRED restantes:** **B, C, D**.
 
 ---
 
-## 3. 37 DEFINER — tabela compacta
+## 3. 37 DEFINER — confirmação
 
-Lista owner (37). Categorias: desafios 7 · círculo 23 · perfil 5 · plan/ranking 2.
-
-| # | Assinatura | Classificação | Notas |
-|---|---|---|---|
-| 1 | `challenge_sign(...)` | **PASS** / SAFE | auth+premium+own |
-| 2 | `challenge_checkin(uuid,text)` | **PASS** / SAFE | idem |
-| 3 | `challenge_acknowledge(uuid)` | **PASS** / SAFE | idem |
-| 4 | `challenge_replace(uuid)` | **PASS** / SAFE | idem |
-| 5 | `challenge_state()` | **PASS** / SAFE | chama settle interno |
-| 6 | `challenge_contract(uuid)` | **PASS** / SAFE | own |
-| 7 | `settle_challenge_contracts(timestamptz)` | **PENDING** FIX → D | GRANT auth; REVOKE seguro |
-| 8 | `circle_avatars(uuid[])` | **PASS** / SAFE | limit 200 |
-| 9–10 | `circle_are_friends_as_of` (2) | **PENDING** FIX → C | oráculo; REVOKE |
-| 11–14 | accept/remove/add/decline_friend | **PASS** / SAFE | auth.uid |
-| 15 | `circle_search(text)` | **ACCEPTED** INTENTIONAL | rate 30/10min; enum e-mail residual |
-| 16–18 | rank_as_of / board / trajectory | **PASS** / SAFE* | premium + close_limit |
-| 19 | `circle_state()` | **PASS** / SAFE* | |
-| 20 | `circle_close_elapsed()` | **PENDING** FIX → B | massa; REVOKE+gate |
-| 21–22 | friend_faces / history | **PASS** / SAFE | |
-| 23–24 | ranking_habit / sync_habit_log | **ACCEPTED** INTENTIONAL | helper/trigger |
-| 25–26 | ensure_handle / habit_counts | **PASS** / SAFE | uid=auth |
-| 27–28 | enroll / leave | **PASS** / SAFE* | |
-| 29–30 | protect_handle / date_frozen | **ACCEPTED** INTENTIONAL | trigger/helper |
-| 31–34 | profile_* | **PASS** / SAFE | |
-| 35 | `delete_own_account(...)` | **PASS** / SAFE | JWT fresco |
-| 36 | `utime_my_plan()` | **PASS** / SAFE | só sessão |
-| 37 | `utime_ranking()` | **ACCEPTED** INTENTIONAL | ranking global |
-
-Fora da lista 37 (internos / REVOKE): `challenge_is_premium`, lifetime helpers, `utime_require_premium`, `purge_account_exit_survey`, `handle_new_user` — **ACCEPTED**.
-
----
-
-## 4. Prioridade — hipóteses com evidência
-
-| Alvo | Hipótese risco | Veredito | Evidência |
-|---|---|---|---|
-| `settle_challenge_contracts` | Cliente EXECUTE desnecessário | **PROVADA** (médio) | `desafios.sql` GRANT authenticated; own-only se uid; cron global se null; **src sem** `rpc('settle_challenge_contracts')`; callers DEFINER desafios | → **DRAFT D** |
-| `circle_close_elapsed` | Fechamento massa por Free auth | **PROVADA** (alto) | GRANT auth; sem auth.uid no corpo canônico `circle.sql`; até 800×3; **src sem** RPC direta; board DEFINER seta `close_limit=2` | → **DRAFT B** |
-| `circle_are_friends_as_of` | Oráculo amizade 3º | **PROVADA** (médio) | GRANT auth; sem viewer=auth.uid; **src sem** RPC direta; board/search DEFINER | → **DRAFT C** |
-| `circle_ensure_handle` | Elevação cross-user | **DESCARTADA** | `uid is distinct from auth.uid` → exception |
-| `circle_habit_counts` | Leitura alheia | **DESCARTADA** | idem uid=auth |
-| `circle_avatars` | Leak paths | **DESCARTADA** (aceitável) | auth required; limit 200; own OU membership ativa |
-| `circle_sync_habit_log` | Superfície cliente | **DESCARTADA** como RPC risco | trigger DEFINER; sync own events; não é RPC de cliente |
-| `circle_protect_handle` | Bypass handle | **DESCARTADA** | trigger + GUC `utime.allow_handle` |
-| `delete_own_account` | Delete alheio | **DESCARTADA** | auth.uid + JWT iat ≤10min; app limpa pasta própria |
-| `utime_my_plan` | Elevação plan | **DESCARTADA** | só `auth.uid`; `utime_ensure_lifetime_plan(actor)` |
-
----
-
-## 5. Nove RLS enabled, no policy
-
-| Tabela | Conclusão | Evidência |
+| Classificação | Contagem | Itens |
 |---|---|---|
-| `account_exit_survey` | **INTENTIONAL deny-all** | RLS + `REVOKE ALL` cliente; insert só via `delete_own_account` DEFINER |
-| `circle_closures` | **INTENTIONAL** | escrita `circle_close_elapsed` DEFINER; REVOKE anon |
-| `circle_events` | **INTENTIONAL** | sync trigger DEFINER |
-| `circle_memberships` | **INTENTIONAL** | enroll/leave DEFINER |
-| `circle_personal_habits` | **INTENTIONAL** | DEFINER |
-| `circle_results` | **INTENTIONAL** | close DEFINER |
-| `circle_setup` | **INTENTIONAL** | DEFINER |
-| `revenuecat_webhook_events` | **INTENTIONAL protect** | REVOKE+RLS; webhook **off**; **não** criar policy authenticated |
-| `utime_schema_migrations` | **INTENTIONAL protect** | REVOKE+RLS; sem acesso cliente |
+| **FIX REQUIRED → DRAFT** | **3** | B `circle_close_elapsed`; C `circle_are_friends_as_of` ×2; D `settle_challenge_contracts` |
+| PASS / SAFE | maioria | auth+own / premium / limit |
+| ACCEPTED INTENTIONAL | search, ranking, triggers/helpers | rate-limit / produto / GUC |
 
-**Não** desabilitar RLS; **não** adicionar policies permissivas para limpar Advisor.
+Fora da lista 37: lifetime helpers, `utime_require_premium`, `purge_account_exit_survey`, `handle_new_user` — **ACCEPTED**.
 
 ---
 
-## 6. Leaked password (Free / Pro)
+## 4. Pacotes B / C / D (prontos — **não APPLY**)
+
+Ordem: **B → C → D**. Independentes após merge #64 (ou docs-only em paralelo). Cada um exige VERIFY-BEFORE paste → `sim` → APPLY → VERIFY-AFTER paste.
+
+### 4.1 Pacote B — `circle_close_elapsed`
+
+| Artefato | Arquivo |
+|---|---|
+| VERIFY BEFORE | `supabase/VERIFY-BEFORE-circle-close-elapsed-auth-READ-ONLY.sql` |
+| APPLY | `supabase/PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` |
+| VERIFY AFTER | `supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql` |
+| ROLLBACK | `supabase/ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql` |
+
+**Deps validadas (repo + VERIFY B04–B06 / C04–C06):**
+- `circle_board` / `circle_rank_as_of` / `circle_trajectory` (DEFINER): `set_config('utime.close_limit','2')` + `perform circle_close_elapsed()` — sem RPC cliente
+- Cron: `circle-close-brasilia` (+ retry) em `circle.sql` — `auth.uid()` null → sem limite (intencional)
+- Gate DRAFT: authenticated → Premium + default limit 2; REVOKE EXECUTE cliente
+- `src/`: **zero** `rpc('circle_close_elapsed')`
+
+**Pré-APPLY esperado:** B02/B03 = **WARN**. Se já PASS → não re-APPLY.
+
+### 4.2 Pacote C — `circle_are_friends_as_of` (2 overloads)
+
+| Artefato | Arquivo |
+|---|---|
+| VERIFY BEFORE | `supabase/VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql` |
+| APPLY | `supabase/PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` |
+| VERIFY AFTER | `supabase/VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql` |
+| ROLLBACK | `supabase/ROLLBACK-PREPARE-circle-friends-as-of-revoke-DRAFT.sql` |
+
+REVOKE only; corpo intacto. Board/search continuam via DEFINER. `src/`: zero RPC direta.
+
+### 4.3 Pacote D — `settle_challenge_contracts`
+
+| Artefato | Arquivo |
+|---|---|
+| VERIFY BEFORE | `supabase/VERIFY-BEFORE-settle-challenge-contracts-revoke-READ-ONLY.sql` |
+| APPLY | `supabase/PREPARE-PROD-settle-challenge-contracts-revoke-DRAFT.sql` |
+| VERIFY AFTER | `supabase/VERIFY-POST-APPLY-settle-challenge-contracts-revoke-READ-ONLY.sql` |
+| ROLLBACK | `supabase/ROLLBACK-PREPARE-settle-challenge-contracts-revoke-DRAFT.sql` |
+
+REVOKE only. `challenge_state` / sign / checkin chamam settle interno. Cron `settle-challenge-contracts` permanece. Durações 7/14/21/28 + legado 30 intactas.
+
+**Residual pós-APPLY:** re-APPLY antigo de `circle.sql` / `desafios.sql` pode re-GRANT — não reaplicar grants legados após B/C/D.
+
+---
+
+## 5. Nove RLS — ACCEPTED WITH JUSTIFICATION (nomeadas)
+
+Evidência RO: `supabase/VERIFY-PROD-rls-nine-deny-all-READ-ONLY.sql` (RLS on + 0 policies + grants).  
+**Não** desabilitar RLS; **não** inventar policies permissivas para limpar Advisor.
+
+| # | Tabela | Justificação | Grants (repo) |
+|---|---|---|---|
+| 1 | `account_exit_survey` | Insert só via `delete_own_account` DEFINER; survey pós-delete | `REVOKE ALL` public/anon/authenticated |
+| 2 | `circle_closures` | Escrita só `circle_close_elapsed` DEFINER / cron | REVOKE public/anon; sem GRANT auth no canônico |
+| 3 | `circle_events` | Sync/trigger DEFINER; cliente via RPC círculo | idem |
+| 4 | `circle_memberships` | enroll/leave DEFINER | idem |
+| 5 | `circle_personal_habits` | DEFINER círculo | idem |
+| 6 | `circle_results` | Fechamento DEFINER | idem |
+| 7 | `circle_setup` | DEFINER | idem |
+| 8 | `revenuecat_webhook_events` | Prep-only; webhook **off**; proteger superfície | `REVOKE ALL` + RLS; **não** policy authenticated |
+| 9 | `utime_schema_migrations` | Controle migração interno | `REVOKE ALL` + RLS |
+
+Se VERIFY mostrar `auth_select=true` residual: RLS ainda deny-all para roles sem BYPASSRLS — **ACCEPTED**; preferir REVOKE futuro sem criar policy.
+
+---
+
+## 6. Leaked password (Free)
 
 | Plano | Capacidade |
 |---|---|
-| **Free** | Sem toggle HIBP nativo Auth no Dashboard (limitação Supabase) |
-| **Pro+** | Auth → leaked password protection (HIBP) |
+| **Free** | Sem toggle HIBP nativo Auth — **BLOCKED/PENDING** por limite de plano |
+| **Pro+** | Auth → leaked password protection |
 
-**Mitigações Free (documentar; sem upgrade pago nesta missão):**
-
-1. Dashboard Auth: password min length ≥ **8** (app ainda pode ter min 6 — melhoria futura de produto, fora deste PR).
-2. Opcional: check HIBP k-anonymity no cliente no signup (não implementado aqui).
-3. MFA disponível no Free Auth — owner decide.
-4. Não tratar ausência do toggle como “zero risco” artificial.
-
-**Status:** **PENDING/INFO** — aceitável pré-RC se owner ciente; não bloqueia SQL M3 A–D, mas entra no checklist GO comercial.
+**Mitigações Free (documentadas; não implementadas nesta missão):** min length ≥8 no Dashboard; HIBP k-anonymity cliente (não feito); MFA opcional. **Não** reivindicar implemented. **Não** upgrade Pro nesta rodada.
 
 ---
 
-## 7. Pacotes APPLY A/B/C/D
+## 7. Free / Premium / lifetime (código)
 
-| Pacote | Objetivo | Status vs prod | Ação |
-|---|---|---|---|
-| **A** avatars list | Endurecer SELECT | **Dashboard já endureceu**; repo sync este PR | **ACCEPTED** se VERIFY-POST PASS; DRAFT A só se broad reaparecer |
-| **B** `circle_close_elapsed` | REVOKE auth + gate premium/limit | **Não aplicado** | **PENDING** — APPLY com `sim` explícito |
-| **C** `friends_as_of` | REVOKE auth ambos overloads | **Não aplicado** | **PENDING** |
-| **D** `settle_challenge_contracts` | REVOKE auth | **Não aplicado** | **PENDING** |
+Revalidação local (testes `account-plan*`, `revenuecat-prep`, `progress-access`, `premium-nav`):
 
-Ordem sugerida se autorizar: **B → C → D** (A já Dashboard). Independentes. Cada um exige VERIFY-POST.
+| Cenário | Evidência | Status |
+|---|---|---|
+| Free não eleva só com flag client | `revenuecat-prep.test` | PASS |
+| Premium subscription vs lifetime | `resolveAccessKind` / `shouldApplySubscriptionGrant` | PASS — lifetime **não** revoga |
+| `utime_my_plan` / plan RPC | `account-plan-rpc` / `premium-plan-sql` | PASS |
+| Desafios / círculo gated | app + SQL premium overlays | PASS código; E2E BLOCKED |
 
-Arquivos: `PREPARE-PROD-*-DRAFT.sql` + `ROLLBACK-*` + `VERIFY-POST-APPLY-*`.
+Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nunca** nessas contas.
 
 ---
 
@@ -236,10 +200,10 @@ Arquivos: `PREPARE-PROD-*-DRAFT.sql` + `ROLLBACK-*` + `VERIFY-POST-APPLY-*`.
 
 | ID | Tema | Status |
 |---|---|---|
-| **M1** | Inventário R01–R10 | **PASS** / VALIDADO — não reaberto |
-| **M2** | Desafios 7/14/21/28 + legado 30 | **PASS** (owner D01–D06) — não reaberto |
-| **M3** | Segurança Supabase | **PENDING residual** — A ACCEPTED/FIXED repo; B/C/D DRAFT; Advisor 0/38/9 |
-| **M4** | Vitalícios Tiago & Francine | **PASS** — não reaberto |
+| **M1** | Inventário R01–R10 | **PASS** / VALIDADO |
+| **M2** | Desafios 7/14/21/28 + legado 30 | **PASS** (owner D01–D06) |
+| **M3** | Segurança Supabase | **PENDING residual** — A ACCEPTED; B/C/D DRAFT ready; Advisor 0/38/9 |
+| **M4** | Vitalícios Tiago & Francine | **PASS** |
 | **M5** | Validação funcional | **PASS** local / **BLOCKED** E2E secrets |
 | **M6** | Suporte FAQ / mailto | **PASS** código / **PENDING** caixa |
 | **M7** | Legal termos/privacidade | **PASS** draft / **BLOCKED** O1 |
@@ -251,54 +215,82 @@ Arquivos: `PREPARE-PROD-*-DRAFT.sql` + `ROLLBACK-*` + `VERIFY-POST-APPLY-*`.
 
 ---
 
-## 9. PR / tip / testes
+## 9. PR #64 / tip / testes / CF
 
 | Item | Valor |
 |---|---|
-| Branch | `cursor/auditoria-m3-final-pre-rc-7c64` |
-| Base | `main` @ `a36dca5` |
-| Tip | `a06e2b0` (docs) · sync principal `7c72a82` |
-| PR | **BLOCKED** create via integração (`Resource not accessible`); abrir manualmente: https://github.com/tiagohenrique3393/utime/compare/main...cursor/auditoria-m3-final-pre-rc-7c64?expand=1 |
+| PR | https://github.com/tiagohenrique3393/utime/pull/64 — open, mergeable |
+| Diff vs main | docs + avatars VERIFY/SQL sync + (esta rodada) VERIFY-BEFORE B/C/D + RLS VERIFY + POST B deps |
+| CF build | **SUCCESS** — export web only; **não** roda SQL |
 | `npx tsc --noEmit` | **PASS** (0) |
 | `npx expo lint` | **PASS** (0) |
-| `npm test` | **PASS** — 54 tests / 0 fail |
+| `npm test` | **PASS** — 52 ts + 57 mjs / 0 fail |
 | E2E `UTIME_E2E_*` | **BLOCKED** — secrets ausentes |
 | APPLY prod | **0** nesta run |
 
-### Matriz teste Free / Premium / lifetime (owner)
+### Matriz smoke Free / Premium / lifetime (owner)
 
-| Cenário | Conta | O quê | Esperado |
+| Cenário | Conta | Esperado hoje | Pós B/C/D |
 |---|---|---|---|
-| Avatar upload + preview | Free descartável | upload pasta própria; GET public URL | OK |
-| Avatar list root | anon / JWT Free | `storage.list('')` avatars | **FAIL** |
-| Avatar list pasta própria | Free | list `auth.uid()` | OK |
-| Círculo faces | Premium | board + avatars paths | OK |
-| Close elapsed RPC direta | Free JWT | `rpc('circle_close_elapsed')` | hoje OK (risco); pós-B **FAIL** |
-| Board Premium | Premium / lifetime | fecha 2 períodos via DEFINER | OK hoje e pós-B |
-| Friends oracle | Free JWT | `rpc('circle_are_friends_as_of',…)` | hoje OK (risco); pós-C **FAIL** |
-| Settle RPC direta | Free JWT | `rpc('settle_challenge_contracts')` | hoje OK; pós-D **FAIL** |
-| Desafios state/sign | Premium | fluxo normal | OK (settle interno) |
-| `utime_my_plan` | lifetime ×2 | plan premium pin | OK |
-| Delete account | Free descartável | pasta própria + RPC | OK; **nunca** vitalícios |
+| Avatar list root | anon / Free | FAIL | idem |
+| Close RPC direta | Free JWT | OK (risco) | **FAIL** |
+| Board Premium | Premium / lifetime | OK | OK |
+| Friends oracle RPC | Free JWT | OK (risco) | **FAIL** |
+| Settle RPC direta | Free JWT | OK (risco) | **FAIL** |
+| Desafios state/sign | Premium | OK | OK |
+| `utime_my_plan` | lifetime ×2 | premium pin | idem |
 
 ---
 
 ## 10. Checklist owner
 
-1. Colar **VERIFY-POST avatars** (`VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql`) → esperar P01–P05 **PASS** (confirma Dashboard).
-2. Colar **S03/V04** atualizados (complementar + avatars security) → PASS com QUAL.
-3. Autorizar **APPLY B → C → D** item a item (`sim` explícito) **ou** justificar ACCEPTED com risco residual documentado.
-4. Após cada APPLY: VERIFY-POST correspondente + smoke Free/Premium da matriz §9.
-5. Re-export Advisor (esperado: listing continua ausente; 37 DEFINER + leaked ± RLS suggestions).
-6. Decisão leaked password / Pro (opcional).
-7. E2E Free descartável com secrets (`UTIME_E2E_*`) — nunca vitalícios.
-8. **Não** ativar webhook RC; **não** desligar RLS; **não** DELETE órfãos Auth; **não** re-APPLY `avatars` consolidado antigo de branches sem este sync.
+1. Colar **VERIFY-POST avatars** → P01–P05 PASS (confirma Dashboard ACCEPTED).
+2. Colar **VERIFY-BEFORE B** → esperar WARN em B02/B03; deps B04–B06 OK.
+3. Autorizar **APPLY B** com `sim` → colar VERIFY-AFTER B (C01–C06) → smoke board Premium.
+4. Colar **VERIFY-BEFORE C** → APPLY C com `sim` → VERIFY-AFTER C → smoke amigos/search.
+5. Colar **VERIFY-BEFORE D** → APPLY D com `sim` → VERIFY-AFTER D → smoke desafios.
+6. Colar **VERIFY RLS nine** → 9× PASS deny-all.
+7. Re-export Advisor (listing continua ausente; DEFINER + leaked ± RLS suggestions).
+8. Decisão leaked / Pro (opcional).
+9. E2E Free descartável com secrets — nunca vitalícios.
+10. **Não** ativar webhook RC; **não** desligar RLS; **não** merge sem autorização explícita; **não** APPLY sem `sim`.
+
+---
+
+## 11. Phase 1 — revisão PR #64 (síntese)
+
+| Pergunta | Achado |
+|---|---|
+| Diff vs main | Segurança/docs/SQL VERIFY + sync avatars; sem feature UI |
+| Em prod vs repo vs DRAFT | Avatars harden **prod Dashboard**; repo sync QUAL; B/C/D **só DRAFT** |
+| CI | CF Workers SUCCESS |
+| CF roda SQL? | **Não** |
+
+---
+
+## 17. Doze perguntas objetivas
+
+| # | Pergunta | Resposta |
+|---|---|---|
+| 1 | PR #64 é seguro para merge (docs/sync)? | **Sim, sob autorização explícita do owner** — só docs/SQL DRAFT/VERIFY/avatars sync; sem APPLY embutido; CF não migra DB. **Pedir auth de merge à parte.** |
+| 2 | Cloudflare / CI aplica SQL em prod? | **Não.** `wrangler.toml` → `expo export --platform web`; sem workflows migrate. |
+| 3 | Avatars: estado prod? | **ACCEPTED** — `avatars_public_read` authenticated+folder; Advisor listing removido; VERIFY por QUAL; sem ALTER POLICY SQL (42501). |
+| 4 | Pacote B pronto? | **Sim** — VERIFY BEFORE + APPLY + VERIFY AFTER + ROLLBACK; deps board/rank/trajectory/cron documentadas; **não aplicado**. |
+| 5 | Pacote C pronto? | **Sim** — ambos overloads; REVOKE-only; **não aplicado**. |
+| 6 | Pacote D pronto? | **Sim** — REVOKE-only; settle interno + cron preservados; **não aplicado**. |
+| 7 | 9 RLS sem policy? | **ACCEPTED WITH JUSTIFICATION** cada uma (deny-all + DEFINER/REVOKE); VERIFY RO novo; sem policies inventadas. |
+| 8 | Só B/C/D são FIX REQUIRED no DEFINER? | **Sim.** Demais SAFE / ACCEPTED INTENTIONAL com justificação. |
+| 9 | Leaked password? | **PENDING/INFO Free** — mitigações documentadas; **não** implementado HIBP cliente; sem Pro. |
+| 10 | Free/Premium/lifetime no código? | **PASS** revalidação unitária; lifetime não revoga; E2E BLOCKED. |
+| 11 | tsc / lint / test? | **PASS** / **PASS** / **PASS** (52+57, 0 fail). E2E BLOCKED. |
+| 12 | GO ou NO-GO RevenueCat? | **NO-GO** até: B/C/D APPLY + VERIFY AFTER pastes + Advisor re-export (+ E2E desejável; O1/O7–O9 externos para GO comercial pleno). |
 
 ---
 
 ## Apêndice — honestidade M3
 
 - A **parcialmente feito** no Dashboard ≠ M3 PASS.
-- Repo histórico tinha SELECT amplo até este PR → sem sync, próximo APPLY recriaria vulnerabilidade.
-- FIXED avatars exige: (1) prod harden ✓ Dashboard (2) VERIFY por QUAL ✓ este PR (3) fontes SQL sem broad ✓ este PR.
-- M3 **não** fecha até B/C/D aplicados **ou** ACCEPTED WITH JUSTIFICATION + evidência de risco residual aceito pelo owner.
+- B/C/D **DRAFT ready ≠ fixed em prod**.
+- FIXED avatars exige: (1) prod harden ✓ (2) VERIFY por QUAL ✓ (3) fontes SQL sem broad ✓.
+- M3 **não** fecha até B/C/D aplicados **ou** ACCEPTED WITH JUSTIFICATION explícita do owner com risco residual aceito.
+- Esta rodada: **0 APPLY**; **0 secrets**; **0 merge**.

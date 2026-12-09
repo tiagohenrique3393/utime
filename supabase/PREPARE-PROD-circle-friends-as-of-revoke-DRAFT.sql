@@ -13,8 +13,10 @@
 -- Mudança mínima:
 --   REVOKE EXECUTE de public/anon/authenticated nos dois overloads.
 --   Corpo da função intacto (sem alteração de regra de negócio / ranking).
+-- Pré-APPLY: VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql
 -- Rollback: ROLLBACK-PREPARE-circle-friends-as-of-revoke-DRAFT.sql
 -- Pós-APPLY: VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql
+-- Ordem owner: B → C → D.
 
 revoke all on function public.circle_are_friends_as_of(uuid, uuid, timestamptz)
   from public, anon, authenticated;

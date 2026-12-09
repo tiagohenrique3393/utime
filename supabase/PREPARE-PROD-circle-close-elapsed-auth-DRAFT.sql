@@ -17,9 +17,11 @@
 --      (papel privilegiado / grant futuro), exige Premium + close_limit default 2
 --   3) auth.uid() null (cron) permanece sem limite
 -- Não altera fórmula de pontos, hábitos, amizades nem policies de storage.
+-- Pré-APPLY: VERIFY-BEFORE-circle-close-elapsed-auth-READ-ONLY.sql
 -- Rollback: ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql
 -- Pós-APPLY: VERIFY-PROD-m3-security-complementar-READ-ONLY.sql +
 --            VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql
+-- Ordem owner: B → C → D. NÃO misturar com A (avatars Dashboard).
 
 create or replace function public.circle_close_elapsed()
 returns void

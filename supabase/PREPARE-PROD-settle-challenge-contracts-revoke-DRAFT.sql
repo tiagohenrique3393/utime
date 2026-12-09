@@ -15,8 +15,10 @@
 -- Mudança mínima:
 --   REVOKE EXECUTE de public/anon/authenticated.
 --   Corpo intacto; cron `settle-challenge-contracts` (pg_cron) segue como postgres.
+-- Pré-APPLY: VERIFY-BEFORE-settle-challenge-contracts-revoke-READ-ONLY.sql
 -- Rollback: ROLLBACK-PREPARE-settle-challenge-contracts-revoke-DRAFT.sql
 -- Pós-APPLY: VERIFY-POST-APPLY-settle-challenge-contracts-revoke-READ-ONLY.sql
+-- Ordem owner: B → C → D.
 
 revoke all on function public.settle_challenge_contracts(timestamptz)
   from public, anon, authenticated;

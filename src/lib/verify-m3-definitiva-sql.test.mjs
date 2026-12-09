@@ -19,6 +19,10 @@ const drafts = [
   'supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql',
   'supabase/VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql',
   'supabase/VERIFY-POST-APPLY-settle-challenge-contracts-revoke-READ-ONLY.sql',
+  'supabase/VERIFY-BEFORE-circle-close-elapsed-auth-READ-ONLY.sql',
+  'supabase/VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql',
+  'supabase/VERIFY-BEFORE-settle-challenge-contracts-revoke-READ-ONLY.sql',
+  'supabase/VERIFY-PROD-rls-nine-deny-all-READ-ONLY.sql',
   'supabase/VERIFY-PROD-m3-definitiva-prioridades-READ-ONLY.sql',
 ];
 
@@ -116,5 +120,49 @@ describe('M3 definitiva segurança (DRAFT C/D + VERIFY)', () => {
       existsSync(join(root, 'artifacts/auditoria-m3-final-pre-rc.md')),
       true,
     );
+  });
+
+  it('VERIFY-BEFORE B/C/D existem e são RO (sem mutação)', () => {
+    for (const rel of [
+      'supabase/VERIFY-BEFORE-circle-close-elapsed-auth-READ-ONLY.sql',
+      'supabase/VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql',
+      'supabase/VERIFY-BEFORE-settle-challenge-contracts-revoke-READ-ONLY.sql',
+    ]) {
+      const sql = readFileSync(join(root, rel), 'utf8');
+      assert.match(sql, /VERIFY BEFORE|pré-APPLY|ANTES de autorizar/i, rel);
+      assert.doesNotMatch(sql, /^\s*grant\s+/im, rel);
+      assert.doesNotMatch(sql, /^\s*revoke\s+/im, rel);
+      assert.doesNotMatch(sql, /^\s*create or replace function/im, rel);
+    }
+  });
+
+  it('VERIFY-POST B valida deps board/rank/trajectory', () => {
+    const sql = readFileSync(
+      join(root, 'supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql'),
+      'utf8',
+    );
+    assert.match(sql, /C04_board_still_gates_close/);
+    assert.match(sql, /C05_rank_still_gates_close/);
+    assert.match(sql, /C06_trajectory_still_gates_close/);
+  });
+
+  it('VERIFY RLS nine nomeia as 9 tabelas', () => {
+    const sql = readFileSync(
+      join(root, 'supabase/VERIFY-PROD-rls-nine-deny-all-READ-ONLY.sql'),
+      'utf8',
+    );
+    for (const name of [
+      'account_exit_survey',
+      'circle_closures',
+      'circle_events',
+      'circle_memberships',
+      'circle_personal_habits',
+      'circle_results',
+      'circle_setup',
+      'revenuecat_webhook_events',
+      'utime_schema_migrations',
+    ]) {
+      assert.match(sql, new RegExp(name));
+    }
   });
 });
