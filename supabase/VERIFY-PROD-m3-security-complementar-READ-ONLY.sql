@@ -122,17 +122,26 @@ select * from (
   select
     'S02_circle_close_elapsed_auth',
     format(
-      'auth_exec=%s has_close_limit_guc=%s has_auth_uid_check=%s',
+      'auth_exec=%s has_close_limit_guc=%s has_auth_uid_check=%s has_premium_gate=%s',
       (select close_elapsed_auth_exec from definer_stats),
       coalesce((select def from close_def) ilike '%utime.close_limit%', false),
-      coalesce((select def from close_def) ilike '%auth.uid()%', false)
+      coalesce((select def from close_def) ilike '%auth.uid()%', false),
+      coalesce((select def from close_def) ilike '%challenge_is_premium%', false)
     ),
     case
       when to_regprocedure('public.circle_close_elapsed()') is null then 'FAIL'
+      -- Pós-hardening ideal: cliente sem EXECUTE.
+      when (select close_elapsed_auth_exec from definer_stats) = 0 then 'PASS'
+      -- Pré-hardening / parcial: EXECUTE autenticado sem gate de sessão = residual.
       when (select close_elapsed_auth_exec from definer_stats) >= 1
        and coalesce((select def from close_def) not ilike '%auth.uid()%', true)
         then 'WARN'
-      else 'PASS'
+      -- EXECUTE autenticado com gate (mitigação parcial; preferir REVOKE).
+      when (select close_elapsed_auth_exec from definer_stats) >= 1
+       and coalesce((select def from close_def) ilike '%auth.uid()%', false)
+       and coalesce((select def from close_def) ilike '%challenge_is_premium%', false)
+        then 'INFO'
+      else 'WARN'
     end
   union all
   select

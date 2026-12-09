@@ -1,27 +1,31 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
 
-Atualizado na finalização pré-RC (pós PR #59; tip `main` @ `005adf5`, CF SUCCESS).  
+Atualizado na **auditoria definitiva pré-RevenueCat** (2026-12-09).  
+Tip `main` base: `22a220c` (PR #60). M2 D01–D06 e M3 V01–V07: **PASS** (paste owner).  
 Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/aceites.
 
 | # | Ordem | Ação | Status | Bloqueia? |
 |---|---|---|---|---|
-| M1 | 1 | Inventário RO R01–R10 | **VALIDADO** (#59) — gap detalhe R02/R03 opcional via `AUDIT-PROD-orphan-auth-classify-READ-ONLY.sql` | — |
-| M2 | 2 | VERIFY desafios 28: `VERIFY-PROD-desafios-duracao-28-UNIFIED-READ-ONLY.sql` (D01–D06). Se FAIL → APPLY `APPLY-PROD-desafios-duracao-28.sql` **com autorização** | **PENDENTE owner** (código/schema **PASS**) | Assinar desafio 28 em prod |
-| M3 | 3 | VERIFY avatars: `VERIFY-PROD-avatars-security-READ-ONLY.sql` (V01–V08) + **Advisor Dashboard** (RLS / Security Definer / leaked password) | **PENDENTE owner** (estático **PASS**) | Confiança Storage/Círculo |
-| M4 | 4 | Vitalícios / `protect_profile_plan` | **VALIDADO** R08/R09 — reexecutar só se dúvida | — |
-| M5 | 5 | Conta Free **descartável** + `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` (nunca Tiago/Francine) | Suite local **PASS**; E2E **BLOCKED** secrets | Smoke autenticado |
-| M6 | 6 | Confirmar **recebimento**/atenção em `utimesuporte@gmail.com` | Código/FAQ/perfil **PASS**; caixa **PENDENTE** owner — **não** exige DNS custom | Suporte operacional |
-| M7 | 7 | **O1** — nome civil, identificação fiscal, endereço → `/termos` e `/privacidade` (hoje `1.2-draft`) | Draft interno **PASS**; O1 **BLOCKED externo** | Jurídico definitivo |
-| M8 | 8 | **O9** — versões **definitivas** só após O1 | **BLOCKED** até O1 | Lojas |
-| M9 | 9 | **O8** — elegibilidade PF vs Apple 5.1.1(ix) / health + Data Safety Google | Checklist pronto; **PENDENTE jurídico** | Pode bloquear submissão |
-| M10 | 10 | **O7** — RevenueCat + Apple/Google + produto anual R$ 139,90 + webhook autenticado + sandbox (**webhook desligado**) | Prep **PASS**; comercial **BLOCKED** — **não** concluído | Monetização |
-| M11 | 11 | Checklist §16 contas/contratos lojas (abaixo) | Externo | Publicação |
-| M12 | 12 | Backfill legal metadata→espelho | **NÃO APLICÁVEL** (R06=0). Reabrir só com metadata real; simulação `SIMULATE-PROD-legal-mirror-backfill-AUTHORIZED-ONLY.sql` | Analítico |
+| M1 | — | Inventário RO R01–R10 | **VALIDADO** (#59) | — |
+| **Advisor** | **1** | Exportar Security Advisor **39 warnings + 9 suggestions** linha a linha (`level \| lint_code \| object \| message`) do Dashboard Database+Auth | **PENDENTE** (só totais) | Fechar M3 |
+| M3-VERIFY | **2** | Colar `VERIFY-PROD-m3-security-complementar-READ-ONLY.sql` | **PENDENTE** paste | Confiança residual |
+| M3-APPLY | **3** | Autorizar/rejeitar APPLY DRAFTs: `PREPARE-PROD-avatars-list-hardening-DRAFT.sql` + `PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` → se sim, VERIFY-POST + smoke | **DRAFT pronto / APPLY bloqueado** | Residual crítico M3 |
+| M2 | — | VERIFY desafios 28 D01–D06 | **PASS** (owner) | — |
+| M3-V01–V07 | — | VERIFY avatars V01–V07 | **PASS** (owner) | — |
+| M4 | — | Vitalícios / `protect_profile_plan` | **VALIDADO** R08/R09 | — |
+| M5 | **4** | Conta Free **descartável** + `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` → `npm run e2e:auth` (nunca Tiago/Francine) | Suite local **PASS**; E2E **BLOCKED** | Smoke autenticado |
+| M6 | **5** | Confirmar recebimento em `utimesuporte@gmail.com` | Código **PASS**; caixa **PENDENTE** | Suporte operacional |
+| M7 | **6** | **O1** — nome civil, ID fiscal, endereço → `/termos` `/privacidade` (hoje `1.2-draft`) | Draft **PASS**; O1 **BLOCKED** | Jurídico definitivo |
+| M8 | **7** | **O9** — versões definitivas só após O1 | **BLOCKED** até O1 | Lojas |
+| M9 | **8** | **O8** — PF vs Apple 5.1.1(ix) / health + Data Safety Google | Checklist pronto; **PENDENTE jurídico** | Pode bloquear submissão |
+| M10 | **9** | **O7** — RevenueCat + Apple/Google + anual R$ 139,90 + webhook autenticado (**webhook desligado**) | Prep **PASS**; comercial **BLOCKED** | Monetização |
+| M11 | **10** | Checklist §16 contas/contratos lojas | Externo | Publicação |
+| M12 | — | Backfill legal metadata→espelho | **N/A** (R06=0) | — |
 
 ## Separação A / B / C
 
-- **A — Auditoria interna concluída:** tip/CF, M1/M4/M12, código M2/M3/M5 local/M6 canal, draft legal, prep RC, CI sem migrate SQL, FAIL=0.
-- **B — Intervenção owner:** VERIFY M2/M3 + Advisor, E2E secrets, caixa suporte, O1, órfãos RO opcional.
+- **A — Repo/agente:** tip/CF, M1/M2/M4/M12, suite local, draft legal, prep RC, CI sem migrate SQL, DRAFTs M3 prepare-only, FAIL=0 código.
+- **B — Owner:** Advisor export, VERIFY complementar, autorizar DRAFTs, E2E secrets, caixa suporte, O1.
 - **C — RC/Apple/Google:** contas lojas, produto/entitlement, webhook quando pronto, O8, docs definitivos, submissão.
 
 ## Checklist §16 — contas manuais (depende RC/lojas)
@@ -34,27 +38,29 @@ Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/ace
 - [ ] Produto anual `utime_premium_annual` (ref. R$ 139,90 — preço loja manda)
 - [ ] Entitlement `premium` · Offering `default`
 - [ ] Credenciais públicas (app) vs secrets (servidor)
-- [ ] Webhook autenticado → Supabase (após prep + edge function; **não** antes)
+- [ ] Webhook autenticado → Supabase (após prep + edge; **não** antes)
 - [ ] Ambiente sandbox + TestFlight + compras sandbox
 
 ## Já resolvido / validado (não repetir sem revalidação)
 
-- PR #59 merged; tip `005adf5`; CF Workers Builds **SUCCESS**
-- SQL legal A/B RESTORE + VERIFY unificado (claim: 15 PASS / 3 INFO / 0 FAIL)
-- Estrutura RC prep (tabela + RLS; webhook **não** ativo; R10 PASS, 0 rows)
-- Vitalícios 2/2 + `protect_profile_plan` (R08/R09)
-- Inventário R01–R10 (contagens/planos/consent/estrutura)
+- PR #60 merged → tip `22a220c`; CF Workers Builds **SUCCESS**; `utime.app.br` **200**
+- M2 D01–D06 PASS (owner); M3 V01–V07 PASS (owner)
+- SQL legal/RC RESTORE + VERIFY unificado (histórico)
+- Vitalícios 2/2 + `protect_profile_plan`
 - CI/CD Cloudflare: só `expo export` — **não** aplica migrações SQL
 - Free não eleva no cliente (`clientMayGrantPremium()===false`)
-- Suite local: `tsc` / `lint` / `npm test` **PASS** (sessão finalização)
+- Suite local: `tsc` / `lint` / `npm test` **PASS** (auditoria definitiva)
+
+## Pedido único — export Advisor
+
+Dashboard Supabase → Database Advisors + Auth: exportar **cada** warning/suggestion com `level | lint_code | object_type | object_name | message`. Totais já confirmados (0/39/9); falta linha a linha.
 
 ## Órfãos Auth (3) — política
 
-- Investigar com SQL RO de classificação; **sem** excluir/modificar nesta fase
-- Restaurar profile **só** se `inconsistencia` confirmada de usuário real (proposta + autorização)
-- Nunca criar profile “para fechar contagem”; nunca DELETE Auth sem backup + auth
+- Só SQL RO de classificação; **sem** excluir/modificar nesta fase
+- Nunca DELETE Auth sem backup + auth explícita
 
 ## Não inventar
 
-CPF, CNPJ, endereço físico e aceites legais **não** foram inventados. Documentos exibem disclaimer até O1.
-Relatório: `artifacts/auditoria-pre-rc-finalizacao.md`.
+CPF, CNPJ, endereço e aceites **não** foram inventados.  
+Relatório: `artifacts/auditoria-definitiva-pre-revenuecat.md`.

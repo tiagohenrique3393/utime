@@ -1,5 +1,6 @@
 -- UTime | ROLLBACK DRAFT — restaura circle_close_elapsed sem gate auth/premium
--- Espelha supabase/circle-friends-fix.sql (versão pré-PREPARE).
+-- e com GRANT EXECUTE a authenticated (estado pré-hardening documentado em
+-- circle-friends-fix.sql). Só se o PREPARE precisar ser revertido.
 -- NÃO EXECUTAR sem autorização.
 
 create or replace function public.circle_close_elapsed()

@@ -1,12 +1,22 @@
 -- UTime | PREPARE / DRAFT — endurecer listagem do bucket avatars
 -- NÃO EXECUTAR automaticamente. Só com autorização explícita do owner.
--- Objetivo: impedir listagem indiscriminada (anon/authenticated) sem quebrar:
---   * display via URL pública por path conhecido (bucket permanece public=true)
---   * upload/update/delete na pasta auth.uid()
---   * exclusão de conta (list da pasta própria)
---   * circle_avatars (RPC paths; não depende de Storage list)
--- Pré-condição: VERIFY V01–V07 PASS + backup mental das policies atuais.
+--
+-- Risco atual: policy avatars_public_read (SELECT amplo bucket_id='avatars' para
+-- anon+authenticated) permite storage.list / enumeração de pastas UUID.
+-- Display NÃO depende disso: avatarObjectUrl → /object/public/avatars/{path}.
+--
+-- Cenários (evidência código + lógica de policy):
+--   anon GET URL por path conhecido → OK (bucket public=true; sem SELECT policy)
+--   anon storage.list('') → deve FALHAR pós-APPLY
+--   auth Free/Premium list pasta própria → OK (avatars_select_own)
+--   auth update/delete pasta própria → OK (policies own)
+--   auth mutate pasta alheia → FALHA (foldername ≠ auth.uid)
+--   ranking/círculo display → OK (paths via circle_avatars RPC + URL pública)
+--   exclusão conta → OK (list prefixo próprio em account-deletion-api)
+-- NÃO tornar bucket private sem análise de impacto CDN/URL.
+-- Pré-condição: VERIFY V01–V07 PASS (owner).
 -- Rollback: ROLLBACK-PREPARE-avatars-list-hardening-DRAFT.sql
+-- Pós-APPLY: VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql
 
 begin;
 

@@ -2,10 +2,11 @@
 
 **Repo:** `tiagohenrique3393/utime`  
 **Tip `main` base:** `22a220c` (merge PR #60 — pós tip pré-RC)  
-**Branch desta entrega:** `cursor/auditoria-m3-seguranca-7c64` (push `905bab5`)  
-**PR:** abertura automática bloqueada neste ambiente (`ManagePullRequest` ausente; `gh pr create` → 403 integration). Compare: https://github.com/tiagohenrique3393/utime/compare/main...cursor/auditoria-m3-seguranca-7c64  
-**Data:** 2026-12-09  
-**Modo:** análise + artefatos de *proposta* apenas. **Zero** mutação em produção. **Zero** APPLY/REVOKE/DROP/GRANT executados pelo agente contra o DB.
+**Branch desta entrega:** `cursor/auditoria-m3-seguranca-7c64`  
+**PR:** https://github.com/tiagohenrique3393/utime/pull/61 (prepare-only)  
+**Data:** 2026-12-09 (atualizado na auditoria definitiva pré-RC)  
+**Modo:** análise + artefatos de *proposta* apenas. **Zero** mutação em produção. **Zero** APPLY/REVOKE/DROP/GRANT executados pelo agente contra o DB.  
+**Relatório consolidado:** `artifacts/auditoria-definitiva-pre-revenuecat.md`
 
 ---
 
@@ -248,9 +249,11 @@ Enquanto (1)(2) não tiverem PREPARE autorizado+VERIFY PASS, e enquanto Advisor 
 | `artifacts/auditoria-m3-seguranca-complementar.md` | Este relatório |
 | `supabase/VERIFY-PROD-m3-security-complementar-READ-ONLY.sql` | Inventário DEFINER/grants/policies avatars/close_elapsed — RO |
 | `supabase/PREPARE-PROD-avatars-list-hardening-DRAFT.sql` | Troca policy listagem (DRAFT) |
-| `supabase/PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` | Gate auth+limit para callers autenticados (DRAFT) |
+| `supabase/PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` | REVOKE EXECUTE cliente + gate Premium/limit (DRAFT refinado) |
 | `supabase/ROLLBACK-PREPARE-avatars-list-hardening-DRAFT.sql` | Rollback policy avatars |
 | `supabase/ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql` | Rollback close_elapsed |
+| `supabase/VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql` | Pós-APPLY avatars (RO) |
+| `supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql` | Pós-APPLY close_elapsed (RO) |
 
 **Plano de rollback:** manter scripts ROLLBACK-PREPARE_*; APPLY só com autorização owner; reexecutar VERIFY RO + smoke upload avatar + abrir círculo + não listar bucket como anon.
 

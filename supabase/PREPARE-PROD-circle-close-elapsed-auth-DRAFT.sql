@@ -1,16 +1,25 @@
--- UTime | PREPARE / DRAFT — restringir circle_close_elapsed para callers autenticados
+-- UTime | PREPARE / DRAFT — restringir circle_close_elapsed (least privilege)
 -- NÃO EXECUTAR automaticamente. Só com autorização explícita do owner.
 --
 -- Problema (evidência repo): GRANT EXECUTE a authenticated + sem auth.uid() +
--- sem close_limit ⇒ sessão autenticada pode fechar até 800 períodos × 3 kinds.
--- Cron / SQL Editor (auth.uid() null) permanece sem limite (comportamento atual).
--- Board/rank_as_of já setam utime.close_limit='2' antes de chamar.
+-- sem close_limit ⇒ sessão autenticada pode fechar até 800 períodos × 3 kinds
+-- via RPC direta (PostgREST), mesmo Free.
 --
--- Mudança mínima:
---   * autenticado ⇒ exige Premium (challenge_is_premium) e close_limit default 2
---   * auth.uid() null ⇒ inalterado (cron)
+-- Callers legítimos (código):
+--   * circle_board / circle_rank_as_of / circle_trajectory (SECURITY DEFINER)
+--     → já fazem utime_require_premium + set_config('utime.close_limit','2')
+--     → client NUNCA chama circle_close_elapsed (grep src: só via board/etc.)
+--   * pg_cron / SQL Editor (auth.uid() null) → fechamento ilimitado intencional
+--
+-- Mudança mínima compatível com ranking semana/mês/ano:
+--   1) REVOKE EXECUTE de authenticated/anon/public (bloqueia RPC direta)
+--   2) Defesa em profundidade: se actor autenticado ainda alcançar a função
+--      (papel privilegiado / grant futuro), exige Premium + close_limit default 2
+--   3) auth.uid() null (cron) permanece sem limite
 -- Não altera fórmula de pontos, hábitos, amizades nem policies de storage.
 -- Rollback: ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql
+-- Pós-APPLY: VERIFY-PROD-m3-security-complementar-READ-ONLY.sql +
+--            VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql
 
 create or replace function public.circle_close_elapsed()
 returns void
@@ -36,6 +45,7 @@ declare
   actor uuid := auth.uid();
 begin
   -- Callers autenticados não podem disparar fechamento ilimitado.
+  -- (RPC direta deve estar REVOKE'd; este gate cobre grant residual / misconfig.)
   if actor is not null then
     if not public.challenge_is_premium(actor) then
       raise exception 'O UTime Circle é uma função Premium.';
@@ -139,7 +149,8 @@ begin
 end;
 $$;
 
-revoke all on function public.circle_close_elapsed() from public, anon;
-grant execute on function public.circle_close_elapsed() to authenticated;
+-- Least privilege: cliente não precisa de EXECUTE (só board/trajectory DEFINER + cron).
+revoke all on function public.circle_close_elapsed() from public, anon, authenticated;
 
--- Pós-APPLY: VERIFY S02; smoke board Premium; cron ainda fecha sem auth.uid().
+-- Pós-APPLY: VERIFY S02 + VERIFY-POST-APPLY; smoke board Premium (semana/mês/ano);
+-- cron ainda fecha sem auth.uid(); RPC direta authenticated deve falhar.
