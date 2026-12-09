@@ -12,6 +12,7 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 
 - `/suporte` pública: FAQ 1–45 pesquisável, categorias, accordion, FALE CONOSCO / Relatar problema, copiar e-mail.
 - E-mail oficial: `utimesuporte@gmail.com` (override opcional `EXPO_PUBLIC_SUPPORT_EMAIL`).
+- **Não** exige DNS custom no domínio utime.app.br para receber em Gmail — só acesso/atenção da caixa.
 - Sem chatbot/tickets/IA. Sem prazos inventados além dos legais.
 
 ## Consentimento
@@ -19,7 +20,8 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 - Cadastro exige checkboxes de Termos (aceite) + ciência da Privacidade.
 - Versão + timestamp + kind em `user_metadata`; Google flushes pós-OAuth sem sobrescrever legado.
 - Estrutura legal/RC em prod: **restaurada** (VERIFY owner); espelho `profiles` tipicamente NULL até novos writes.
-- Inventário RO users×aceites: **PENDENTE** (M1 em `docs/owner-acoes-manuais.md`).
+- Inventário RO users×aceites: **VALIDADO** R01–R10 (M1). R04–R06 = 0 consent; M12 backfill N/A.
+- Planos: R07 = 2 Premium / 4 Free / 0 nulo; R08/R09 PASS vitalícios + protect.
 - Sono/humor continuam opcionais; aceite geral ≠ consentimento sensível automático.
 - Auditoria: `docs/legal-consent-audit.md`
 
@@ -34,4 +36,4 @@ Documento de acompanhamento. Não ativa cobranças nem altera o banco de produç
 - E-mails: `thsouza00793@gmail.com` e `francinegodinhodossantos@gmail.com`.
 - `protect_profile_plan` impede rebaixamento mesmo via webhook futuro.
 - Cancel/expire assinatura ≠ remove vitalício; free não eleva no cliente.
-- **Ação humana:** reexecutar `supabase/premium-plan-rpc.sql` se ainda pendente (O4).
+- **R08/R09 PASS** no inventário — O4/M4 validado; reexecutar `premium-plan-rpc.sql` só se dúvida operacional.

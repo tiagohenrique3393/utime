@@ -1,7 +1,7 @@
 # Restauração pós-rollback — legal + RevenueCat (PR #54)
 
 **Status prod (claim owner pós-#55):** RESTORE A (legal) + B (RC) + VERIFY unificado → **15 PASS / 3 INFO / 0 FAIL**. Webhook **não** conectado.  
-**Agente:** sem secrets Supabase; **não** reexecuta APPLY/RESTORE em prod. Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 inventário RO).
+**Agente:** sem secrets Supabase; **não** reexecuta APPLY/RESTORE em prod. Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 **VALIDADO** com R01–R10).
 
 ## Contexto
 
@@ -12,7 +12,7 @@
 ## Ordem de execução manual (SQL Editor)
 
 > **Já executado em prod (claim owner):** passos 1–3 abaixo. Não reaplicar sem necessidade.  
-> **Próximo RO obrigatório:** inventário `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` (M1).
+> **M1 concluído:** inventário R01–R10 validado. Próximos RO owner: M2 (desafios 28) e M3 (avatars/Advisor).
 
 1. **RESTORE Bloco A** — `supabase/RESTORE-PROD-legal-consent.sql`
 2. **RESTORE Bloco B** — `supabase/RESTORE-PROD-revenuecat-webhook-prep.sql`

@@ -2,7 +2,7 @@
 
 **Status código:** validados localmente (testes de texto/segurança).  
 **Status prod (claim owner pós-#55):** RESTORE A (legal) + B (RC) + VERIFY unificado → **15 PASS / 3 INFO / 0 FAIL**. Webhook **não** conectado.  
-**Pendente owner:** inventário RO `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` (R01–R10). Sem secrets Supabase neste ambiente de agente.
+**Inventário RO R01–R10:** **VALIDADO** pelo owner (M1). R04–R06 = 0 consent; R08/R09 PASS; R10 PASS. Sem secrets Supabase neste ambiente de agente.
 
 ## Ordem de execução (quando autorizado)
 
