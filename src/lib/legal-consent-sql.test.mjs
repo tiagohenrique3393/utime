@@ -93,3 +93,54 @@ describe('revenuecat-webhook-prep.sql', () => {
     assert.doesNotMatch(webhook, /drop\s+table/i);
   });
 });
+
+const restoreArtifacts = [
+  'supabase/RESTORE-PROD-legal-consent.sql',
+  'supabase/RESTORE-PROD-revenuecat-webhook-prep.sql',
+  'supabase/VERIFY-PROD-legal-rc-RESTORE-UNIFIED-READ-ONLY.sql',
+];
+
+describe('RESTORE pós-rollback PR #54', () => {
+  for (const rel of restoreArtifacts) {
+    it(`existe ${rel}`, () => {
+      assert.equal(existsSync(join(root, rel)), true);
+    });
+  }
+
+  it('Bloco A restaura 4 colunas legais idempotentes', () => {
+    const sql = readFileSync(join(root, restoreArtifacts[0]), 'utf8');
+    assert.match(sql, /add column if not exists terms_version/i);
+    assert.match(sql, /add column if not exists privacy_version/i);
+    assert.match(sql, /add column if not exists terms_accepted_at/i);
+    assert.match(sql, /add column if not exists privacy_acknowledged_at/i);
+    assert.doesNotMatch(sql, /drop\s+table/i);
+    assert.doesNotMatch(sql, /truncate/i);
+    assert.doesNotMatch(sql, /update\s+public\.profiles/i);
+  });
+
+  it('Bloco B restaura tabela RC + RLS + revoke sem webhook', () => {
+    const sql = readFileSync(join(root, restoreArtifacts[1]), 'utf8');
+    assert.match(sql, /create table if not exists public\.revenuecat_webhook_events/i);
+    assert.match(sql, /enable row level security/i);
+    assert.match(sql, /revoke all/i);
+    assert.doesNotMatch(sql, /grant\s+insert.*authenticated/i);
+    assert.doesNotMatch(sql, /drop\s+table\s+.*profiles/i);
+    assert.doesNotMatch(sql, /update\s+public\.profiles/i);
+  });
+
+  it('VERIFY unificado é RO e retorna check_id/detail/verdict numa query', () => {
+    const sql = readFileSync(join(root, restoreArtifacts[2]), 'utf8');
+    assert.match(sql, /READ-ONLY|NÃO altera/i);
+    assert.match(sql, /check_id/);
+    assert.match(sql, /detail/);
+    assert.match(sql, /verdict/);
+    assert.match(sql, /union all/i);
+    assert.doesNotMatch(sql, /\bdrop\s+table\b/i);
+    assert.doesNotMatch(sql, /\btruncate\b/i);
+    assert.doesNotMatch(sql, /\balter\s+table\b/i);
+    assert.doesNotMatch(sql, /\bcreate\s+table\b/i);
+    assert.match(sql, /A01_legal_columns_count/);
+    assert.match(sql, /B01_rc_table_exists/);
+    assert.match(sql, /S03_lifetime_tiago_francine/);
+  });
+});

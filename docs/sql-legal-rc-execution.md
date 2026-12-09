@@ -37,6 +37,16 @@ Vitalícios (`premium-plan-rpc.sql` / `premium-lifetime-uuid-pin.sql`) **não** 
 
 Há um único APPLY por tema (`legal-consent.sql`, `revenuecat-webhook-prep.sql`). DIAGNOSE/VERIFY/ROLLBACK são satélites, não cópias do APPLY.
 
+## Pós-rollback (restauração)
+
+Se o ROLLBACK já removeu as colunas / a tabela, usar o pacote explícito (mesmo DDL idempotente):
+
+1. `supabase/RESTORE-PROD-legal-consent.sql` (Bloco A)
+2. `supabase/RESTORE-PROD-revenuecat-webhook-prep.sql` (Bloco B)
+3. `supabase/VERIFY-PROD-legal-rc-RESTORE-UNIFIED-READ-ONLY.sql` (uma tabela RO)
+
+Detalhes e risco de perda: `docs/sql-legal-rc-restore.md`.
+
 ## Validação local (agente)
 
 ```bash
