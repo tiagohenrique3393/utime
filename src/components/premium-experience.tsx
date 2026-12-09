@@ -15,7 +15,7 @@ import {
 } from '@/components/premium-icons';
 import { fonts, goldFill, ui } from '@/constants/theme';
 import type { JourneyId } from '@/lib/profile';
-import { getSubscriptionSnapshot, startPremiumPurchase } from '@/lib/subscription';
+import { getSubscriptionSnapshot, restorePremiumPurchases, startPremiumPurchase } from '@/lib/subscription';
 
 const page = '#050505';
 const card = '#121212';
@@ -190,10 +190,18 @@ export function PremiumExperience({ journey, onBack }: Props) {
             <PremiumLockIcon size={11} />
             <Text style={styles.secureText}>
               {snapshot.availability === 'coming_soon'
-                ? 'Pagamento pela App Store ou Google Play.\nAs assinaturas do UTime Premium estarão disponíveis em breve.\nCancele a renovação quando quiser.'
+                ? 'Pagamento pela App Store ou Google Play.\nAs assinaturas do UTime Premium estarão disponíveis em breve.\nRenovação anual. Cancele quando quiser. Sem teste gratuito anunciado.'
                 : `Pagamento pela ${snapshot.storeLabel}.\nRenovação anual automática. Cancele a renovação quando quiser.`}
             </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              void restorePremiumPurchases().then((result) => setMessage(result.message));
+            }}
+            style={styles.restoreHit}>
+            <Text style={styles.restoreLabel}>Restaurar compras</Text>
+          </Pressable>
           {message ? <Text style={styles.message}>{message}</Text> : null}
 
           <View style={styles.footerSpacer} />
@@ -412,6 +420,18 @@ const styles = StyleSheet.create({
     fontFamily: fonts.text,
     fontSize: 11,
     lineHeight: 15,
+  },
+  restoreHit: {
+    marginTop: 10,
+    alignSelf: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  restoreLabel: {
+    color: ui.champagne,
+    fontFamily: fonts.text,
+    fontSize: 12,
+    textDecorationLine: 'underline',
   },
   message: {
     marginTop: 8,

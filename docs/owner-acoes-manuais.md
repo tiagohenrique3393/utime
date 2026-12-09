@@ -1,17 +1,32 @@
 # UTime — Ações manuais do proprietário (lista única)
 
-Atualizado na rodada de correção interna pré-Fase 2. Itens que o código **não** pode fechar sozinho.
+Atualizado na rodada suporte/legal/RevenueCat prep. Itens que o código **não** fecha sozinho.
 
-| # | Ação | Status esperado | Bloqueia Fase 2? |
+| # | Ação | Status esperado | Bloqueia comercial? |
 |---|---|---|---|
-| O1 | Publicar dados do responsável legal (razão social, CNPJ, endereço, contato jurídico) e incorporar em `/termos` e `/privacidade` | Pendente owner | **Sim** (jurídico definitivo) |
-| O2 | Definir e publicar e-mail oficial de suporte (`EXPO_PUBLIC_SUPPORT_EMAIL` no build Cloudflare + DNS se necessário) | App já abre `mailto:` quando a variável existir | **Sim** (canal efetivo) |
-| O3 | Confirmar no SQL Editor o VERIFY de avatars (`supabase/APPLY-PROD-avatars-VERIFY.sql`). Reaplicar consolidado só se VERIFY falhar | Probe HTTP já mostrou bucket/objetos ativos; confirmação owner | Não (se VERIFY ok) |
-| O4 | Reexecutar idempotente `supabase/premium-plan-rpc.sql` e validar vitalícios com logout/login (só leitura) | Pendente owner | Recomendado antes da Fase 2 |
-| O5 | Confirmar APPLY circle / sleep-mood / delete-account + rodar Advisor RLS no Dashboard | Pendente owner (sem service_role no agent) | Recomendado |
-| O6 | Criar conta Free de teste isolada e guardar `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` no environment de agents | E2E smoke: `npm run e2e:auth` | Para QA autenticado; não substitui O1/O2 |
-| O7 | (Fase 2) RevenueCat, EAS, App Store, Google Play | Fora desta rodada | Comercial |
+| O1 | Confirmar nome civil, identificação fiscal e endereço exigidos; incorporar em `/termos` e `/privacidade` (hoje: rascunho revisável) | Pendente owner | **Sim** (jurídico definitivo) |
+| O2 | Canal de suporte: `utimesuporte@gmail.com` já embutido; garantir DNS/caixa e atendimento | App usa mailto oficial | Operacional |
+| O3 | Confirmar VERIFY avatars / Advisor RLS / APPLYs pendentes no SQL Editor | Pendente owner | Recomendado |
+| O4 | Reexecutar idempotente `supabase/premium-plan-rpc.sql` e validar vitalícios (logout/login) | Pendente owner | Recomendado |
+| O5 | Revisar e, se aprovado, aplicar `supabase/legal-consent.sql` (colunas opcionais; não bloqueia legado) | Opcional | Não |
+| O6 | Conta Free de teste + secrets `UTIME_E2E_*` para agents | E2E: `npm run e2e:auth` | QA |
+| O7 | RevenueCat + Apple/Google + produto anual + webhook autenticado | Fora desta rodada | **Sim** comercial |
+| O8 | Confirmar elegibilidade PF vs Apple 5.1.1(ix) / health data | Pendente owner/jurídico | Pode bloquear submissão |
+| O9 | Publicar versões **definitivas** de termos/privacidade só após O1 | Não promover rascunho como final | Lojas |
+
+## Checklist §16 — contas manuais (próxima etapa)
+
+- [ ] RevenueCat projeto UTime
+- [ ] Apple Developer + App Store Connect
+- [ ] Google Play Console
+- [ ] Contratos comerciais / fiscal / bancário das lojas
+- [ ] Identificação do app nas lojas
+- [ ] Produto anual `utime_premium_annual`
+- [ ] Entitlement `premium` · Offering `default`
+- [ ] Credenciais públicas (app) vs secrets (servidor)
+- [ ] Webhook autenticado → Supabase (após `revenuecat-webhook-prep.sql`)
+- [ ] Ambiente sandbox + TestFlight + compras sandbox
 
 ## Não inventar
 
-CNPJ, endereço físico e e-mail de suporte **não** foram inventados no app. O código descreve o funcionamento real e deixa placeholders explícitos para O1/O2.
+CPF, CNPJ e endereço físico **não** foram inventados. Documentos legais exibem disclaimer de revisão até O1.

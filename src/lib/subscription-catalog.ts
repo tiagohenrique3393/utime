@@ -1,10 +1,20 @@
-/** Referência comercial BR aprovada para o layout. Lojas podem sobrescrever depois. */
+import {
+  REVENUECAT_ENTITLEMENT,
+  REVENUECAT_OFFERING,
+  REVENUECAT_PRODUCT_ANNUAL,
+  REVENUECAT_INTEGRATION_STEPS,
+  clientMayGrantPremium,
+} from '@/lib/revenuecat-prep';
+
+/** Referência comercial BR aprovada para o layout. Lojas sobrescrevem depois. */
 export const PREMIUM_ANNUAL_REFERENCE = {
-  id: 'utime_premium_annual',
+  id: REVENUECAT_PRODUCT_ANNUAL,
   title: 'Plano anual',
   priceLabel: 'R$ 139,90',
   cadenceLabel: 'UMA COBRANÇA POR ANO',
   currencyHint: 'BRL',
+  entitlement: REVENUECAT_ENTITLEMENT,
+  offering: REVENUECAT_OFFERING,
 } as const;
 
 export type SubscriptionAvailability = 'coming_soon' | 'store_ready';
@@ -42,6 +52,9 @@ export type PurchaseResult = {
 };
 
 export function purchaseUnavailable(snapshot: SubscriptionSnapshot): PurchaseResult {
+  if (clientMayGrantPremium()) {
+    return { ok: false, message: 'Compra indisponível.' };
+  }
   return { ok: false, message: snapshot.message };
 }
 
@@ -52,11 +65,11 @@ export function restoreUnavailable(): PurchaseResult {
   };
 }
 
-export const REVENUECAT_PENDING = [
-  'Contas Apple Developer e Google Play Console',
-  'Produtos de assinatura anual configurados nas lojas',
-  'Projeto RevenueCat (apps iOS/Android) e API keys públicas',
-  'SDK compatível com Expo/dev client (sem secretos no app)',
-  'Webhook autenticado → Supabase para autorizar Premium no servidor',
-  'Identificador imutável = auth.users.id do Supabase',
-] as const;
+export function manageSubscriptionUnavailable(storeLabel: string): PurchaseResult {
+  return {
+    ok: false,
+    message: `O gerenciamento pela ${storeLabel} estará disponível quando houver assinatura ativa.`,
+  };
+}
+
+export const REVENUECAT_PENDING = REVENUECAT_INTEGRATION_STEPS;
