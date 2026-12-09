@@ -41,8 +41,9 @@ Espelho em `profiles` (4 colunas): estrutura **restaurada** (RESTORE A / claim V
 
 | Artefato | Status |
 |---|---|
-| Estrutura colunas legais + tabela RC | **Restaurada** (owner VERIFY 15 PASS / 3 INFO / 0 FAIL) |
-| Inventário Auth×profiles×aceites | **PENDENTE** — owner colar `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` |
-| Backfill metadata→profiles | **NÃO executado**; simulação RO + APPLY comentado em `SIMULATE-PROD-legal-mirror-backfill-AUTHORIZED-ONLY.sql` |
+| Estrutura colunas legais + tabela RC | **Restaurada** (R10 PASS: 4 cols + tabela RC; 0 rows; webhook não avaliado) |
+| Inventário Auth×profiles×aceites | **VALIDADO** R01–R10 (9/6/3/0; R04–R06 = 0 consent Auth e espelho; R06=0 recuperável) |
+| Backfill metadata→profiles | **NÃO APLICÁVEL** enquanto R06=0; simulação permanece em `SIMULATE-PROD-legal-mirror-backfill-AUTHORIZED-ONLY.sql` (**nunca fictício**) |
+| Fluxo legado | Sem gate forçado no login; NULL = sem registro desta rodada (**adequado**) |
 
-Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 / M12).
+Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 VALIDADO / M12 N/A).
