@@ -2,7 +2,8 @@
 
 **Repo:** `tiagohenrique3393/utime`  
 **Tip `main` base:** `22a220c` (merge PR #60 — pós tip pré-RC)  
-**Branch desta entrega:** `cursor/auditoria-m3-seguranca-7c64`  
+**Branch desta entrega:** `cursor/auditoria-m3-seguranca-7c64` (push `905bab5`)  
+**PR:** abertura automática bloqueada neste ambiente (`ManagePullRequest` ausente; `gh pr create` → 403 integration). Compare: https://github.com/tiagohenrique3393/utime/compare/main...cursor/auditoria-m3-seguranca-7c64  
 **Data:** 2026-12-09  
 **Modo:** análise + artefatos de *proposta* apenas. **Zero** mutação em produção. **Zero** APPLY/REVOKE/DROP/GRANT executados pelo agente contra o DB.
 
