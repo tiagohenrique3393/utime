@@ -257,8 +257,8 @@ Arquivos: `PREPARE-PROD-*-DRAFT.sql` + `ROLLBACK-*` + `VERIFY-POST-APPLY-*`.
 |---|---|
 | Branch | `cursor/auditoria-m3-final-pre-rc-7c64` |
 | Base | `main` @ `a36dca5` |
-| Tip | ver commit push desta branch |
-| PR | ver URL após create |
+| Tip | `7c72a82` |
+| PR | **BLOCKED** create via integração (`Resource not accessible`); abrir manualmente: https://github.com/tiagohenrique3393/utime/compare/main...cursor/auditoria-m3-final-pre-rc-7c64?expand=1 |
 | `npx tsc --noEmit` | **PASS** (0) |
 | `npx expo lint` | **PASS** (0) |
 | `npm test` | **PASS** — 54 tests / 0 fail |
