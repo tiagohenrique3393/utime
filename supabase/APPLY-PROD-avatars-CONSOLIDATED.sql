@@ -62,12 +62,18 @@ set public = excluded.public,
     file_size_limit = excluded.file_size_limit,
     allowed_mime_types = excluded.allowed_mime_types;
 
+-- SELECT endurecido (sync prod Dashboard 2026-12-09).
+-- NÃO recriar SELECT amplo anon+authenticated sem foldername.
+drop policy if exists avatars_select_own on storage.objects;
 drop policy if exists avatars_public_read on storage.objects;
 create policy avatars_public_read
 on storage.objects
 for select
-to anon, authenticated
-using (bucket_id = 'avatars');
+to authenticated
+using (
+  bucket_id = 'avatars'
+  and (storage.foldername(name))[1] = (select auth.uid()::text)
+);
 
 drop policy if exists avatars_insert_own on storage.objects;
 create policy avatars_insert_own

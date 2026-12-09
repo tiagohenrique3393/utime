@@ -41,4 +41,12 @@ describe('VERIFY avatars security (READ-ONLY)', () => {
       assert.match(sql, new RegExp(id));
     }
   });
+
+  it('V04 exige QUAL endurecido (não PASS só pelo nome)', () => {
+    const sql = readFileSync(join(root, rel), 'utf8');
+    assert.match(sql, /broad_select/);
+    assert.match(sql, /foldername/);
+    assert.match(sql, /auth\\.uid/);
+    assert.match(sql, /NÃO PASS só porque o NOME/);
+  });
 });

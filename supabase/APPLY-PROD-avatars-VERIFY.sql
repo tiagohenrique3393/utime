@@ -46,8 +46,10 @@ join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
   and p.proname = 'circle_avatars';
 
--- Esperado em prod saudável:
+-- Esperado em prod saudável (sync 2026-12-09):
 -- - coluna avatar_path presente
 -- - bucket avatars public=true, mime jpeg/png/webp, limite 524288
--- - policies public_read / insert_own / delete_own
+-- - avatars_public_read: authenticated + foldername=auth.uid (NÃO amplo anon)
+-- - insert_own / update_own / delete_own
 -- - circle_avatars SECURITY DEFINER presente
+-- Preferir VERIFY-PROD-avatars-security-READ-ONLY.sql (V04 checa QUAL).

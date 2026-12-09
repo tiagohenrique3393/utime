@@ -1,6 +1,9 @@
--- UTime | ROLLBACK DRAFT — restaura policy ampla avatars_public_read
--- Só se o PREPARE de list-hardening precisar ser revertido.
--- NÃO EXECUTAR sem autorização. Restaura o estado documentado em avatars.sql.
+-- UTime | ROLLBACK DRAFT A — restaura policy AMPLA avatars_public_read (LEGADO)
+-- EMERGÊNCIA apenas. Restaura o estado INSEGURO (anon+authenticated, SELECT
+-- bucket_id='avatars' sem foldername) documentado historicamente.
+-- NÃO EXECUTAR sem autorização. Preferir Dashboard se 42501 em SQL Editor.
+--
+-- Estado desejado atual = NÃO este arquivo; ver PREPARE endurecido / prod Dashboard.
 
 begin;
 

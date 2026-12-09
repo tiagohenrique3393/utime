@@ -1,5 +1,9 @@
 # UTime — Auditoria M3 definitiva de segurança (pré-RevenueCat)
 
+> **Supersedido em parte por** `artifacts/auditoria-m3-final-pre-rc.md` (2026-12-09):  
+> Advisor atual **0e · 38w · 9i**; avatars `avatars_public_read` endurecida no **Dashboard**;  
+> VERIFY agora exige **QUAL** (não só nome); DRAFT A sync; B/C/D ainda PENDING.
+
 **Repo:** `tiagohenrique3393/utime`  
 **Tip `main` referência:** `d8d06d5` (PR #62 merged; CF SUCCESS; utime.app.br OK)  
 **Branch:** `cursor/auditoria-m3-definitiva-seguranca-7c64`  
@@ -10,7 +14,8 @@
 VERIFY paste owner (prévio): **19 checks · 13 PASS · 3 WARN · 3 INFO · 0 FAIL**  
 WARNs: **S02** `circle_close_elapsed_auth` · **S03** `avatars_list_policy` · **S08** `friends_as_of_grant`
 
-Advisor 09/12/2026 (totais owner): **0 errors · 39 warnings · 9 suggestions = 48**
+Advisor 09/12/2026 (totais owner — histórico desta rodada): **0 errors · 39 warnings · 9 suggestions = 48**  
+**(Atual owner 2026-12-09 pós-Dashboard avatars: 0 · 38 · 9 — ver relatório final pré-RC.)**
 
 ---
 

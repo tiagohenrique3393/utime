@@ -84,4 +84,37 @@ describe('M3 definitiva segurança (DRAFT C/D + VERIFY)', () => {
       true,
     );
   });
+
+  it('DRAFT A sincroniza estado Dashboard (authenticated+folder, sem anon amplo)', () => {
+    const sql = readFileSync(
+      join(root, 'supabase/PREPARE-PROD-avatars-list-hardening-DRAFT.sql'),
+      'utf8',
+    );
+    assert.match(sql, /to authenticated/);
+    assert.match(sql, /foldername/);
+    assert.match(sql, /auth\.uid/);
+    assert.doesNotMatch(
+      sql,
+      /create policy avatars_public_read[\s\S]*to anon,\s*authenticated[\s\S]*using\s*\(\s*bucket_id\s*=\s*'avatars'\s*\)/i,
+    );
+  });
+
+  it('VERIFY-POST A / S03 / P_S03 exigem QUAL (não só nome)', () => {
+    for (const rel of [
+      'supabase/VERIFY-POST-APPLY-avatars-list-hardening-READ-ONLY.sql',
+      'supabase/VERIFY-PROD-m3-security-complementar-READ-ONLY.sql',
+      'supabase/VERIFY-PROD-m3-definitiva-prioridades-READ-ONLY.sql',
+    ]) {
+      const sql = readFileSync(join(root, rel), 'utf8');
+      assert.match(sql, /broad_select/, rel);
+      assert.match(sql, /foldername/, rel);
+    }
+  });
+
+  it('relatório M3 final pré-RC presente', () => {
+    assert.equal(
+      existsSync(join(root, 'artifacts/auditoria-m3-final-pre-rc.md')),
+      true,
+    );
+  });
 });

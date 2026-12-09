@@ -29,10 +29,22 @@ bucket as (
 policies as (
   select
     count(*) filter (where policyname = 'avatars_public_read')::int as public_read,
+    count(*) filter (where policyname = 'avatars_select_own')::int as select_own,
     count(*) filter (where policyname = 'avatars_insert_own')::int as insert_own,
     count(*) filter (where policyname = 'avatars_update_own')::int as update_own,
     count(*) filter (where policyname = 'avatars_delete_own')::int as delete_own,
-    count(*)::int as avatar_policy_total
+    count(*)::int as avatar_policy_total,
+    max(case when policyname = 'avatars_public_read' then coalesce(qual::text, '') end) as public_read_qual,
+    max(case when policyname = 'avatars_public_read' then coalesce(roles::text, '') end) as public_read_roles,
+    max(case when policyname = 'avatars_select_own' then coalesce(qual::text, '') end) as select_own_qual,
+    count(*) filter (
+      where cmd = 'SELECT'
+        and (
+          coalesce(qual::text, '') ~* 'bucket_id\s*=\s*''avatars'''
+          or coalesce(qual::text, '') ilike '%avatars%'
+        )
+        and coalesce(qual::text, '') !~* 'foldername|auth\.uid'
+    )::int as broad_select
   from pg_policies
   where schemaname = 'storage'
     and tablename = 'objects'
@@ -86,17 +98,35 @@ select * from (
   select
     'V04_storage_policies',
     format(
-      'public_read=%s insert_own=%s update_own=%s delete_own=%s total_avatarish=%s',
+      'public_read=%s select_own=%s broad_select=%s insert_own=%s update_own=%s delete_own=%s roles=%s qual=%s total=%s',
       (select public_read from policies),
+      (select select_own from policies),
+      (select broad_select from policies),
       (select insert_own from policies),
       (select update_own from policies),
       (select delete_own from policies),
+      left(coalesce((select public_read_roles from policies), ''), 60),
+      left(coalesce((select public_read_qual from policies), (select select_own_qual from policies), ''), 120),
       (select avatar_policy_total from policies)
     ),
     case
+      -- NÃO PASS só porque o NOME avatars_public_read existe.
+      -- Aceita: public_read endurecido (foldername+auth.uid, sem anon)
+      --      OU select_own com uid e public_read=0.
+      -- Rejeita: SELECT amplo (broad_select>0) ou writes ausentes.
+      when (select broad_select from policies) > 0 then 'FAIL'
+      when (select insert_own from policies) < 1
+        or (select update_own from policies) < 1
+        or (select delete_own from policies) < 1
+        then 'FAIL'
       when (select public_read from policies) >= 1
-       and (select insert_own from policies) >= 1
-       and (select delete_own from policies) >= 1
+       and coalesce((select public_read_qual from policies), '') ~* 'foldername'
+       and coalesce((select public_read_qual from policies), '') ~* 'auth\.uid'
+       and coalesce((select public_read_roles from policies), '') !~* 'anon'
+        then 'PASS'
+      when (select select_own from policies) >= 1
+       and (select public_read from policies) = 0
+       and coalesce((select select_own_qual from policies), '') ~* 'auth\.uid|foldername'
         then 'PASS'
       else 'FAIL'
     end
