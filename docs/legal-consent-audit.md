@@ -1,6 +1,6 @@
 # Auditoria — aceite legal (userId / versão / timestamp / tipo)
 
-Data: 2026-12-09 · Versão docs: `1.2-draft`
+Data: 2026-12-09 · Versão docs: `1.2-draft` · Base: `main` tip pós-#55/#56
 
 ## Distinções
 
@@ -28,14 +28,21 @@ Cadastro Google:
 - Consent é guardado em `sessionStorage` e persistido via `updateUser` após sessão (sem sobrescrever se `terms_version` já existir)
 - Sem aceite retroativo para contas que já tinham metadata
 
-Espelho opcional em `profiles` (após APPLY de `legal-consent.sql`): update aditivo das 4 colunas; falha silenciosa se schema ainda sem colunas.
+Espelho em `profiles` (4 colunas): estrutura **restaurada** (RESTORE A / claim VERIFY). Valores tipicamente **NULL** até novos writes ou backfill autorizado a partir de metadata real.
 
 ## Usuários existentes
 
 - **Não** recebem aceites fictícios
 - Colunas/metadata nulas = legado sem registro desta rodada
 - Atualização de versão futura: novo aceite/ciência quando a natureza da mudança exigir; nunca backfill inventado
+- Login (`entrar.tsx`): **sem** gate de reaceitação forçada
 
-## SQL
+## SQL / status prod
 
-Ver `docs/sql-legal-rc-execution.md`. APPLY em prod = **PENDENTE DE EXECUÇÃO** (autorização owner).
+| Artefato | Status |
+|---|---|
+| Estrutura colunas legais + tabela RC | **Restaurada** (owner VERIFY 15 PASS / 3 INFO / 0 FAIL) |
+| Inventário Auth×profiles×aceites | **PENDENTE** — owner colar `AUDIT-PROD-users-profiles-consent-lifetime-READ-ONLY.sql` |
+| Backfill metadata→profiles | **NÃO executado**; simulação RO + APPLY comentado em `SIMULATE-PROD-legal-mirror-backfill-AUTHORIZED-ONLY.sql` |
+
+Ver `docs/sql-legal-rc-execution.md` e `docs/owner-acoes-manuais.md` (M1 / M12).
