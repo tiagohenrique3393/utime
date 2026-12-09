@@ -3,7 +3,7 @@
 **Repo:** `tiagohenrique3393/utime`  
 **Base `origin/main` tip:** `a36dca5` (merge PR #63)  
 **Branch / PR:** `cursor/auditoria-m3-final-pre-rc-7c64` → **PR #64**  
-**Tip branch (esta rodada):** ver git após push (pré-commit docs + VERIFY-BEFORE B/C/D)  
+**Tip branch (esta rodada):** `d095fcb` (VERIFY-BEFORE B/C/D + RLS nine + §17)  
 **Modo:** sync repo + VERIFY/PREPARE/docs. **Zero** APPLY prod nesta rodada. **Zero** RevenueCat. **Zero** mudança visual / regra de negócio.
 
 **Advisor prod (owner 2026-12-09):** **0 errors · 38 warnings · 9 info/suggestions**  
