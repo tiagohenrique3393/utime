@@ -30,6 +30,9 @@ definer_stats as (
       where proname = 'circle_are_friends_as_of' and auth_exec
     )::int as friends_as_of_auth_exec,
     count(*) filter (
+      where proname = 'settle_challenge_contracts' and auth_exec
+    )::int as settle_auth_exec,
+    count(*) filter (
       where proname = 'utime_ranking' and auth_exec
     )::int as ranking_auth_exec,
     count(*) filter (
@@ -240,7 +243,16 @@ select * from (
   union all
   select
     'S11_advisor_export_manual',
-    'Owner deve exportar Security Advisor (39 warnings + 9 suggestions) linha a linha — esta query não substitui',
+    'Matriz 48 reconstruída em artifacts/auditoria-m3-definitiva-seguranca.md (37 DEFINER + 9 RLS + leaked + bucket); re-export Dashboard pós-APPLY para fechar',
     'INFO'
+  union all
+  select
+    'S12_settle_challenge_contracts_grant',
+    format('auth_exec=%s', (select settle_auth_exec from definer_stats)),
+    case
+      when (select settle_auth_exec from definer_stats) >= 1 then 'WARN'
+      when to_regprocedure('public.settle_challenge_contracts(timestamptz)') is null then 'FAIL'
+      else 'PASS'
+    end
 ) q
 order by row_id;
