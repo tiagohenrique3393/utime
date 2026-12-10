@@ -410,13 +410,13 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 ## 10. Checklist owner (pós A–D)
 
-1. ~~A–D APPLY+VERIFY~~ → **feitos** (11 PASS / 1 WARN / 0 FAIL). **Não** reaplicar / ROLLBACK.
-2. Smoke manual: board Premium · amigos/search · desafios state/sign/checkin · Cron Dashboard.
-3. **Re-export Security Advisor** — colar totais; esperar ~35 warnings (DEFINER/search_path) + leaked + 9 RLS (não zero).
-4. Colar **VERIFY RLS nine** se ainda não pasted pós-D.
-5. E2E: export `UTIME_E2E_FREE_*` (conta descartável) → `npm run e2e:auth` — **nunca** vitalícios.
-6. O1 legal / O7–O9 / lojas — externos para GO comercial.
-7. **Não** ativar webhook RC até GO explícito; **não** desligar RLS.
+1. ~~A–D APPLY+VERIFY~~ → **feitos**. **Não** reaplicar / ROLLBACK.
+2. **SIM merge #66** (CI SUCCESS) — sync tip recomendado.
+3. Re-export Advisor (paralelo; não bloqueia FASE 1).
+4. (Opcional) E2E Free descartável + `UTIME_E2E_FREE_*` → `npm run e2e:auth`.
+5. Smoke manual Premium board/amigos/desafios.
+6. **Iniciar** RC (FASE 1 **GO**) — webhook/cobrança prod só após FASE 2.
+7. O1/O8/O9/M11 = FASE 3; **não** desligar RLS.
 
 ---
 
