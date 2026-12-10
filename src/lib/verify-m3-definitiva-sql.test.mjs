@@ -89,6 +89,46 @@ describe('M3 definitiva segurança (DRAFT C/D + VERIFY)', () => {
     );
   });
 
+  it('SYNC tip B/C/D revoga EXECUTE cliente e tip canônico não re-GRANT', () => {
+    const sync = readFileSync(
+      join(root, 'supabase/APPLY-PROD-m3-bcd-hardening-SYNC.sql'),
+      'utf8',
+    );
+    assert.match(sync, /revoke all on function public\.circle_close_elapsed\(\)/i);
+    assert.match(
+      sync,
+      /revoke all on function public\.circle_are_friends_as_of\(uuid, uuid, timestamptz\)/i,
+    );
+    assert.match(
+      sync,
+      /revoke all on function public\.settle_challenge_contracts\(timestamptz\)/i,
+    );
+    assert.doesNotMatch(sync, /^\s*grant\s+execute\b/im);
+    const tip = [
+      'supabase/circle.sql',
+      'supabase/desafios.sql',
+      'supabase/APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql',
+    ];
+    for (const rel of tip) {
+      const sql = readFileSync(join(root, rel), 'utf8');
+      assert.doesNotMatch(
+        sql,
+        /grant execute on function public\.circle_close_elapsed\(\) to authenticated/i,
+        rel,
+      );
+      assert.doesNotMatch(
+        sql,
+        /grant execute on function public\.settle_challenge_contracts\(timestamptz\) to authenticated/i,
+        rel,
+      );
+      assert.doesNotMatch(
+        sql,
+        /grant execute on function public\.circle_are_friends_as_of/i,
+        rel,
+      );
+    }
+  });
+
   it('DRAFT A sincroniza estado Dashboard (authenticated+folder, sem anon amplo)', () => {
     const sql = readFileSync(
       join(root, 'supabase/PREPARE-PROD-avatars-list-hardening-DRAFT.sql'),

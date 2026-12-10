@@ -1,4 +1,5 @@
--- UTime | PREPARE / DRAFT C — restringir circle_are_friends_as_of (least privilege)
+-- UTime | PREPARE C — circle_are_friends_as_of least privilege
+-- STATUS PROD 2026-12-10: APPLIED + VALIDATED (não re-aplicar salvo regressão VERIFY).
 -- NÃO EXECUTAR automaticamente. Só com autorização explícita do owner.
 --
 -- Problema (evidência repo): ambos os overloads são SECURITY DEFINER, sem auth.uid()

@@ -701,7 +701,8 @@ revoke all on function public.circle_friend_faces() from public, anon;
 revoke all on function public.circle_history(text) from public, anon;
 
 grant execute on function public.circle_state() to authenticated;
-grant execute on function public.circle_close_elapsed() to authenticated;
+-- M3-B: cliente sem EXECUTE em circle_close_elapsed.
+revoke all on function public.circle_close_elapsed() from public, anon, authenticated;
 grant execute on function public.circle_board(text, date, text) to authenticated;
 grant execute on function public.circle_search(text) to authenticated;
 grant execute on function public.circle_accept_friend(uuid) to authenticated;

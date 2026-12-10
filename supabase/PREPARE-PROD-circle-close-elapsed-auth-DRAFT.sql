@@ -1,4 +1,5 @@
--- UTime | PREPARE / DRAFT — restringir circle_close_elapsed (least privilege)
+-- UTime | PREPARE B — circle_close_elapsed least privilege
+-- STATUS PROD 2026-12-10: APPLIED + VALIDATED (não re-aplicar salvo regressão VERIFY).
 -- NÃO EXECUTAR automaticamente. Só com autorização explícita do owner.
 --
 -- Problema (evidência repo): GRANT EXECUTE a authenticated + sem auth.uid() +

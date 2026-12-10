@@ -18,8 +18,9 @@ create or replace function public.circle_are_friends_as_of(viewer uuid,peer uuid
 $$;
 revoke all on function public.circle_are_friends_as_of(uuid,uuid,timestamptz)from public,anon;
 revoke all on function public.circle_are_friends_as_of(uuid,uuid,date)from public,anon;
-grant execute on function public.circle_are_friends_as_of(uuid,uuid,timestamptz)to authenticated;
-grant execute on function public.circle_are_friends_as_of(uuid,uuid,date)to authenticated;
+-- M3-C: helpers sem EXECUTE cliente (board/search DEFINER).
+revoke all on function public.circle_are_friends_as_of(uuid, uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public.circle_are_friends_as_of(uuid, uuid, date) from public, anon, authenticated;
  
 create or replace function public.circle_accept_friend(friend_id uuid)returns void language plpgsql security definer set search_path = '' as $$ #variable_conflict use_column declare uid uuid:=auth.uid();
 sender uuid:=circle_accept_friend.friend_id;

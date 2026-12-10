@@ -717,5 +717,6 @@ grant execute on function public.circle_decline_friend(uuid) to authenticated;
 grant execute on function public.circle_add_friend(uuid) to authenticated;
 grant execute on function public.circle_remove_friend(uuid) to authenticated;
 grant execute on function public.circle_search(text) to authenticated;
-grant execute on function public.circle_close_elapsed() to authenticated;
+-- M3-B: cliente sem EXECUTE em circle_close_elapsed.
+revoke all on function public.circle_close_elapsed() from public, anon, authenticated;
 grant execute on function public.circle_board(text, date, text) to authenticated;
