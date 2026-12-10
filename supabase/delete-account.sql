@@ -24,7 +24,8 @@
 -- O aplicativo lista a pasta do usuário no bucket avatars, remove os objetos
 -- pela API oficial storage.from('avatars').remove e lista de novo.
 -- A política avatars_delete_own só permite apagar objeto cujo primeiro
--- diretório é auth.uid(). A política avatars_public_read permanece, porque
+-- diretório é auth.uid(). A política avatars_public_read (SELECT authenticated
+-- + foldername=auth.uid; sync 2026-12-09) permanece, porque
 -- a foto de perfil é pública. Não há política de update.
 -- Se a listagem, a remoção ou a segunda listagem falhar, ou se sobrar arquivo,
 -- o aplicativo não chama esta função.

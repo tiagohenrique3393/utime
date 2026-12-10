@@ -72,7 +72,17 @@ avatar_policies as (
     count(*) filter (where policyname = 'avatars_insert_own')::int as insert_own,
     count(*) filter (where policyname = 'avatars_update_own')::int as update_own,
     count(*) filter (where policyname = 'avatars_delete_own')::int as delete_own,
-    max(case when policyname = 'avatars_public_read' then coalesce(qual::text, '') end) as public_read_qual
+    max(case when policyname = 'avatars_public_read' then coalesce(qual::text, '') end) as public_read_qual,
+    max(case when policyname = 'avatars_public_read' then coalesce(roles::text, '') end) as public_read_roles,
+    max(case when policyname = 'avatars_select_own' then coalesce(qual::text, '') end) as select_own_qual,
+    count(*) filter (
+      where cmd = 'SELECT'
+        and (
+          coalesce(qual::text, '') ~* 'bucket_id\s*=\s*''avatars'''
+          or coalesce(qual::text, '') ilike '%avatars%'
+        )
+        and coalesce(qual::text, '') !~* 'foldername|auth\.uid'
+    )::int as broad_select
   from pg_policies
   where schemaname = 'storage'
     and tablename = 'objects'
@@ -150,21 +160,29 @@ select * from (
   select
     'S03_avatars_list_policy',
     format(
-      'public_read=%s select_own=%s insert=%s update=%s delete=%s qual=%s',
+      'public_read=%s select_own=%s broad_select=%s insert=%s update=%s delete=%s roles=%s qual=%s',
       (select public_read from avatar_policies),
       (select select_own from avatar_policies),
+      (select broad_select from avatar_policies),
       (select insert_own from avatar_policies),
       (select update_own from avatar_policies),
       (select delete_own from avatar_policies),
-      left(coalesce((select public_read_qual from avatar_policies), ''), 120)
+      left(coalesce((select public_read_roles from avatar_policies), ''), 60),
+      left(coalesce((select public_read_qual from avatar_policies), (select select_own_qual from avatar_policies), ''), 120)
     ),
     case
+      -- WARN: SELECT amplo (sem foldername/auth.uid) — enumera UUIDs
+      when (select broad_select from avatar_policies) > 0 then 'WARN'
+      -- PASS: public_read endurecido (Dashboard 2026-12-09) — exige QUAL, não só nome
       when (select public_read from avatar_policies) >= 1
-       and coalesce((select public_read_qual from avatar_policies), '') ~* 'bucket_id\s*=\s*''avatars'''
-       and coalesce((select public_read_qual from avatar_policies), '') !~* 'foldername|auth\.uid'
-        then 'WARN'
+       and coalesce((select public_read_qual from avatar_policies), '') ~* 'foldername'
+       and coalesce((select public_read_qual from avatar_policies), '') ~* 'auth\.uid'
+       and coalesce((select public_read_roles from avatar_policies), '') !~* 'anon'
+        then 'PASS'
+      -- PASS: legado DRAFT drop+rename (select_own, sem public_read)
       when (select select_own from avatar_policies) >= 1
        and (select public_read from avatar_policies) = 0
+       and coalesce((select select_own_qual from avatar_policies), '') ~* 'auth\.uid|foldername'
         then 'PASS'
       else 'INFO'
     end

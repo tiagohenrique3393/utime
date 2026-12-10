@@ -30,6 +30,20 @@ board_def as (
       when to_regprocedure('public.circle_board(text,date,text)') is null then null
       else pg_get_functiondef('public.circle_board(text,date,text)'::regprocedure)
     end as def
+),
+rank_def as (
+  select
+    case
+      when to_regprocedure('public.circle_rank_as_of(text,date,date,text)') is null then null
+      else pg_get_functiondef('public.circle_rank_as_of(text,date,date,text)'::regprocedure)
+    end as def
+),
+traj_def as (
+  select
+    case
+      when to_regprocedure('public.circle_trajectory(text,date,text)') is null then null
+      else pg_get_functiondef('public.circle_trajectory(text,date,text)'::regprocedure)
+    end as def
 )
 select * from (
   select
@@ -65,14 +79,46 @@ select * from (
   select
     'C04_board_still_gates_close',
     format(
-      'board_require_premium=%s board_sets_close_limit=%s',
+      'board_require_premium=%s board_sets_close_limit=%s board_calls_close=%s',
       coalesce((select def from board_def) ilike '%utime_require_premium%', false),
-      coalesce((select def from board_def) ilike '%utime.close_limit%', false)
+      coalesce((select def from board_def) ilike '%utime.close_limit%', false),
+      coalesce((select def from board_def) ilike '%circle_close_elapsed%', false)
     ),
     case
       when (select def from board_def) is null then 'FAIL'
       when coalesce((select def from board_def) ilike '%utime_require_premium%', false)
        and coalesce((select def from board_def) ilike '%utime.close_limit%', false)
+       and coalesce((select def from board_def) ilike '%circle_close_elapsed%', false)
+        then 'PASS'
+      else 'WARN'
+    end
+  union all
+  select
+    'C05_rank_still_gates_close',
+    format(
+      'rank_sets_close_limit=%s rank_calls_close=%s',
+      coalesce((select def from rank_def) ilike '%utime.close_limit%', false),
+      coalesce((select def from rank_def) ilike '%circle_close_elapsed%', false)
+    ),
+    case
+      when (select def from rank_def) is null then 'INFO'
+      when coalesce((select def from rank_def) ilike '%utime.close_limit%', false)
+       and coalesce((select def from rank_def) ilike '%circle_close_elapsed%', false)
+        then 'PASS'
+      else 'WARN'
+    end
+  union all
+  select
+    'C06_trajectory_still_gates_close',
+    format(
+      'traj_sets_close_limit=%s traj_calls_close=%s',
+      coalesce((select def from traj_def) ilike '%utime.close_limit%', false),
+      coalesce((select def from traj_def) ilike '%circle_close_elapsed%', false)
+    ),
+    case
+      when (select def from traj_def) is null then 'INFO'
+      when coalesce((select def from traj_def) ilike '%utime.close_limit%', false)
+       and coalesce((select def from traj_def) ilike '%circle_close_elapsed%', false)
         then 'PASS'
       else 'WARN'
     end
