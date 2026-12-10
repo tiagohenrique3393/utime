@@ -1,15 +1,16 @@
-# UTime — Auditoria M3 final pré-RevenueCat (2026-12-09)
+# UTime — Auditoria M3 final pré-RevenueCat (2026-12-09 → pós-merge 2026-12-10)
 
 **Repo:** `tiagohenrique3393/utime`  
-**Base `origin/main` tip:** `a36dca5` (merge PR #63)  
-**Branch / PR:** `cursor/auditoria-m3-final-pre-rc-7c64` → **PR #64**  
-**Tip branch (esta rodada):** `d095fcb` (VERIFY-BEFORE B/C/D + RLS nine + §17)  
+**`origin/main` tip:** `dd9e39a` (**merge PR #64** em `edc43dd`)  
+**PR #64:** MERGED 2026-12-10T19:32:25Z — head autorizado `edc43dd6527eaa21119cbbf83497891c0ebc11d6` (sem commits além do tip revisado)  
+**Follow-up docs:** `cursor/auditoria-m3-pos-64-2a44` (só relatório pós-merge; sem APPLY)  
 **Modo:** sync repo + VERIFY/PREPARE/docs. **Zero** APPLY prod nesta rodada. **Zero** RevenueCat. **Zero** mudança visual / regra de negócio.
 
 **Advisor prod (owner 2026-12-09):** **0 errors · 38 warnings · 9 info/suggestions**  
-(antes: 0/39/9 — saiu `public_bucket_allows_listing` via Dashboard rewrite; **não** via nosso APPLY A.)
+(antes: 0/39/9 — saiu `public_bucket_allows_listing` via Dashboard rewrite; **não** via nosso APPLY A.)  
+**Re-export pós-merge:** **PENDENTE owner** — agente **não** consegue abrir Security Advisor; **não inventar** números.
 
-**CI / CF (tip `0d0eba5`):** Cloudflare Workers Builds **SUCCESS**. `wrangler.toml` build = `npx expo export --platform web` apenas — **CF não executa SQL / migrate**.
+**CI / CF pós-merge (`dd9e39a`):** Cloudflare Workers Builds **SUCCESS** (`production/builds/36a2be04-…`). `wrangler.toml` = `npx expo export --platform web` apenas — **CF não executa SQL / migrate**. Sem `.github/workflows`. Smoke `https://utime.app.br/` → **HTTP 200** (shell Expo/`#root`).
 
 ---
 
@@ -202,7 +203,7 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 |---|---|---|
 | **M1** | Inventário R01–R10 | **PASS** / VALIDADO |
 | **M2** | Desafios 7/14/21/28 + legado 30 | **PASS** (owner D01–D06) |
-| **M3** | Segurança Supabase | **PENDING residual** — A ACCEPTED; B/C/D DRAFT ready; Advisor 0/38/9 |
+| **M3** | Segurança Supabase | **PENDING residual** — #64 merged; A ACCEPTED; B/C/D DRAFT ready (0 APPLY); Advisor re-export owner |
 | **M4** | Vitalícios Tiago & Francine | **PASS** |
 | **M5** | Validação funcional | **PASS** local / **BLOCKED** E2E secrets |
 | **M6** | Suporte FAQ / mailto | **PASS** código / **PENDING** caixa |
@@ -219,14 +220,16 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 | Item | Valor |
 |---|---|
-| PR | https://github.com/tiagohenrique3393/utime/pull/64 — open, mergeable |
-| Diff vs main | docs + avatars VERIFY/SQL sync + (esta rodada) VERIFY-BEFORE B/C/D + RLS VERIFY + POST B deps |
-| CF build | **SUCCESS** — export web only; **não** roda SQL |
-| `npx tsc --noEmit` | **PASS** (0) |
-| `npx expo lint` | **PASS** (0) |
-| `npm test` | **PASS** — 52 ts + 57 mjs / 0 fail |
-| E2E `UTIME_E2E_*` | **BLOCKED** — secrets ausentes |
-| APPLY prod | **0** nesta run |
+| PR | https://github.com/tiagohenrique3393/utime/pull/64 — **MERGED** (`dd9e39a` ← `edc43dd`) |
+| Diff merged | docs + avatars VERIFY/SQL sync + VERIFY-BEFORE B/C/D + RLS VERIFY + POST B deps |
+| Gate pré-merge | tip=`edc43dd` · CF SUCCESS · MERGEABLE · sem migrate/workflow · owner auth explícita |
+| CF prod pós-merge | **SUCCESS** — export web only; **não** roda SQL |
+| Smoke prod | `utime.app.br` **200** |
+| `npx tsc --noEmit` | **PASS** (0) pré-merge |
+| `npx expo lint` | **PASS** (0) pré-merge |
+| `npm test` | **PASS** — 52 ts + 57 mjs / 0 fail (pré-merge) |
+| E2E `UTIME_E2E_*` | **BLOCKED** — secrets ausentes (`npm run e2e:auth` exit 2) |
+| APPLY prod | **0** nesta run (B/C/D ainda DRAFT) |
 
 ### Matriz smoke Free / Premium / lifetime (owner)
 
@@ -244,27 +247,29 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 ## 10. Checklist owner
 
-1. Colar **VERIFY-POST avatars** → P01–P05 PASS (confirma Dashboard ACCEPTED).
-2. Colar **VERIFY-BEFORE B** → esperar WARN em B02/B03; deps B04–B06 OK.
-3. Autorizar **APPLY B** com `sim` → colar VERIFY-AFTER B (C01–C06) → smoke board Premium.
-4. Colar **VERIFY-BEFORE C** → APPLY C com `sim` → VERIFY-AFTER C → smoke amigos/search.
-5. Colar **VERIFY-BEFORE D** → APPLY D com `sim` → VERIFY-AFTER D → smoke desafios.
-6. Colar **VERIFY RLS nine** → 9× PASS deny-all.
-7. Re-export Advisor (listing continua ausente; DEFINER + leaked ± RLS suggestions).
-8. Decisão leaked / Pro (opcional).
-9. E2E Free descartável com secrets — nunca vitalícios.
-10. **Não** ativar webhook RC; **não** desligar RLS; **não** merge sem autorização explícita; **não** APPLY sem `sim`.
+1. ~~Merge PR #64~~ → **feito** (`dd9e39a`); CF prod SUCCESS; smoke 200.
+2. Colar **VERIFY-POST avatars** → P01–P05 PASS (confirma Dashboard ACCEPTED).
+3. Colar **VERIFY-BEFORE B** → esperar WARN em B02/B03; deps B04–B06 OK → paste → aguardar **SIM B**.
+4. Autorizar **APPLY B** com `sim` → colar VERIFY-AFTER B → smoke board Premium.
+5. Colar **VERIFY-BEFORE C** → **SIM C** → APPLY C → VERIFY-AFTER C → smoke amigos/search.
+6. Colar **VERIFY-BEFORE D** → **SIM D** → APPLY D → VERIFY-AFTER D → smoke desafios.
+7. Colar **VERIFY RLS nine** → 9× PASS deny-all.
+8. **Re-export Advisor** no Dashboard (agente não roda) — listing deve continuar ausente.
+9. Decisão leaked / Pro (opcional).
+10. E2E Free: export `UTIME_E2E_FREE_EMAIL` + `UTIME_E2E_FREE_PASSWORD` → `npm run e2e:auth` — nunca vitalícios.
+11. **Não** ativar webhook RC; **não** desligar RLS; **não** APPLY sem `sim`.
 
 ---
 
-## 11. Phase 1 — revisão PR #64 (síntese)
+## 11. Phase 1 — revisão PR #64 (síntese) — **MERGED**
 
 | Pergunta | Achado |
 |---|---|
 | Diff vs main | Segurança/docs/SQL VERIFY + sync avatars; sem feature UI |
-| Em prod vs repo vs DRAFT | Avatars harden **prod Dashboard**; repo sync QUAL; B/C/D **só DRAFT** |
-| CI | CF Workers SUCCESS |
+| Em prod vs repo vs DRAFT | Avatars harden **prod Dashboard**; repo sync QUAL; B/C/D **só DRAFT** (ainda) |
+| CI / CF pós-merge | CF Workers **SUCCESS** em `dd9e39a` |
 | CF roda SQL? | **Não** |
+| Smoke | `utime.app.br` **200** |
 
 ---
 
@@ -272,17 +277,17 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 | # | Pergunta | Resposta |
 |---|---|---|
-| 1 | PR #64 é seguro para merge (docs/sync)? | **Sim, sob autorização explícita do owner** — só docs/SQL DRAFT/VERIFY/avatars sync; sem APPLY embutido; CF não migra DB. **Pedir auth de merge à parte.** |
-| 2 | Cloudflare / CI aplica SQL em prod? | **Não.** `wrangler.toml` → `expo export --platform web`; sem workflows migrate. |
+| 1 | PR #64 é seguro para merge (docs/sync)? | **Sim — MERGED** sob auth owner; tip `edc43dd`; só docs/SQL DRAFT/VERIFY/avatars sync; CF não migra DB. |
+| 2 | Cloudflare / CI aplica SQL em prod? | **Não.** `wrangler.toml` → `expo export --platform web`; sem workflows migrate. Pós-merge CF **SUCCESS**. |
 | 3 | Avatars: estado prod? | **ACCEPTED** — `avatars_public_read` authenticated+folder; Advisor listing removido; VERIFY por QUAL; sem ALTER POLICY SQL (42501). |
-| 4 | Pacote B pronto? | **Sim** — VERIFY BEFORE + APPLY + VERIFY AFTER + ROLLBACK; deps board/rank/trajectory/cron documentadas; **não aplicado**. |
-| 5 | Pacote C pronto? | **Sim** — ambos overloads; REVOKE-only; **não aplicado**. |
-| 6 | Pacote D pronto? | **Sim** — REVOKE-only; settle interno + cron preservados; **não aplicado**. |
+| 4 | Pacote B pronto? | **Sim** — VERIFY BEFORE + APPLY + VERIFY AFTER + ROLLBACK; deps board/rank/trajectory/cron documentadas; **não aplicado** — aguarda paste + **SIM B**. |
+| 5 | Pacote C pronto? | **Sim** — ambos overloads; REVOKE-only; **não aplicado** — aguarda **SIM C**. |
+| 6 | Pacote D pronto? | **Sim** — REVOKE-only; settle interno + cron preservados; **não aplicado** — aguarda **SIM D**. |
 | 7 | 9 RLS sem policy? | **ACCEPTED WITH JUSTIFICATION** cada uma (deny-all + DEFINER/REVOKE); VERIFY RO novo; sem policies inventadas. |
 | 8 | Só B/C/D são FIX REQUIRED no DEFINER? | **Sim.** Demais SAFE / ACCEPTED INTENTIONAL com justificação. |
 | 9 | Leaked password? | **PENDING/INFO Free** — mitigações documentadas; **não** implementado HIBP cliente; sem Pro. |
 | 10 | Free/Premium/lifetime no código? | **PASS** revalidação unitária; lifetime não revoga; E2E BLOCKED. |
-| 11 | tsc / lint / test? | **PASS** / **PASS** / **PASS** (52+57, 0 fail). E2E BLOCKED. |
+| 11 | tsc / lint / test / CF / smoke? | **PASS** / **PASS** / **PASS** (52+57). CF prod **SUCCESS**. `utime.app.br` **200**. E2E BLOCKED. |
 | 12 | GO ou NO-GO RevenueCat? | **NO-GO** até: B/C/D APPLY + VERIFY AFTER pastes + Advisor re-export (+ E2E desejável; O1/O7–O9 externos para GO comercial pleno). |
 
 ---
@@ -293,4 +298,4 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 - B/C/D **DRAFT ready ≠ fixed em prod**.
 - FIXED avatars exige: (1) prod harden ✓ (2) VERIFY por QUAL ✓ (3) fontes SQL sem broad ✓.
 - M3 **não** fecha até B/C/D aplicados **ou** ACCEPTED WITH JUSTIFICATION explícita do owner com risco residual aceito.
-- Esta rodada: **0 APPLY**; **0 secrets**; **0 merge**.
+- Pós-merge #64: **0 APPLY**; **0 secrets**; merge docs-only feito; próximo passo = paste VERIFY-BEFORE B → **SIM B**.
