@@ -1,18 +1,18 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
 
-Atualizado pós **B APPLIED+VALIDATED** (2026-12-10 17h22). Tip `main`: `dd9e39a` (#64). Follow-up docs PR **#65**.  
+Atualizado pós **C APPLIED+VALIDATED** (2026-12-10 17h30). Tip `main`: `dd9e39a` (#64). Follow-up docs PR **#65**.  
 Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/aceites. Agente: **0 APPLY**.
 
 | # | Ordem | Ação | Status | Bloqueia? |
 |---|---|---|---|---|
 | M1 | — | Inventário RO R01–R10 | **VALIDADO** (#59) | — |
-| Advisor | — | Totais 0/38/9 (listing removido Dashboard); re-export pós C/D | **CLASSIFICADO** | Fechar M3 pós C/D |
+| Advisor | — | Totais 0/38/9; re-export pós D | **CLASSIFICADO** | Fechar M3 pós D |
 | M3-VERIFY | — | VERIFY BEFORE B/C/D pasted | **14 PASS · 5 WARN · 0 FAIL** | — |
-| **M3-APPLY-A** | — | Avatars Dashboard harden | **ACCEPTED** (não re-APPLY SQL A) | — |
-| **M3-APPLY-B** | — | `circle_close_elapsed` auth | **APPLIED + VALIDATED** (17h15/17h22) — não reaplicar | — |
-| **M3-APPLY-C** | **1** | Autorizar APPLY `PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` → VERIFY-POST friends | **Aguarda SIM C** | S08 / oráculo |
-| **M3-APPLY-D** | **2** | Autorizar APPLY settle revoke → VERIFY-POST settle | **Após C** | least privilege desafios |
-| Advisor-re | **3** | Re-export Advisor após C→D | **PENDENTE** | Fechar M3 |
+| **M3-APPLY-A** | — | Avatars Dashboard harden | **ACCEPTED** (não reaplicar) | — |
+| **M3-APPLY-B** | — | `circle_close_elapsed` auth | **APPLIED + VALIDATED** — não reaplicar | — |
+| **M3-APPLY-C** | — | `circle_are_friends_as_of` REVOKE | **APPLIED + VALIDATED** (17h28/17h30) — não reaplicar | — |
+| **M3-APPLY-D** | **1** | Autorizar APPLY settle revoke → VERIFY-POST settle | **Aguarda SIM D** | least privilege desafios |
+| Advisor-re | **2** | Re-export Advisor após D | **PENDENTE** | Fechar M3 |
 | M2 | — | VERIFY desafios 28 D01–D06 | **PASS** | — |
 | M3-V01–V07 | — | VERIFY avatars V01–V07 | **PASS** | — |
 | M4 | — | Vitalícios / `protect_profile_plan` | **VALIDADO** R08/R09 | — |
@@ -28,11 +28,10 @@ Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/ace
 
 ## Ordem APPLY M3 restante (só com “sim” explícito)
 
-1. ~~**A**~~ ACCEPTED Dashboard · ~~**B**~~ APPLIED+VALIDATED  
-2. **C** `circle_are_friends_as_of` REVOKE ← **agora**  
-3. **D** `settle_challenge_contracts` REVOKE ← após C  
+1. ~~**A**~~ ACCEPTED · ~~**B**~~ · ~~**C**~~ APPLIED+VALIDATED  
+2. **D** `settle_challenge_contracts` REVOKE ← **agora**  
 
-Após cada um: VERIFY-POST + smoke mínimo. ROLLBACK-* só emergência explícita (não fluxo normal).
+Após D: VERIFY-POST T01–T03 + smoke desafios. ROLLBACK-* só emergência explícita.
 
 ## Separação A / B / C
 

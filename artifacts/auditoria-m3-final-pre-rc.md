@@ -1,4 +1,4 @@
-# UTime — Auditoria M3 final pré-RevenueCat (2026-12-09 → B VALIDATED 2026-12-10)
+# UTime — Auditoria M3 final pré-RevenueCat (2026-12-09 → C VALIDATED 2026-12-10)
 
 **Repo:** `tiagohenrique3393/utime`  
 **`origin/main` tip:** `dd9e39a` (**merge PR #64** em `edc43dd`)  
@@ -31,7 +31,51 @@
 | Status | **APPLIED + estruturalmente VALIDATED** |
 | Re-APPLY? | **NÃO** — hardening fechado |
 | ROLLBACK? | **NÃO EXECUTAR** |
-| Próximo gate | **SIM C** (friendship revoke) |
+| Próximo gate (histórico) | C concluído → agora **SIM D** |
+
+---
+
+## Timeline owner prod — pacote C (friendship) → **APPLIED + VALIDATED**
+
+| Hora (owner) | Ação | Resultado |
+|---|---|---|
+| **17h28** | **APPLY C** | Success — REVOKE EXECUTE nos 2 overloads `circle_are_friends_as_of` |
+| **17h30** | **VERIFY AFTER C** | **F01 PASS · F02 PASS · F03 PASS** = **3 PASS / 0 WARN / 0 FAIL** |
+
+### Veredito pacote C
+
+| Campo | Valor |
+|---|---|
+| Status | **APPLIED + estruturalmente VALIDATED** |
+| Re-APPLY A/B/C? | **NÃO** |
+| ROLLBACK? | **NÃO EXECUTAR** |
+| Próximo gate | **SIM D** (`settle_challenge_contracts` revoke) |
+
+| Row AFTER-C (17h30) | Verdict | Nota |
+|---|---|---|
+| F01_helpers_present | **PASS** | ambos overloads `(uuid,uuid,timestamptz)` + `(uuid,uuid,date)` |
+| F02_no_client_execute | **PASS** | `auth_ts=false` · `auth_day=false` · `anon_ts=false` — **sem EXECUTE cliente** |
+| F03_board_still_uses_helper | **PASS** | board DEFINER ainda referencia helper |
+
+### Permissões efetivas + path funcional (pós-C)
+
+**Grants (F02):** authenticated e anon **sem** EXECUTE nos dois overloads → RPC direta oráculo de amizade **fechada**.
+
+**Callers intactos (repo + F03):**
+- `circle_board` / `circle_search` / `circle_rank_as_of` / `circle_trajectory` (SECURITY DEFINER) chamam o helper internamente — **não** precisam de GRANT no papel `authenticated`.
+- Cliente (`src/lib/circle-api.ts`): `rpc('circle_board')`, `rpc('circle_search')`, friend add/accept/remove — **zero** `rpc('circle_are_friends_as_of')`.
+
+**E2E autenticado:** **BLOCKED** — `UTIME_E2E_*` ausente. Sem inventar credenciais.
+
+**Checklist smoke manual pós-C (owner):**
+
+| # | Ação | Esperado |
+|---|---|---|
+| 1 | Login Premium/lifetime | OK |
+| 2 | Círculo → buscar amigos (`circle_search`) | resultados OK |
+| 3 | Pedido / aceitar / lista amigos | OK via mutators DEFINER |
+| 4 | Board escopo **amigos** | ranking OK (helper via DEFINER) |
+| 5 | RPC direta `circle_are_friends_as_of` com JWT | deve **falhar** (permission) |
 
 **Nomenclatura:** rows **C01–C06** = VERIFY AFTER **pacote B** (`VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql`). Pacote friendship usa **F01–F03** no VERIFY-POST friends.
 
@@ -74,7 +118,7 @@
 
 ## VERIFY BEFORE pastes (owner prod) — 2026-12-10
 
-**Total:** 14 PASS · 5 WARN · 0 FAIL — alinhado; **após rollback**, estado prod ≈ pré-APPLY B de novo → **pedir SIM B (re-APPLY)**.
+**Total (histórico pré-APPLY):** 14 PASS · 5 WARN · 0 FAIL. **Hoje:** B+C APPLIED+VALIDATED → **pedir SIM D**.
 
 ### Pacote B — `circle_close_elapsed`
 
@@ -106,7 +150,7 @@
 **Checklist curto esperado (doc pré-paste):** B02/B03 WARN + friendship-C02 WARN + D02 WARN.  
 **Extra observado:** B05 WARN — **não bloqueia** SIM B (deep dive abaixo).
 
-**Pacote C APPLY:** pronto — **aguardando SIM C**. Pacote D tip-ready — **só após C validado**.
+**Pacote D APPLY:** pronto — **aguardando SIM D**. A/B/C **não** reaplicar.
 
 ---
 
@@ -115,9 +159,9 @@
 | Decisão | Valor |
 |---|---|
 | **GO RevenueCat integração?** | **NO-GO** |
-| Motivo | M3 **PENDING residual**: A=ACCEPTED; **B APPLIED+VALIDATED**; **C/D ainda não** em prod; leaked Free; E2E BLOCKED; O1/O7–O9 |
-| **M3 status** | **PENDING residual** — B fechado; próximo = **SIM C** → APPLY friendship revoke → VERIFY F01–F03; depois D |
-| Segurança real ≠ zero Advisor | 38 warnings restantes esperados (DEFINER lint + leaked); 9 RLS deny-all intencionais |)
+| Motivo | M3 **PENDING residual**: A ACCEPTED; B+C **APPLIED+VALIDATED**; **D ainda não**; leaked Free; E2E BLOCKED; O1/O7–O9 |
+| **M3 status** | **PENDING residual** — próximo = **SIM D** → APPLY settle revoke → VERIFY T01–T03; depois Advisor re-export |
+| Segurança real ≠ zero Advisor | baseline 38 warnings; pós B/C/D esperar ~3 fewer executable-surface; re-export **owner** |)
 
 ---
 
@@ -191,7 +235,7 @@ Fórmula: **37** DEFINER/`function_search_path_mutable` + **1** `auth_leaked_pas
 
 | Classificação | Contagem | Itens |
 |---|---|---|
-| **FIX REQUIRED** | **2 restantes** | ~~B~~ **APPLIED**; C `circle_are_friends_as_of` ×2; D `settle_challenge_contracts` |
+| **FIX REQUIRED** | **1 restante** | ~~B~~ **APPLIED**; ~~C~~ **APPLIED**; D `settle_challenge_contracts` |
 | PASS / SAFE | maioria | auth+own / premium / limit |
 | ACCEPTED INTENTIONAL | search, ranking, triggers/helpers | rate-limit / produto / GUC |
 
@@ -201,7 +245,7 @@ Fora da lista 37: lifetime helpers, `utime_require_premium`, `purge_account_exit
 
 ## 4. Pacotes B / C / D (agente **não** APPLY)
 
-Ordem: **B → C → D**. **B = APPLIED+VALIDATED**. C aguarda **SIM C**. D após C.
+Ordem: **B → C → D**. **B+C = APPLIED+VALIDATED**. D aguarda **SIM D**.
 
 ### 4.1 Pacote B — `circle_close_elapsed` — **APPLIED + VALIDATED** (17h15 / 17h22)
 
@@ -214,22 +258,18 @@ Ordem: **B → C → D**. **B = APPLIED+VALIDATED**. C aguarda **SIM C**. D apó
 
 **Não re-aplicar B.** C05 WARN = design tip (`circle_rank_as_of` sem close) — aceitável; board+traj+cron cobrem fechamento.
 
-### 4.2 Pacote C — `circle_are_friends_as_of` (2 overloads) — **próximo (SIM C)**
+### 4.2 Pacote C — `circle_are_friends_as_of` — **APPLIED + VALIDATED** (17h28 / 17h30)
 
-| Artefato | Arquivo |
-|---|---|
-| VERIFY BEFORE | `supabase/VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql` |
-| APPLY | `supabase/PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` |
-| VERIFY AFTER | `supabase/VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql` |
-| ROLLBACK | `supabase/ROLLBACK-PREPARE-circle-friends-as-of-revoke-DRAFT.sql` |
+| Artefato | Arquivo | Prod |
+|---|---|---|
+| VERIFY BEFORE | `supabase/VERIFY-BEFORE-circle-friends-as-of-revoke-READ-ONLY.sql` | pasted |
+| APPLY | `supabase/PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` | **aplicado 17h28** |
+| VERIFY AFTER | `supabase/VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql` | **3 PASS / 0 FAIL** |
+| ROLLBACK | `supabase/ROLLBACK-PREPARE-circle-friends-as-of-revoke-DRAFT.sql` | **NÃO EXECUTAR** |
 
-**REVOKE only** nos overloads `(uuid,uuid,timestamptz)` e `(uuid,uuid,date)`; corpo intacto.  
-Callers DEFINER: `circle_board` / `circle_search` (+ rank/traj) — **não** precisam de GRANT cliente.  
-`src/`: **zero** `rpc('circle_are_friends_as_of')`.
+**Não re-aplicar C.** F02 confirma ambos overloads sem EXECUTE cliente; F03 board ainda usa helper.
 
-**VERIFY AFTER C esperado (F01–F03):** F01 helpers present PASS; F02 no client execute PASS; F03 board still uses helper PASS.
-
-### 4.3 Pacote D — `settle_challenge_contracts` — **depois de C** (não agora)
+### 4.3 Pacote D — `settle_challenge_contracts` — **próximo (SIM D)**
 
 | Artefato | Arquivo |
 |---|---|
@@ -238,7 +278,12 @@ Callers DEFINER: `circle_board` / `circle_search` (+ rank/traj) — **não** pre
 | VERIFY AFTER | `supabase/VERIFY-POST-APPLY-settle-challenge-contracts-revoke-READ-ONLY.sql` |
 | ROLLBACK | `supabase/ROLLBACK-PREPARE-settle-challenge-contracts-revoke-DRAFT.sql` |
 
-REVOKE only. `challenge_state` / sign / checkin chamam settle interno. Cron `settle-challenge-contracts` permanece. Durações 7/14/21/28 + legado 30 intactas.
+**REVOKE only** em `settle_challenge_contracts(timestamptz)`. Corpo intacto.  
+Callers DEFINER: `challenge_state` / `challenge_sign` / `challenge_checkin` (+ contract) — `perform settle_challenge_contracts()`.  
+Cron tip (`desafios.sql`): job `settle-challenge-contracts` → `select public.settle_challenge_contracts()` (auth.uid null = settle global).  
+`src/`: **zero** `rpc('settle_challenge_contracts')`. Durações 7/14/21/28 + legado 30 intactas.
+
+**VERIFY AFTER D esperado (T01–T03):** T01 present PASS; T02 no client execute PASS; T03 state still settles PASS.
 
 **Residual pós-APPLY:** re-APPLY antigo de `circle.sql` / `desafios.sql` pode re-GRANT — não reaplicar grants legados após B/C/D.
 
@@ -297,9 +342,9 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 |---|---|---|
 | **M1** | Inventário R01–R10 | **PASS** / VALIDADO |
 | **M2** | Desafios 7/14/21/28 + legado 30 | **PASS** (owner D01–D06) |
-| **M3** | Segurança Supabase | **PENDING residual** — A ACCEPTED; **B APPLIED+VALIDATED**; C/D pendentes SIM; Advisor re-export pós C/D |
+| **M3** | Segurança Supabase | **PENDING residual** — A ACCEPTED; **B+C APPLIED+VALIDATED**; **D aguarda SIM**; Advisor re-export pós D |
 | **M4** | Vitalícios Tiago & Francine | **PASS** — preservado; sem reabrir |
-| **M5** | Validação funcional | **PASS** local unitário; smoke ranking = **repo-OK + checklist owner**; E2E **BLOCKED** (`UTIME_E2E_*` ausente) |
+| **M5** | Validação funcional | **PASS** local; smoke ranking/amigos = repo+VERIFY; E2E **BLOCKED** (`UTIME_E2E_*` ausente) |
 | **M6** | Suporte FAQ / mailto | **PASS** código / **PENDING** caixa |
 | **M7** | Legal termos/privacidade | **PASS** draft / **BLOCKED** O1 |
 | **M8** | Versões definitivas O9 | **BLOCKED** até O1 |
@@ -323,7 +368,7 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | `npx expo lint` | **PASS** (0) pré-merge |
 | `npm test` | **PASS** — 52 ts + 57 mjs / 0 fail (pré-merge) |
 | E2E `UTIME_E2E_*` | **BLOCKED** — secrets ausentes (`npm run e2e:auth` exit 2) |
-| APPLY prod (agente) | **0** — owner aplicou B; agente só docs; C/D aguardam SIM |
+| APPLY prod (agente) | **0** — owner aplicou B+C; agente só docs; D aguarda SIM |
 
 ### Matriz smoke Free / Premium / lifetime (owner)
 
@@ -332,7 +377,7 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | Avatar list root | anon / Free | FAIL | idem |
 | Close RPC direta | Free JWT | **FAIL** (B OK) | idem |
 | Board Premium | Premium / lifetime | OK (repo+C04/C06) | OK |
-| Friends oracle RPC | Free JWT | OK (risco) | **FAIL** pós-C |
+| Friends oracle RPC | Free JWT | **FAIL** (C OK) | idem |
 | Settle RPC direta | Free JWT | OK (risco) | **FAIL** pós-D |
 | Desafios state/sign | Premium | OK | OK |
 | `utime_my_plan` | lifetime ×2 | premium pin | idem |
@@ -341,18 +386,17 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 ## 10. Checklist owner
 
-1. ~~Merge PR #64~~ → **feito** (`dd9e39a`); CF SUCCESS; smoke 200.
-2. Colar **VERIFY-POST avatars** → P01–P05 PASS (Dashboard ACCEPTED).
-3. ~~VERIFY-BEFORE B/C/D~~ → **feito** (14 PASS · 5 WARN · 0 FAIL).
-4. ~~APPLY B → rollback → re-APPLY B~~ → **APPLIED 17h15** + **VALIDATED 17h22** (5 PASS / 1 WARN). **Não** re-APPLY B; **não** ROLLBACK B.
-5. Smoke manual Premium board semana/mês/ano (+ cron Dashboard) — checklist §timeline.
-6. **Pedir SIM C agora** → APPLY `PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` → VERIFY-POST friends (F01–F03 PASS) → smoke amigos/search.
-7. Após C OK: **SIM D** → APPLY settle revoke → VERIFY-POST D → smoke desafios.
-8. Colar **VERIFY RLS nine** → 9× PASS deny-all.
-9. **Re-export Advisor** pós C/D.
-10. Decisão leaked / Pro (opcional).
-11. E2E Free se secrets: `UTIME_E2E_FREE_EMAIL` + `UTIME_E2E_FREE_PASSWORD` → `npm run e2e:auth` — nunca vitalícios.
-12. **Não** ativar webhook RC; **não** desligar RLS; **não** APPLY sem `sim`.
+1. ~~Merge PR #64~~ → **feito**; CF SUCCESS; smoke 200.
+2. ~~Avatars~~ → **ACCEPTED** Dashboard (não re-APPLY A).
+3. ~~VERIFY-BEFORE B/C/D~~ → **feito**.
+4. ~~B~~ → **APPLIED+VALIDATED** 17h15/17h22 — **não** reaplicar / ROLLBACK.
+5. ~~C~~ → **APPLIED+VALIDATED** 17h28/17h30 (F01–F03 PASS) — **não** reaplicar / ROLLBACK.
+6. Smoke manual amigos/search/board Premium — checklist §C.
+7. **Pedir SIM D agora** → APPLY settle revoke → VERIFY T01–T03 PASS → smoke desafios state/sign/checkin.
+8. Pós-D: **Re-export Advisor** (esperar ~3 fewer executable-surface vs baseline 38).
+9. Colar **VERIFY RLS nine** se ainda pendente.
+10. E2E Free se secrets → `npm run e2e:auth` — nunca vitalícios.
+11. **Não** ativar webhook RC; **não** desligar RLS; **não** APPLY sem `sim`.
 
 ---
 
@@ -361,7 +405,7 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | Pergunta | Achado |
 |---|---|
 | Diff vs main | Segurança/docs/SQL VERIFY + sync avatars; sem feature UI |
-| Em prod vs repo vs DRAFT | Avatars ACCEPTED; **B APPLIED prod**; C/D ainda DRAFT tip |
+| Em prod vs repo vs DRAFT | Avatars ACCEPTED; **B+C APPLIED prod**; D ainda DRAFT tip |
 | CI / CF pós-merge | CF Workers **SUCCESS** em `dd9e39a` |
 | CF roda SQL? | **Não** |
 | Smoke | `utime.app.br` **200** |
@@ -375,49 +419,47 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | 1 | PR #64 é seguro para merge (docs/sync)? | **Sim — MERGED** sob auth owner; tip `edc43dd`; só docs/SQL DRAFT/VERIFY/avatars sync; CF não migra DB. |
 | 2 | Cloudflare / CI aplica SQL em prod? | **Não.** `wrangler.toml` → `expo export --platform web`; sem workflows migrate. Pós-merge CF **SUCCESS**. |
 | 3 | Avatars: estado prod? | **ACCEPTED** — `avatars_public_read` authenticated+folder; Advisor listing removido; VERIFY por QUAL; sem ALTER POLICY SQL (42501). |
-| 4 | Pacote B? | **APPLIED + VALIDATED** (17h15/17h22) — **não** re-aplicar. |
-| 5 | Pacote C (friendship) pronto? | **Sim** — REVOKE-only ×2; **aguarda SIM C**. |
-| 6 | Pacote D pronto? | **Sim** — tip-ready; apresentar APPLY **após C validado**. |
+| 4 | Pacote B? | **APPLIED + VALIDATED** — **não** reaplicar. |
+| 5 | Pacote C (friendship)? | **APPLIED + VALIDATED** (17h28/17h30; F02 ambos overloads sem EXECUTE). |
+| 6 | Pacote D pronto? | **Sim** — REVOKE-only; **aguarda SIM D**. |
 | 7 | 9 RLS sem policy? | **ACCEPTED WITH JUSTIFICATION** cada uma (deny-all + DEFINER/REVOKE); VERIFY RO novo; sem policies inventadas. |
 | 8 | Só B/C/D são FIX REQUIRED no DEFINER? | **Sim.** Demais SAFE / ACCEPTED INTENTIONAL com justificação. |
 | 9 | Leaked password? | **PENDING/INFO Free** — mitigações documentadas; **não** implementado HIBP cliente; sem Pro. |
 | 10 | Free/Premium/lifetime no código? | **PASS** revalidação unitária; lifetime não revoga; E2E BLOCKED. |
 | 11 | tsc / lint / test / CF / smoke? | **PASS** / **PASS** / **PASS** (52+57). CF prod **SUCCESS**. `utime.app.br` **200**. E2E BLOCKED. |
-| 12 | GO ou NO-GO RevenueCat? | **NO-GO** até: **C + D** APPLY + VERIFY AFTER + Advisor re-export (+ E2E desejável; O1/O7–O9). |
-| 13 | B pós re-APPLY? | **APPLIED+VALIDATED** — 5 PASS / 1 WARN / 0 FAIL (17h22). |
-| 14 | Ranking/cron pós-B? | Repo+VERIFY: board/traj OK; cron tip OK; E2E auth **BLOCKED** (sem `UTIME_E2E_*`). |
-| 15 | Próximo passo? | **SIM C** apenas — APPLY friendship revoke. |
+| 12 | GO ou NO-GO RevenueCat? | **NO-GO** até: **D** APPLY + VERIFY AFTER + Advisor re-export (+ E2E desejável; O1/O7–O9). |
+| 13 | B / C? | Ambos **APPLIED+VALIDATED**. Não reaplicar. |
+| 14 | Amigos pós-C? | F02 sem EXECUTE cliente; board/search via DEFINER; E2E **BLOCKED**. |
+| 15 | Próximo passo? | **SIM D** apenas — APPLY settle revoke. |
 
 ---
 
 ## Apêndice — honestidade M3
 
-- A ACCEPTED Dashboard ≠ M3 PASS completo.
-- **B fechado em prod** (APPLIED+VALIDATED). Não reabrir / não ROLLBACK.
-- C/D **DRAFT ready ≠ fixed em prod** — próximo comando = APPLY C após SIM C.
-- M3 **não** fecha até C+D aplicados **ou** ACCEPTED WITH JUSTIFICATION owner.
+- A ACCEPTED · **B+C APPLIED+VALIDATED** ≠ M3 PASS completo até D (+ Advisor).
+- **Não** reaplicar A/B/C; **não** ROLLBACK.
+- D **DRAFT ready ≠ fixed em prod** — próximo comando = APPLY D após SIM D.
+- Pós-D planejado: Advisor re-export (~3 fewer executable warnings esperado); E2E se secrets; fechar M3 residual.
 - Agente: **0 APPLY / 0 ROLLBACK**; **0 secrets**; E2E BLOCKED.
-- Lifetime Tiago & Francine / visual / math / business rules: **preservados** (docs-only).
-- C05 WARN = design tip — OK.
+- Lifetime Tiago & Francine / visual / math / business rules: **preservados**.
 
 ---
 
-## Pedido owner — **SIM C** apenas
+## Pedido owner — **SIM D** apenas
 
-B fechado. Autorizar **somente** pacote friendship C:
+A ACCEPTED · B+C fechados. Autorizar **somente** pacote D:
 
-1. Colar `supabase/PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` no SQL Editor prod.
-2. Colar `supabase/VERIFY-POST-APPLY-circle-friends-as-of-revoke-READ-ONLY.sql` — esperar **F01–F03 PASS**.
-3. Smoke: board escopo amigos + `circle_search`.
+1. Colar `supabase/PREPARE-PROD-settle-challenge-contracts-revoke-DRAFT.sql` no SQL Editor prod.
+2. Colar `supabase/VERIFY-POST-APPLY-settle-challenge-contracts-revoke-READ-ONLY.sql` — esperar **T01–T03 PASS**.
+3. Smoke Premium: desafios state / sign / checkin.
 
-**Esperado VERIFY AFTER C:**
+**Esperado VERIFY AFTER D:**
 
 | Row | Esperado |
 |---|---|
-| F01_helpers_present | PASS (ambos overloads) |
-| F02_no_client_execute | PASS (auth/anon sem EXECUTE) |
-| F03_board_still_uses_helper | PASS |
+| T01_present | PASS |
+| T02_no_client_execute | PASS (`auth_exec=false` · `anon_exec=false`) |
+| T03_state_still_settles | PASS (`challenge_state` ainda chama settle) |
 
-**Preserva:** corpo helpers intacto; board/search via DEFINER; ranking/lifetime/visual intactos.  
-**Não** APPLY D nesta autorização — D vem **após** C validado.  
-**Não** re-APPLY / ROLLBACK B.
+**Preserva:** corpo settle intacto; cron `settle-challenge-contracts`; DEFINER state/sign/checkin; durações 7/14/21/28+30; lifetime/visual.  
+**Não** re-APPLY A/B/C.
