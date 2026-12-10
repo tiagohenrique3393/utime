@@ -1,42 +1,48 @@
-# UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
+# UTime — Ações manuais do proprietário (lista ÚNICA)
 
-Atualizado pós **A–D APPLIED+VALIDATED** (2026-12-10). Tip `main`: `dd9e39a` (#64). Sync tip: branch `cursor/m3-bcd-repo-sync-7c64`.  
-Agente: **0 APPLY** prod. Não inventar CPF/CNPJ/endereço/aceites.
+Atualizado pós **parecer trifásico** (2026-12-10). Tip sync: PR **#66** (`cursor/m3-bcd-repo-sync-7c64`).  
+Agente: **0 APPLY** / **0 merge**. Não inventar CPF/CNPJ/endereço.
 
-| # | Ordem | Ação | Status | Bloqueia GO RC? |
+## Parecer rápido
+
+| Fase | Veredito | Notas |
+|---|---|---|
+| **1 — Iniciar integração RC** | **GO** | A–D OK; tip sync #66; testes PASS. “RC não integrado” **não** bloqueia start. |
+| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox — critérios no relatório §14 |
+| **3 — Publicar lojas** | **NO-GO** | O1/O8/O9/M11 + FASE 2 |
+
+## Ações
+
+| # | Ordem | Ação | Status | Fase |
 |---|---|---|---|---|
-| M1 | — | Inventário RO R01–R10 | **VALIDADO** | — |
-| **M3-A** | — | Avatars Dashboard | **ACCEPTED** | — |
-| **M3-B** | — | `circle_close_elapsed` | **APPLIED+VALIDATED** | — |
-| **M3-C** | — | friends_as_of REVOKE | **APPLIED+VALIDATED** | — |
-| **M3-D** | — | settle REVOKE | **APPLIED+VALIDATED** | — |
-| Advisor-re | **1** | Re-export Security Advisor pós B/C/D | **PENDENTE** | Confiança M3 |
-| RLS-nine | **2** | Colar VERIFY RLS nine (se falta) | **PENDENTE** paste | Confiança |
-| M5-E2E | **3** | `UTIME_E2E_FREE_*` → `npm run e2e:auth` | **BLOCKED** secrets | Smoke auth |
-| M2 | — | Desafios 28 D01–D06 | **PASS** | — |
+| M1 | — | Inventário R01–R10 | **PASS** | — |
+| M3 A–D | — | Harden prod | **PASS** | 1 ✓ |
+| **#66** | **1** | **SIM merge** tip sync (CI SUCCESS) | **Aguarda SIM** | 1 |
+| Advisor | **2** | Re-export Security Advisor | **PENDING_INTERNAL** | 1 paralelo |
+| M5-E2E | **3** | Conta Free descartável + `UTIME_E2E_FREE_EMAIL`/`PASSWORD` → `npm run e2e:auth` | **PENDING_INTERNAL** | 1 opcional / 2 |
+| M6 | **4** | Confirmar inbox `utimesuporte@gmail.com` | **PENDING_INTERNAL** | — |
+| M10 | **5** | Executar integração RC (SDK/webhook) | **Trabalho FASE 1→2** | 1–2 |
+| M7 | — | O1 dados legais | **BLOCKED_EXTERNAL** | 3 |
+| M8 | — | O9 versões | **BLOCKED_EXTERNAL** | 3 |
+| M9 | — | O8 PF/Data Safety | **BLOCKED_EXTERNAL** | 3 |
+| M11 | — | Contas lojas | **BLOCKED_EXTERNAL** | 3 |
 | M4 | — | Vitalícios | **PASS** | — |
-| M6 | **4** | Caixa `utimesuporte@gmail.com` | **PENDING** | Suporte |
-| M7 | **5** | O1 dados legais → termos/privacidade | **BLOCKED** | Jurídico |
-| M8 | **6** | O9 versões definitivas | **BLOCKED** até O1 | Lojas |
-| M9 | **7** | O8 PF / Apple / Data Safety | **PENDING** | Submissão |
-| M10 | **8** | O7 RevenueCat + webhook autenticado | **BLOCKED** (webhook off) | Monetização |
-| M11 | **9** | Contas/contratos lojas | **BLOCKED** | Publicação |
 | M12 | — | Backfill legal | **N/A** | — |
-| Leaked-pw | — | Free: min length / MFA; Pro HIBP | **PENDING/INFO** | — |
+| Leaked | — | Free: residual INFO; Pro opcional | **Não bloqueia FASE 1** | — |
+
+## E2E setup (sem colar senhas)
+
+```bash
+# Conta Free isolada no Supabase Auth (não vitalícias)
+export UTIME_E2E_FREE_EMAIL='…'
+export UTIME_E2E_FREE_PASSWORD='…'
+# opcional: EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY
+npm run e2e:auth
+```
 
 ## Não fazer
 
-- Re-APPLY / ROLLBACK A–D sem regressão VERIFY  
-- Re-aplicar `circle.sql` / `desafios.sql` / friends CONSOLIDATED **antigos** que GRANT EXECUTE (tip sync já removeu)  
-- Ativar webhook RC sem GO  
-- Desligar RLS nas 9 tabelas deny-all  
-- E2E / delete nas contas vitalícias Tiago & Francine  
-
-## Tip sync
-
-- `supabase/APPLY-PROD-m3-bcd-hardening-SYNC.sql` — REVOKEs B/C/D (já em prod; só se VERIFY falhar)  
-- Canônicos: `circle.sql` (corpo B + revoke), `desafios.sql` (revoke settle), friends APPLY sem GRANT cliente  
-
-## Veredito
-
-**NO-GO RevenueCat** até Advisor re-export + (desejável) E2E + O7/webhook + O1/O8/O9/M11 conforme matriz acima.
+- Re-APPLY/ROLLBACK A–D sem regressão VERIFY  
+- Merge sem `SIM` explícito  
+- Ativar webhook/cobrança **prod** antes dos critérios FASE 2  
+- Desligar RLS deny-all  

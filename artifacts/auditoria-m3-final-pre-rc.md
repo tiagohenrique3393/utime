@@ -15,7 +15,7 @@
 | **D** `settle_challenge_contracts` | **APPLIED** 17h34 | T01–T03 **3 PASS** | **Não** |
 | **B+C+D** | — | **11 PASS / 1 WARN / 0 FAIL** | — |
 
-**GO RevenueCat?** → **NO-GO** (ver §14). Hardening M3 A–D **não** basta sozinho.
+**Parecer trifásico:** ver **§14** — **FASE 1 = GO** para **iniciar** integração RC · FASE 2/3 critérios separados (não confundir).
 
 **Advisor (último paste owner 2026-12-09):** 0 errors · **38** warnings · **9** suggestions.  
 **Delta esperado pós B/C/D:** ~**3** fewer *function executable / privilege* exposures (close + friends×? + settle) — Advisor lint `function_search_path_mutable` / DEFINER **permanece** (~35); leaked_password + 9 RLS deny-all **permanecem**.  
@@ -182,14 +182,15 @@
 
 ---
 
-## 0. GO/NO-GO RevenueCat + status M3
+## 0. Status M3 + mapa de fases (não misturar)
 
 | Decisão | Valor |
 |---|---|
-| **GO RevenueCat integração?** | **NO-GO** |
-| Motivo | A–D harden **feitos**; restam **Advisor re-export**, **E2E auth BLOCKED**, **M10 webhook RC off**, **M7–M9/M11 jurídicos/lojas**, leaked Free |
-| **M3 status** | **PASS estrutural A–D** · residual **Advisor confirm** + leaked INFO |
-| Segurança real ≠ zero Advisor | Esperado ~35 DEFINER/search_path + leaked + 9 RLS; **não** zerar Advisor |)
+| **FASE 1 — iniciar integração RC?** | **GO** (ver §14) |
+| **FASE 2 — validar RC (compra/restore/webhook)?** | Critérios **durante** a integração — ainda **não PASS** (esperado) |
+| **FASE 3 — publicar Apple/Google?** | **NO-GO** até legal/lojas/RC live |
+| **M3 status** | **PASS estrutural A–D** · Advisor re-export **PENDENTE** (não bloqueia FASE 1) |
+| Segurança ≠ zero Advisor | Esperado ~35 DEFINER/search_path + leaked + 9 RLS |)
 
 ---
 
@@ -365,15 +366,15 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 |---|---|---|
 | **M1** | Inventário R01–R10 | **PASS** / VALIDADO |
 | **M2** | Desafios 7/14/21/28 + legado 30 | **PASS** (owner D01–D06) |
-| **M3** | Segurança Supabase | **PASS A–D estrutural** · residual **Advisor re-export** + leaked INFO |
-| **M4** | Vitalícios Tiago & Francine | **PASS** — preservado; B/C/D não tocam `protect_profile_plan` / allowlist |
-| **M5** | Validação funcional | **PASS** unitário (tsc/lint/test) · smoke = checklist owner · E2E **BLOCKED** (`UTIME_E2E_*` ausente) |
-| **M6** | Suporte FAQ / mailto | **PASS** código / **PENDING** confirmação caixa |
-| **M7** | Legal termos/privacidade | **PASS** draft / **BLOCKED** O1 (dados civis) |
-| **M8** | Versões definitivas O9 | **BLOCKED** até O1 |
-| **M9** | O8 PF / Apple / Data Safety | **PENDING** jurídico |
-| **M10** | RevenueCat comercial | **BLOCKED** — prep-only; webhook **off**; sem GO integração |
-| **M11** | Contas/contratos lojas | **BLOCKED**/externo |
+| **M3** | Segurança Supabase | **PASS A–D** · Advisor re-export **PENDING_INTERNAL** (owner paste) |
+| **M4** | Vitalícios Tiago & Francine | **PASS** — preservado |
+| **M5** | Validação funcional | **PASS** unitário · E2E auth **PENDING_INTERNAL** (secrets owner) — não bloqueia FASE 1 |
+| **M6** | Suporte FAQ / mailto | **PASS** código (`suporte.tsx` / FAQ / mailto) · **PENDING_INTERNAL** confirmação inbox owner |
+| **M7** | Legal termos/privacidade | **PASS** draft código · **BLOCKED_EXTERNAL** O1 (dados civis) — gate **FASE 3** |
+| **M8** | Versões definitivas O9 | **BLOCKED_EXTERNAL** até O1 — gate **FASE 3** |
+| **M9** | O8 PF / Apple / Data Safety | **BLOCKED_EXTERNAL** jurídico — gate **FASE 3** |
+| **M10** | RevenueCat | **PASS prep** (`revenuecat-prep` + SQL webhook prep) · integração live = **trabalho FASE 1→2** (não é bloqueio para *começar*) |
+| **M11** | Contas/contratos lojas | **BLOCKED_EXTERNAL** — gate **FASE 3** |
 | **M12** | Backfill legal metadata | **N/A** (R06=0) |
 
 ---
@@ -446,49 +447,114 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | 9 | Leaked password? | **PENDING/INFO Free** — mitigações documentadas; **não** implementado HIBP cliente; sem Pro. |
 | 10 | Free/Premium/lifetime no código? | **PASS** revalidação unitária; lifetime não revoga; E2E BLOCKED. |
 | 11 | tsc / lint / test / CF / smoke? | **PASS** / **PASS** / **PASS** (52+57). CF prod **SUCCESS**. `utime.app.br` **200**. E2E BLOCKED. |
-| 12 | GO ou NO-GO RevenueCat? | **NO-GO** — A–D OK; faltam Advisor re-export, E2E, M10 webhook/RC, O1/O7–O9/M11. |
+| 12 | GO iniciar RC (FASE 1)? | **GO** — A–D + tip + testes; RC não integrado ≠ bloqueio de start. FASE 3 lojas = NO-GO. |
 | 13 | B / C / D? | Todos **APPLIED+VALIDATED**. Não reaplicar. |
 | 14 | Amigos / settle pós harden? | Sem EXECUTE cliente; DEFINER + cron OK; E2E **BLOCKED**. |
 | 15 | Tip sync? | Canônicos sem re-GRANT; `APPLY-PROD-m3-bcd-hardening-SYNC.sql` aditivo. |
 
 ---
 
-## 14. Veredito definitivo pré-RevenueCat
+## 14. Pareceres trifásicos (obrigatório)
 
-### NO-GO RevenueCat (honesto)
+### FASE 1 — **GO** para **INICIAR** integração RevenueCat
 
-A–D **não** equivalem a GO comercial. Gates restantes:
-
-| Gate | Status | Para GO |
+| Critério | Evidência | Bloqueia START? |
 |---|---|---|
-| M3 A–D harden | **PASS** prod VERIFY | — |
-| Advisor re-export | **PENDENTE** | Owner cola totais pós-B/C/D |
-| E2E auth Free | **BLOCKED** (`UTIME_E2E_*`) | Secrets + `npm run e2e:auth` |
-| M10 RC webhook / produtos | **BLOCKED** webhook off | O7 + auth webhook |
-| M7–M9 legal/store | **BLOCKED/PENDING** | O1 / O8 / O9 |
-| M11 lojas | **BLOCKED** | Contas/contratos |
-| Leaked password | **INFO Free** | Mitigações / Pro opcional |
+| M3 A–D harden prod | VERIFY 11 PASS / 1 WARN / 0 FAIL | **Não** — **PASS** |
+| Tip sync sem re-GRANT | PR #66 `953b232` | **Não** — merge recomendado (SIM owner) |
+| Testes alcançáveis | tsc/lint/52+58 PASS | **Não** |
+| Lifetime preservado | `revenuecat-prep` / `protect_profile_plan` | **Não** |
+| RC ainda não integrado | Prep stubs intencionais | **Não** — *é o trabalho desta fase* |
+| Advisor re-export | PENDENTE paste | **Não** (desejável em paralelo) |
+| E2E `UTIME_E2E_*` | exit 2 sem secrets | **Não** (desejável; não impede coding RC) |
+| Leaked Free | INFO residual | **Não** |
+| Legal O1 / lojas | Externos | **Não** para *start* (são FASE 3) |
 
-**Preservado:** lifetime Tiago & Francine · visual Barlow/Manrope · math/durações · sem feature/layout/calc nesta run.  
-**Agente:** **0 APPLY / 0 ROLLBACK** prod.
+**Veredito FASE 1: GO.** Pode começar SDK Purchases / offerings / restore stubs→reais / webhook autenticado em sandbox.  
+**Não** ativar cobrança prod nem webhook prod sem critérios FASE 2.
 
-### Apêndice — Advisor / RLS / password / cron
+### FASE 2 — Validação da integração RC (durante/após o trabalho)
 
-**Advisor esperado pós B/C/D (sem paste novo):**  
-- Removidos ~3 avisos de superfície EXECUTE cliente (B close, C friends, D settle) se Advisor os listava como grant/exposure.  
-- Restam: ~37→~34–35 `function_search_path_mutable`/DEFINER lints (intencionais SAFE/ACCEPTED) + **1** `auth_leaked_password_protection` + **9** `rls_enabled_no_policy`.  
-- Listing avatars: já ausente (Dashboard).
+Critérios para **PASS FASE 2** (ainda não atingidos — esperado):
 
-**9 RLS deny-all (ACCEPTED):**  
-`account_exit_survey`, `circle_closures`, `circle_events`, `circle_memberships`, `circle_personal_habits`, `circle_results`, `circle_setup`, `revenuecat_webhook_events`, `utime_schema_migrations` — RLS on · 0 policies · escrita via DEFINER/service_role. VERIFY: `VERIFY-PROD-rls-nine-deny-all-READ-ONLY.sql`.
+1. Compra sandbox Premium anual (`utime_premium_annual` / entitlement `premium`) eleva acesso server-side.  
+2. Restore recupera status na mesma conta UUID.  
+3. Cancel/expire comercial **não** remove vitalício Tiago/Francine.  
+4. Webhook autenticado + idempotência + sandbox≠prod (`shouldApplySubscriptionGrant`).  
+5. Free cliente **nunca** self-grant (`clientMayGrantPremium === false`).  
+6. Smoke E2E desejável com conta Free descartável + conta Premium sandbox.
 
-**Leaked password:** Free **sem** toggle HIBP nativo → **não FIXED**. Mitigações: min length ≥8 Dashboard; MFA opcional; Pro para proteção nativa. **Não** reivindicar implemented HIBP cliente.
+### FASE 3 — **NO-GO** publicação Apple/Google (até gates)
 
-**Cron (repo):**  
-- `circle-close-brasilia` `0 3 * * *` + retry `5 3` → `circle_close_elapsed()` (`circle.sql`)  
-- `settle-challenge-contracts` `5 * * * *` → `settle_challenge_contracts()` (`desafios.sql`)  
-- `auth.uid()` null → path ilimitado/global intencional. Confirmar no Dashboard Cron se ACL bloquear SELECT.
+| Gate | Status |
+|---|---|
+| O1 dados legais em termos/privacidade | **BLOCKED_EXTERNAL** |
+| O9 versões definitivas | **BLOCKED_EXTERNAL** |
+| O8 PF / health / Data Safety | **BLOCKED_EXTERNAL** |
+| Contas/contratos lojas (M11) | **BLOCKED_EXTERNAL** |
+| FASE 2 RC live/sandbox validado | Pendente execução |
+| Advisor re-export + leaked aceito residual | PENDING_INTERNAL / INFO |
 
-**E2E:** **BLOCKED** — `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` ausentes. Sem inventar credenciais.
+**Veredito FASE 3 hoje: NO-GO** store submit.
 
-**Cálculos:** testes locais + `circle_day_points` / desafios 7/14/21/28+30 intactos no tip — sem mudança de fórmula nesta run.
+---
+
+### Pendências reais **pré-RC / FASE 1** apenas
+
+| # | Ação owner | Bloqueia START RC? |
+|---|---|---|
+| 1 | **SIM merge #66** (sync tip) | Não obrigatório p/ coding, **recomendado** antes de mais SQL tip |
+| 2 | Re-export Security Advisor (colar totais) | Não |
+| 3 | (Opcional) provisionar `UTIME_E2E_FREE_EMAIL`/`PASSWORD` + `npm run e2e:auth` | Não |
+| 4 | Smoke manual Premium board/amigos/desafios | Não |
+| — | ~~“RC não integrado”~~ | **Não é pendência** — é o escopo FASE 1 |
+
+### CI PR #66 + parecer merge (técnico)
+
+| Item | Valor |
+|---|---|
+| PR | https://github.com/tiagohenrique3393/utime/pull/66 |
+| Head | `953b232` · `cursor/m3-bcd-repo-sync-7c64` → `main` |
+| Checks | **Workers Builds: utime = SUCCESS** (`024011c6-…`) — 1/1 |
+| MERGEABLE | **clean** |
+| Diff | Docs + SQL tip sync (REVOKE/corpo B) + teste SYNC; **sem** UI/math/lifetime |
+| CF impacto | Preview build OK; **prod** só após merge; SQL **não** auto-aplica |
+| Parecer | **SEGURO para merge com SIM owner** — alinha tip ao prod harden; reduz risco de re-GRANT legado |
+
+**Agente: 0 merge / 0 APPLY.**
+
+### Advisor (pedido owner)
+
+Sem paste novo → **não** reivindicar verificado ao vivo.  
+Último conhecido: **0 / 38 / 9**. Esperado pós B/C/D: ~3 fewer executable-surface; restam search_path/DEFINER + leaked + 9 RLS deny-all.  
+**Pedido:** Dashboard → Security Advisor → export/colar totais + lista residual.
+
+### E2E blocker + setup (sem secrets)
+
+| | |
+|---|---|
+| Script | `npm run e2e:auth` → `scripts/e2e-auth-smoke.mjs` |
+| Vars **obrigatórias** | `UTIME_E2E_FREE_EMAIL` · `UTIME_E2E_FREE_PASSWORD` |
+| Vars opcionais | `EXPO_PUBLIC_SUPABASE_URL` · `EXPO_PUBLIC_SUPABASE_ANON_KEY` |
+| Exit sem vars | **2** (BLOCKED) — observado neste ambiente |
+| Conta | Free **descartável** — **nunca** Tiago/Francine |
+| Setup | Criar user Free no Auth → export vars no shell/CI secrets → `npm run e2e:auth` |
+| Cloud secrets API | list-available-secrets **indisponível** nesta run |
+
+### Leaked password (Free) — FASE 1
+
+| | |
+|---|---|
+| Limitação | Plano Free Auth **sem** toggle HIBP nativo |
+| Mitigações | Documentar min length Dashboard; MFA opcional; Pro = proteção nativa |
+| Residual | Contas com senha vazada possível até Pro/HIBP |
+| Bloqueia FASE 1 START RC? | **Não** |
+| Bloqueia FASE 3? | Aceitar residual ou upgrade Pro — decisão owner |
+
+### Apêndice — RLS / cron / testes
+
+**9 RLS deny-all ACCEPTED:** `account_exit_survey`, `circle_closures`, `circle_events`, `circle_memberships`, `circle_personal_habits`, `circle_results`, `circle_setup`, `revenuecat_webhook_events`, `utime_schema_migrations`.
+
+**Cron tip:** `circle-close-brasilia`(+retry) · `settle-challenge-contracts` · `auth.uid()` null OK.
+
+**Testes esta run:** `tsc` 0 · `expo lint` 0 · `npm test` 52+58 PASS · `e2e:auth` exit 2.
