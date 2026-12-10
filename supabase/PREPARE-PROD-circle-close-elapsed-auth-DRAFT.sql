@@ -6,10 +6,15 @@
 -- via RPC direta (PostgREST), mesmo Free.
 --
 -- Callers legítimos (código):
---   * circle_board / circle_rank_as_of / circle_trajectory (SECURITY DEFINER)
---     → já fazem utime_require_premium + set_config('utime.close_limit','2')
---     → client NUNCA chama circle_close_elapsed (grep src: só via board/etc.)
---   * pg_cron / SQL Editor (auth.uid() null) → fechamento ilimitado intencional
+--   * circle_board / circle_trajectory (SECURITY DEFINER)
+--     → utime_require_premium + set_config('utime.close_limit','2')
+--       + perform circle_close_elapsed()
+--   * circle_rank_as_of (SECURITY DEFINER + premium) — helper de leitura/rank;
+--     NÃO chama close nem seta close_limit (B05 VERIFY = WARN esperado / aceitável;
+--     close já ocorreu em board/trajectory ou via cron)
+--   * client NUNCA chama circle_close_elapsed (src: só board/trajectory)
+--   * pg_cron circle-close-brasilia(+retry) / SQL Editor (auth.uid() null)
+--     → fechamento ilimitado intencional
 --
 -- Mudança mínima compatível com ranking semana/mês/ano:
 --   1) REVOKE EXECUTE de authenticated/anon/public (bloqueia RPC direta)

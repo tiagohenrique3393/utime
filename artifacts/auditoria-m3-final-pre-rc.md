@@ -3,14 +3,50 @@
 **Repo:** `tiagohenrique3393/utime`  
 **`origin/main` tip:** `dd9e39a` (**merge PR #64** em `edc43dd`)  
 **PR #64:** MERGED 2026-12-10T19:32:25Z — head autorizado `edc43dd6527eaa21119cbbf83497891c0ebc11d6` (sem commits além do tip revisado)  
-**Follow-up docs:** `cursor/auditoria-m3-pos-64-2a44` (só relatório pós-merge; sem APPLY)  
+**Follow-up docs:** `cursor/auditoria-m3-pos-64-2a44` / PR **#65** (só relatório + tip SQL DRAFT/VERIFY; sem APPLY)  
 **Modo:** sync repo + VERIFY/PREPARE/docs. **Zero** APPLY prod nesta rodada. **Zero** RevenueCat. **Zero** mudança visual / regra de negócio.
 
 **Advisor prod (owner 2026-12-09):** **0 errors · 38 warnings · 9 info/suggestions**  
-(antes: 0/39/9 — saiu `public_bucket_allows_listing` via Dashboard rewrite; **não** via nosso APPLY A.)  
+    (antes: 0/39/9 — saiu `public_bucket_allows_listing` via Dashboard rewrite; **não** via nosso APPLY A.)  
 **Re-export pós-merge:** **PENDENTE owner** — agente **não** consegue abrir Security Advisor; **não inventar** números.
 
-**CI / CF pós-merge (`dd9e39a`):** Cloudflare Workers Builds **SUCCESS** (`production/builds/36a2be04-…`). `wrangler.toml` = `npx expo export --platform web` apenas — **CF não executa SQL / migrate**. Sem `.github/workflows`. Smoke `https://utime.app.br/` → **HTTP 200** (shell Expo/`#root`).
+**CI / CF pós-merge (`dd9e39a`):** Cloudflare Workers Builds **SUCCESS** — check `Workers Builds: utime`, conclusion `success`, build `36a2be04-5900-4b90-8fd1-0313f91b2224`, head_sha `dd9e39a9ff98ed6d0464879de2b4ec75dca1d226` (completed 2026-12-10T19:35:17Z). `wrangler.toml` = `npx expo export --platform web` apenas — **CF não executa SQL / migrate**. Sem `.github/workflows`. Smoke `https://utime.app.br/` → **HTTP 200** + `server: cloudflare` + shell Expo/`#root` (reconfirmado 2026-12-10).
+
+---
+
+## VERIFY BEFORE pastes (owner prod) — 2026-12-10
+
+**Total:** 14 PASS · 5 WARN · 0 FAIL — **GO para pedir SIM B** (C/D só após B validado).
+
+### Pacote B — `circle_close_elapsed`
+
+| Row | Owner | Esperado tip | Nota |
+|---|---|---|---|
+| B00 | PASS | PASS | função presente |
+| B01 | PASS | PASS | anon/public sem EXECUTE |
+| B02 | **WARN** | **WARN** | `auth_exec=true` — motivo do APPLY B |
+| B03 | **WARN** | **WARN** | corpo sem gate auth/premium/default limit — motivo do APPLY B |
+| B04 | PASS | PASS | board chama close + close_limit (+ premium) |
+| B05 | **WARN** | **WARN aceitável** (ver §4.1.1) | rank **não** chama close — design tip |
+| B06 | PASS | PASS | trajectory chama close + close_limit |
+| B07 | PASS | PASS/INFO | cron schema/job visível; jobs `circle-close-brasilia`(+retry) no SQL |
+
+### Pacote C — `circle_are_friends_as_of`
+
+| Row | Owner | Esperado tip |
+|---|---|---|
+| C00, C01, C03, C04 | PASS | PASS |
+| C02 | **WARN** | **WARN** (`auth_exec` — motivo APPLY C) |
+
+### Pacote D — `settle_challenge_contracts`
+
+| Row | Owner | Esperado tip |
+|---|---|---|
+| D00, D01, D03, D04, D05 | PASS | PASS |
+| D02 | **WARN** | **WARN** (`auth_exec` — motivo APPLY D) |
+
+**Checklist curto esperado (doc pré-paste):** B02/B03 WARN + C02 WARN + D02 WARN.  
+**Extra observado:** B05 WARN — **não bloqueia** SIM B (deep dive abaixo).
 
 ---
 
@@ -116,13 +152,28 @@ Ordem: **B → C → D**. Independentes após merge #64 (ou docs-only em paralel
 | VERIFY AFTER | `supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql` |
 | ROLLBACK | `supabase/ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql` |
 
-**Deps validadas (repo + VERIFY B04–B06 / C04–C06):**
-- `circle_board` / `circle_rank_as_of` / `circle_trajectory` (DEFINER): `set_config('utime.close_limit','2')` + `perform circle_close_elapsed()` — sem RPC cliente
-- Cron: `circle-close-brasilia` (+ retry) em `circle.sql` — `auth.uid()` null → sem limite (intencional)
+**Deps validadas (repo + VERIFY B04–B06 + owner paste):**
+- `circle_board` / `circle_trajectory` (DEFINER): `set_config('utime.close_limit','2')` + `perform circle_close_elapsed()` — RPCs cliente em `src/lib/circle-api.ts`
+- `circle_rank_as_of` (DEFINER + `utime_require_premium`): **helper** de leitura/rank; **não** chama close nem seta `close_limit` (tip CONSOLIDATED / PART B / ranking-habits)
+- Cron: `circle-close-brasilia` + `circle-close-brasilia-retry` em `circle.sql` (`0 3` / `5 3` → `select public.circle_close_elapsed()`) — `auth.uid()` null → sem limite (intencional)
 - Gate DRAFT: authenticated → Premium + default limit 2; REVOKE EXECUTE cliente
-- `src/`: **zero** `rpc('circle_close_elapsed')`
+- `src/`: **zero** `rpc('circle_close_elapsed')` / **zero** `rpc('circle_rank_as_of')` (só board/trajectory)
 
-**Pré-APPLY esperado:** B02/B03 = **WARN**. Se já PASS → não re-APPLY.
+**Pré-APPLY esperado:** B02/B03 = **WARN** (bloqueantes do fix). B05 = **WARN aceitável**. Se B02+B03 já PASS → não re-APPLY.
+
+#### 4.1.1 B05 deep dive (`rank_deps`)
+
+VERIFY B05 PASS exige `circle_rank_as_of` com **ambas**: substring `circle_close_elapsed` **e** `utime.close_limit`.  
+Grep tip (`APPLY-PROD-circle-friends-as-of-CONSOLIDATED.sql` corpo `circle_rank_as_of`): **false / false**. Função existe (não INFO), tem premium+DEFINER, mas close fica em **board/trajectory** (B04/B06 PASS no paste) + **cron**.
+
+| Pergunta | Resposta |
+|---|---|
+| Rank ausente? | Não — se ausente seria INFO; WARN = presente sem close deps |
+| Rank deveria chamar close? | Não no tip — close antes via board/traj/cron; rank lê results/events |
+| B05 bloqueia APPLY B? | **Não** — paths de fechamento cobertos (B04+B06+B07) |
+| Pós-APPLY B C05? | Continuará WARN (mesmo design); OK |
+
+**Owners / DEFINER / cron (repo):** `circle_close_elapsed` SECURITY DEFINER `search_path=''`; board/rank/traj DEFINER; cron jobs só `circle_close_elapsed` sem GUC (ilimitado). APPLY B não mexe em board/rank/traj/cron schedules.
 
 ### 4.2 Pacote C — `circle_are_friends_as_of` (2 overloads)
 
@@ -249,10 +300,10 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 1. ~~Merge PR #64~~ → **feito** (`dd9e39a`); CF prod SUCCESS; smoke 200.
 2. Colar **VERIFY-POST avatars** → P01–P05 PASS (confirma Dashboard ACCEPTED).
-3. Colar **VERIFY-BEFORE B** → esperar WARN em B02/B03; deps B04–B06 OK → paste → aguardar **SIM B**.
-4. Autorizar **APPLY B** com `sim` → colar VERIFY-AFTER B → smoke board Premium.
-5. Colar **VERIFY-BEFORE C** → **SIM C** → APPLY C → VERIFY-AFTER C → smoke amigos/search.
-6. Colar **VERIFY-BEFORE D** → **SIM D** → APPLY D → VERIFY-AFTER D → smoke desafios.
+3. ~~Colar **VERIFY-BEFORE B/C/D**~~ → **feito** (14 PASS · 5 WARN · 0 FAIL). B02/B03/B05 + C02 + D02 = WARN; B05 aceitável.
+4. **Pedir SIM B agora** → APPLY `PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` → VERIFY-AFTER B → smoke board Premium. **C/D aguardam** validação B.
+5. Após B OK: **SIM C** → APPLY C → VERIFY-AFTER C → smoke amigos/search.
+6. Após C OK: **SIM D** → APPLY D → VERIFY-AFTER D → smoke desafios.
 7. Colar **VERIFY RLS nine** → 9× PASS deny-all.
 8. **Re-export Advisor** no Dashboard (agente não roda) — listing deve continuar ausente.
 9. Decisão leaked / Pro (opcional).
@@ -280,7 +331,7 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 | 1 | PR #64 é seguro para merge (docs/sync)? | **Sim — MERGED** sob auth owner; tip `edc43dd`; só docs/SQL DRAFT/VERIFY/avatars sync; CF não migra DB. |
 | 2 | Cloudflare / CI aplica SQL em prod? | **Não.** `wrangler.toml` → `expo export --platform web`; sem workflows migrate. Pós-merge CF **SUCCESS**. |
 | 3 | Avatars: estado prod? | **ACCEPTED** — `avatars_public_read` authenticated+folder; Advisor listing removido; VERIFY por QUAL; sem ALTER POLICY SQL (42501). |
-| 4 | Pacote B pronto? | **Sim** — VERIFY BEFORE + APPLY + VERIFY AFTER + ROLLBACK; deps board/rank/trajectory/cron documentadas; **não aplicado** — aguarda paste + **SIM B**. |
+| 4 | Pacote B pronto? | **Sim** — VERIFY BEFORE **pasted** (B02/B03 WARN + B05 WARN aceitável; B04/B06 PASS); APPLY+AFTER+ROLLBACK tip; **não aplicado** — aguarda **SIM B** apenas. |
 | 5 | Pacote C pronto? | **Sim** — ambos overloads; REVOKE-only; **não aplicado** — aguarda **SIM C**. |
 | 6 | Pacote D pronto? | **Sim** — REVOKE-only; settle interno + cron preservados; **não aplicado** — aguarda **SIM D**. |
 | 7 | 9 RLS sem policy? | **ACCEPTED WITH JUSTIFICATION** cada uma (deny-all + DEFINER/REVOKE); VERIFY RO novo; sem policies inventadas. |
@@ -298,4 +349,19 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 - B/C/D **DRAFT ready ≠ fixed em prod**.
 - FIXED avatars exige: (1) prod harden ✓ (2) VERIFY por QUAL ✓ (3) fontes SQL sem broad ✓.
 - M3 **não** fecha até B/C/D aplicados **ou** ACCEPTED WITH JUSTIFICATION explícita do owner com risco residual aceito.
-- Pós-merge #64: **0 APPLY**; **0 secrets**; merge docs-only feito; próximo passo = paste VERIFY-BEFORE B → **SIM B**.
+- Pós-merge #64: **0 APPLY**; **0 secrets**; merge docs-only feito; VERIFY BEFORE B/C/D pasted; próximo passo = **SIM B** → APPLY B → VERIFY AFTER B. C/D só depois.
+- B05 WARN = design tip (`circle_rank_as_of` sem close); **não** regressão; board+traj+cron cobrem fechamento.
+
+---
+
+## Pedido owner — **SIM B** apenas
+
+Com pastes alinhados (0 FAIL) e B04/B06/B07 OK, autorizar **somente** pacote B:
+
+1. Colar `supabase/PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` no SQL Editor prod.
+2. Colar `supabase/VERIFY-POST-APPLY-circle-close-elapsed-auth-READ-ONLY.sql` — esperar C01–C04 PASS (C05 rank pode ficar WARN).
+3. Smoke Premium: board semana/mês/ano.
+4. Se precisar reverter: `supabase/ROLLBACK-PREPARE-circle-close-elapsed-auth-DRAFT.sql`.
+
+**Preserva:** ranking/pódios/trophies/friends/challenges/data/lifetime/math/visual — APPLY B só REVOKE EXECUTE cliente + gate premium/limit no corpo de `circle_close_elapsed`; cron ilimitado mantido.  
+**Não** aplicar C/D nesta autorização.

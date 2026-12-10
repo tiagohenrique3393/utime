@@ -4,10 +4,11 @@
 -- NÃO altera dados / funções. Sem GRANT/REVOKE/DROP/ALTER/DELETE.
 --
 -- Estado esperado HOJE (prod pré-APPLY B):
---   * função presente; authenticated TEM EXECUTE → B0x_auth_exec = WARN (motivo do fix)
---   * corpo SEM gate auth.uid/premium (ainda) → WARN
---   * board / rank_as_of / trajectory DEFINER setam utime.close_limit e chamam close
---   * cron (se visível) ainda referencia circle_close_elapsed
+--   * função presente; authenticated TEM EXECUTE → B02 = WARN (motivo do fix)
+--   * corpo SEM gate auth.uid/premium (ainda) → B03 = WARN
+--   * board / trajectory DEFINER setam utime.close_limit e chamam close → B04/B06 PASS
+--   * rank_as_of DEFINER+premium NÃO chama close (helper) → B05 WARN aceitável
+--   * cron (se visível) ainda referencia circle_close_elapsed → B07
 -- Se B02 já PASS (auth_exec=false) e B03 PASS (gate no corpo) → NÃO re-APPLY B.
 
 with
