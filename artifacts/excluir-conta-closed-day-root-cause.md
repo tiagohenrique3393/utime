@@ -30,7 +30,15 @@ Visual / JWT fresco / caminho sem EXCLUIR / Google **não** são a causa deste e
 
 ## Owner — ordem (só com SIM)
 
-1. `VERIFY-BEFORE-PROD-delete-account-closed-day-READ-ONLY.sql`
-2. Se V03/V04 = bug presente: `APPLY-PROD-delete-account-closed-day.sql`
-3. `VERIFY-AFTER-PROD-delete-account-closed-day-READ-ONLY.sql`
-4. Retestar exclusão com conta Free disposable (nunca vitalícia)
+1. Colar `VERIFY-BEFORE-PROD-delete-account-closed-day-READ-ONLY.sql` (1 tabela V01–V05) e enviar **todas** as linhas.
+2. Esperado antes do fix: V01/V02 PASS · V03/V04 WARN · V05 PASS.
+3. Responder **`SIM APPLY`** → só então `APPLY-PROD-delete-account-closed-day.sql`.
+4. `VERIFY-AFTER-PROD-delete-account-closed-day-READ-ONLY.sql` (A01–A07 PASS).
+5. Retestar exclusão com conta Free disposable (nunca vitalícia).
+
+### Evidência VERIFY parcial (owner)
+
+| ID | Status |
+|---|---|
+| V01–V04 | **PENDING** (query antiga mostrou só a última SELECT) |
+| V05 | **PASS** (`true`) |

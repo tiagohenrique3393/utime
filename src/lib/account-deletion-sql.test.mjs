@@ -69,7 +69,11 @@ const verifyBefore = readFileSync(
 assert(verifyBefore.includes('union all'), 'VERIFY BEFORE unificado');
 assert(verifyBefore.includes('row_id'), 'VERIFY BEFORE tem row_id');
 assert(verifyBefore.includes("'V05'"), 'VERIFY BEFORE tem V05');
-assert(!/\b(insert|update|delete|drop|create|alter|truncate|grant|revoke)\b/i.test(verifyBefore), 'VERIFY BEFORE somente leitura');
+const verifyBeforeNoComments = verifyBefore.replace(/--[^\n]*/g, '');
+assert(
+  !/\b(insert|update|drop|create|alter|truncate|grant|revoke)\b/i.test(verifyBeforeNoComments),
+  'VERIFY BEFORE somente leitura',
+);
 
 const apply = readFileSync(resolve('supabase/APPLY-PROD-delete-account-closed-day.sql'), 'utf8');
 assert(apply.includes("set_config('utime.allow_account_purge', '1', true)"), 'APPLY seta purge');

@@ -2,86 +2,81 @@
 
 **Branch:** `cursor/excluir-conta-definitiva-7c64`  
 **Base:** `main` @ `ef1d09a`  
-**Data:** 2026-12-11
+**PR:** https://github.com/tiagohenrique3393/utime/pull/69  
+**Data:** 2026-12-11  
+**Visual:** APPROVED — zero mudança UI/layout/font/cor/copy neste passo.
 
-## Causa raiz
+## §18 Matriz PASS / PENDING / BLOCKED
 
-A falha “Confirme sua identidade novamente. Nenhum arquivo foi removido e sua conta permanece.” vinha do **fluxo cliente**, não do RPC `delete_own_account`.
+| Item | Status | Evidência |
+|---|---|---|
+| UI / fidelidade visual | **PASS** | Owner APPROVED |
+| SuccessStep copy | **PASS** | CONTA EXCLUÍDA + body canônico |
+| Cliente JWT fresco / sem EXCLUIR no fluxo normal | **PASS** | código + testes |
+| Cliente mapeia `closed day` | **PASS** | `deletionOutcome` → `closed_day` |
+| Canônicos `delete-account.sql` + `constancy-day-lock.sql` c/ purge | **PASS** | repo tip |
+| Charts APPLY não reintroduz bug (purge set_config) | **PASS** | repo tip |
+| VERIFY-BEFORE unificado V01–V05 | **PASS** | repo tip |
+| APPLY / VERIFY-AFTER / ROLLBACK drafts | **PASS** | repo tip |
+| V01 triggers habit_day_logs | **PENDING** | owner cola query unificada |
+| V02 triggers hydration_days | **PENDING** | owner cola query unificada |
+| V03 reject sem purge | **PENDING** (esperado WARN) | owner cola query unificada |
+| V04 delete_own_account sem purge | **PENDING** (esperado WARN) | owner cola query unificada |
+| V05 delete apaga habit_day_logs | **PASS** | owner: true |
+| APPLY em produção | **BLOCKED** | aguarda VERIFY + `SIM APPLY` |
+| Exclusão real disposable pós-APPLY | **BLOCKED** | sem APPLY ainda |
+| E2E `UTIME_E2E_*` | **BLOCKED** | secrets ausentes |
+| Conta do teste falho do owner | **LIKELY EXISTS** | transação abortada |
+| Merge PR #69 | **NÃO** | owner |
+| RevenueCat / A-B-C-D / ROLLBACK | **N/A** | fora de escopo |
 
-1. O backend exige JWT com `iat` ≤ 10 minutos (`auth required` / `28000`) — correto e mantido.
-2. O app **forçava** no caminho normal: digitar `EXCLUIR` + senha permanente **ou** “Confirmar com Google” (`googleFresh` + `last_sign_in_at` ≤ 5 min), mesmo com sessão já autenticada e JWT renovável.
-3. `assertFreshOwnSession` / RPC `denied` geravam a mensagem de identidade; o caminho normal raramente chegava a usar só o JWT fresco + `refreshSession`.
+**Não declarar exclusão real PASS** sem APPLY + reteste disposable.
 
-**Correção:** caminho normal = sessão autenticada + JWT fresco (getSession → refresh se preciso) → limpa avatars → `delete_own_account`. Reauth (senha/Google) só quando a sessão **não** satisfaz o requisito — UX excepcional, clara.
+## Causa raiz (SIM falhou)
 
-Sem enfraquecer: `auth.uid()`, JWT 10 min, RLS, storage próprio, SECURITY DEFINER, sem `service_role` no frontend. Sem SQL APPLY em prod.
+Mensagem: “Não foi possível confirmar a exclusão…” = unknown/failed.
 
-## Fluxo UI (referência oficial)
+1. `delete_own_account` apaga **todo** `habit_day_logs` / `hydration_days`.
+2. Triggers `*_closed_day` → `utime_reject_closed_day` → `raise exception 'closed day'` se dia ≠ hoje.
+3. Transação aborta → conta permanece.
+4. Comprovado por código + **V05 PASS** (função ainda deleta habit_day_logs). V01–V04 PENDING até paste unificado; causa **mantém-se**.
 
-Perfil → Excluir conta → motivo opcional → **EXCLUIR MINHA CONTA** → modal **VOCÊ TEM CERTEZA?** → **NÃO** (fecha, mantém motivo) | **SIM** (exclui) → **CONTA EXCLUÍDA** → **VOLTAR AO INÍCIO** (limpa sessão/cache; bloqueia retorno ao fluxo).
+## Correção (repo — NÃO APPLY sem SIM)
 
-Removido: digitar EXCLUIR, senha permanente, Google obrigatório, confirmação de e-mail mandatória, passos duplicados.
-
-Mantido: seletor **QUAL O MOTIVO DA SUA SAÍDA?** (motivos existentes + Prefiro não informar + Outro opcional). Motivo/comentário **não** bloqueiam exclusão.
-
-## Arquivos
-
-| Arquivo | Mudança |
+| Arquivo | Papel |
 |---|---|
-| `src/app/excluir-conta.tsx` | UI fidelidade + modal + sucesso + preview gated |
-| `src/lib/account-deletion-api.ts` | delete session-first; reauth excepcional; mensagens denied |
-| `src/lib/account-deletion.test.ts` | asserts denied/unavailable |
-| `artifacts/excluir-*.png` | evidências visuais |
-| `artifacts/excluir-conta-definitiva-report.md` | este relatório |
+| `supabase/constancy-day-lock.sql` | trigger permite DELETE se `utime.allow_account_purge=1` |
+| `supabase/delete-account.sql` | `set_config` no início dos deletes |
+| `APPLY-PROD-delete-account-closed-day.sql` | APPLY tip-ready |
+| `VERIFY-BEFORE-...` (UNION ALL V01–V05) | VERIFY before |
+| `VERIFY-AFTER-...` (UNION ALL A01–A07) | VERIFY after |
+| `ROLLBACK-PROD-...` | rollback tip-ready (não executar) |
+| `account-deletion.ts` + api | mapeia closed day (sem mudar visual) |
 
-SQL / Premium R$139,90 / vitalícios / RevenueCat / outras features: **não alterados**.
+## Preview / prod
 
-## Evidências
+Preview Cloudflare usa Supabase prod (`svsxqpejzqejcvlshost`). Exclusão no preview = dados reais. **Só Free disposable. Nunca vitalícios.**
 
-### v1 (antes do polish)
-- `excluir_tela_completa.png`, `excluir_modal.png`, `excluir_sucesso.png`, `excluir_publica.png`
-
-### v2 (fidelidade vs referência — soft glow)
-- `excluir_v2_tela.png` — atmosfera suave + card ouro + motivo secundário + CTA  
-- `excluir_v2_modal.png` / `excluir_v2_modal_glow.png` — divisor ouro, brilho bordas, NÃO/SIM  
-- `excluir_v2_sucesso.png` — CONTA EXCLUÍDA sem planeta fotográfico
-
-Preview visual gated: `?preview=1&estado=motivo|modal|sucesso` só com `__DEV__` / `EXPO_PUBLIC_ALLOW_PREVIEWS=1`.
-
-### Polish visual (`191b1f9`)
-- Background: `SoftHorizonGlow` (arco/brilho canto) no lugar de `DayPlanet`
-- Modal: brilho ouro top/bottom + `dialogDivider` ouro + NÃO outline ouro / SIM vermelho texto preto
-- Card impacto: borda/título/ícones ouro mais explícitos
-- Motivo: tipografia/card menores para não competir com o hero de exclusão
-
-## Qualidade
+## Qualidade (local tip)
 
 | Check | Resultado |
 |---|---|
 | `npx tsc --noEmit` | PASS |
 | `npx expo lint` | PASS |
-| `npm test` | PASS (58) |
-| E2E `UTIME_E2E_*` | **BLOCKED** — secrets ausentes |
+| `npm test` | PASS |
+| Cloudflare Workers build | ver check no tip SHA |
+| E2E | BLOCKED |
 
-### E2E (owner)
+## Reteste manual AFTER APPLY (disposable Free only)
 
-```bash
-export UTIME_E2E_FREE_EMAIL='…'   # conta disposable Free
-export UTIME_E2E_FREE_PASSWORD='…'
-npm run e2e:auth
-# Depois: fluxo real Perfil → Excluir (não usar contas vitalícias)
-```
+1. Criar conta Free nova (ou disposable sem valor).
+2. Gerar ≥1 check-in/log em dia **anterior** (ou usar conta com histórico).
+3. Preview tip → Perfil → Excluir conta → SIM.
+4. Esperado: **CONTA EXCLUÍDA**; login com mesmo e-mail falha / Auth Users sem o uid.
+5. Se falhar: capturar mensagem exata; não re-APPLY; abrir VERIFY-AFTER.
 
-## Pendências owner
+## Ordem owner SQL
 
-1. Merge PR (não mergeado por este agente).  
-2. E2E delete com conta disposable.  
-3. Sem SQL APPLY necessário para esta correção (RPC já em prod).  
-4. Deploy Cloudflare após merge.
-
-## PR
-
-- Branch pushed: `cursor/excluir-conta-definitiva-7c64`
-- Commits: `9f96154` (fix), `661d44f` (evidências)
-- Abrir PR (base `main`): https://github.com/tiagohenrique3393/utime/compare/main...cursor/excluir-conta-definitiva-7c64?expand=1
-- `gh pr create` / integração: **403** neste agente; `ManagePullRequest` não exposto ao subagente — parent deve abrir o PR (não mergear).
+1. Colar VERIFY-BEFORE unificado → enviar 5 linhas.
+2. Se V03/V04 = WARN (bug_present): responder **`SIM APPLY`**.
+3. Só então APPLY → VERIFY-AFTER → reteste disposable.
