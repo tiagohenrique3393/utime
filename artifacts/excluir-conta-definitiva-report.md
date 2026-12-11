@@ -38,13 +38,21 @@ SQL / Premium R$139,90 / vitalícios / RevenueCat / outras features: **não alte
 
 ## Evidências
 
-- `excluir_tela_completa.png` — tela + motivos + CTA  
-- `excluir_modal.png` — VOCÊ TEM CERTEZA? (NÃO / SIM)  
-- `excluir_sucesso.png` — CONTA EXCLUÍDA  
-- `excluir_publica.png` — página pública  
-- `excluir_nao_volta.png` — estado após NÃO (= tela com motivo preservado)
+### v1 (antes do polish)
+- `excluir_tela_completa.png`, `excluir_modal.png`, `excluir_sucesso.png`, `excluir_publica.png`
+
+### v2 (fidelidade vs referência — soft glow)
+- `excluir_v2_tela.png` — atmosfera suave + card ouro + motivo secundário + CTA  
+- `excluir_v2_modal.png` / `excluir_v2_modal_glow.png` — divisor ouro, brilho bordas, NÃO/SIM  
+- `excluir_v2_sucesso.png` — CONTA EXCLUÍDA sem planeta fotográfico
 
 Preview visual gated: `?preview=1&estado=motivo|modal|sucesso` só com `__DEV__` / `EXPO_PUBLIC_ALLOW_PREVIEWS=1`.
+
+### Polish visual (`191b1f9`)
+- Background: `SoftHorizonGlow` (arco/brilho canto) no lugar de `DayPlanet`
+- Modal: brilho ouro top/bottom + `dialogDivider` ouro + NÃO outline ouro / SIM vermelho texto preto
+- Card impacto: borda/título/ícones ouro mais explícitos
+- Motivo: tipografia/card menores para não competir com o hero de exclusão
 
 ## Qualidade
 
