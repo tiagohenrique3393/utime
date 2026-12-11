@@ -524,8 +524,7 @@ function SuccessStep() {
           CONTA EXCLUÍDA
         </Text>
         <Text style={[styles.lead, styles.successLead]}>
-          Sua conta e os dados associados foram removidos. Você pode criar uma nova conta com o mesmo e-mail quando
-          quiser — ela começa do zero, como Free.
+          Sua conta foi excluída. Caso decida voltar, você poderá iniciar uma nova jornada no UTime.
         </Text>
       </View>
       <Pressable
