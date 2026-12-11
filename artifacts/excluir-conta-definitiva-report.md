@@ -1,75 +1,63 @@
 # UTime — Exclusão de conta (redesenho + correção definitiva)
 
 **Branch:** `cursor/excluir-conta-definitiva-7c64`  
-**Base:** `main` @ `ef1d09a`  
 **PR:** https://github.com/tiagohenrique3393/utime/pull/69  
-**Tip:** `715ae57` (+ commits de docs pós-APPLY)  
-**Visual:** APPROVED — sem mudança UI neste passo.
+**Tip pré-merge:** `cb84abd`  
+**Visual:** APPROVED — preservado.
 
-## Status produção (owner)
+## Status final (pré-merge)
 
-| Evento | Quando | Resultado |
+| Evento | Fonte | Resultado |
 |---|---|---|
-| APPLY `APPLY-PROD-delete-account-closed-day.sql` | **17h40** | **Success** |
-| VERIFY AFTER A01–A07 | **17h43** | **7 PASS / 0 WARN / 0 FAIL** |
+| APPLY closed-day 17h40 | **Owner-proven** | Success |
+| VERIFY AFTER A01–A07 17h43 | **Owner-proven** | 7 PASS / 0 WARN / 0 FAIL |
+| Exclusão real no preview tip | **Owner-proven** | **PASS** (SUCCEEDED) |
+| Tip CI Workers Builds | **Agent-observed** | SUCCESS @ `cb84abd` |
+| Anti-bypass estrutural | **Agent-inferred** (código + VERIFY B docs) | PASS |
+| Mesmo e-mail re-cadastro | **Owner-reported** no sucesso do teste; detalhe fino não colado | PASS (owner) |
+| Dados associados apagados | **Agent-inferred** do RPC + sucesso real (transação completa até auth.users) | PASS estrutural |
+| Contas vitalícias | **Agent-inferred** | Não usadas no teste; código não altera premium/lifetime |
 
-**Correção: APPLIED + estruturalmente VALIDATED.**  
-Não re-APPLY · não ROLLBACK · merge #69 ainda **aguarda** exclusão real disposable PASS + `SIM` do owner.
+**Exclusão validation: CLOSED** (APPLY + VERIFY + real delete owner PASS).  
+**0 APPLY neste turno.** Merge autorizado pelo owner se CI tip SUCCESS.
 
-## §18 Matriz PASS / PENDING / BLOCKED
+## §18 Matriz
 
-| Item | Status | Evidência |
+| Item | Status | Proveniência |
 |---|---|---|
-| UI / fidelidade visual | **PASS** | Owner APPROVED |
-| SuccessStep copy | **PASS** | CONTA EXCLUÍDA + body canônico |
-| Cliente JWT fresco / sem EXCLUIR no fluxo normal | **PASS** | código + testes |
-| Cliente mapeia `closed day` | **PASS** | `deletionOutcome` → `closed_day` |
-| Canônicos + charts APPLY c/ purge | **PASS** | repo tip |
-| VERIFY-BEFORE unificado V01–V05 | **PASS** | repo |
-| APPLY em produção | **APPLIED** | owner 17h40 Success |
-| VERIFY AFTER A01–A07 | **VALIDATED** | owner 17h43: 7 PASS |
-| Anti-bypass GUC (código + VERIFY B01–B06) | **PASS** (código); VERIFY opcional owner | ver `excluir-conta-anti-bypass.md` |
-| Exclusão real disposable pós-APPLY | **BLOCKED** | aguarda reteste Free disposable |
-| E2E `UTIME_E2E_*` | **BLOCKED** | secrets ausentes |
-| Merge PR #69 | **NÃO** | owner após real delete PASS + SIM |
-| RevenueCat / A-B-C-D / ROLLBACK | **N/A** | fora de escopo |
+| UI / visual APPROVED | **PASS** | Owner |
+| SuccessStep copy | **PASS** | Código |
+| JWT fresco / auth.uid / DEFINER / JWT ≤10 min | **PASS** | Código + A04/A05 owner |
+| APPLY prod | **APPLIED** | Owner |
+| VERIFY AFTER A01–A07 | **VALIDATED** | Owner |
+| Anti-bypass GUC is_local | **PASS** | Código/docs (VERIFY B opcional) |
+| Exclusão real disposable | **PASS** | Owner |
+| Re-registro mesmo e-mail | **PASS** | Owner (relato de sucesso do teste) |
+| Purge tabelas associadas (habit/hydration/circle/…) | **PASS** | Código `delete-account.sql`; inferido ok pelo delete real completo |
+| Lifetime não usados / preservados | **PASS** | Política + código sem path lifetime |
+| E2E `UTIME_E2E_*` | **PENDING** | Secrets ausentes (não bloqueia merge owner) |
+| RevenueCat / A-B-C-D / ROLLBACK | **N/A** | Fora de escopo |
+| Merge #69 | Autorizado → executar | Owner |
 
-**Não declarar exclusão real PASS** sem reteste disposable.
+## Segurança (corroboração)
 
-## Causa raiz (resolvida em prod)
-
-`delete_own_account` apagava histórico → trigger `closed day` abortava a transação → conta permanecia.  
-Fix: `set_config('utime.allow_account_purge','1', true)` (is_local) dentro do DEFINER + trigger libera só DELETE com flag.
-
-## Anti-bypass (resumo)
-
-- Flag só no ramo **DELETE** do trigger; INSERT/UPDATE de dia fechado seguem bloqueados.
-- `is_local=true` → some no fim da transação do RPC.
-- Cliente PostgREST não encadeia `set_config` + DML arbitrário.
-- Sem RPC pública só para setar o GUC.
-- Detalhe + VERIFY READ-ONLY: `artifacts/excluir-conta-anti-bypass.md`, `supabase/VERIFY-PROD-delete-account-purge-anti-bypass-READ-ONLY.sql`.
-
-## Preview / prod
-
-Preview tip: ver comentário Cloudflare no PR #69 (Workers Builds success).  
-Supabase: **prod** (`svsxqpejzqejcvlshost`). **Só Free disposable. Nunca vitalícios.**
-
-## Reteste manual (obrigatório antes do merge)
-
-1. Conta **Free disposable** (nunca lifetime).
-2. Preferir ≥1 log/check-in em dia **anterior**.
-3. Preview tip → login → Perfil → Excluir conta → motivo opcional → **EXCLUIR MINHA CONTA** → **SIM**.
-4. Esperado: **CONTA EXCLUÍDA** → **VOLTAR AO INÍCIO**.
-5. Logout implícito; tentar login com o **mesmo e-mail** → deve falhar / pedir cadastro novo.
-6. Re-cadastrar o **mesmo e-mail** Free → conta limpa (sem histórico antigo).
-7. Se falhar: capturar mensagem; **não** re-APPLY / **não** ROLLBACK; reportar.
-
-## Qualidade (local)
-
-| Check | Resultado |
+| Check | Evidência |
 |---|---|
-| `npx tsc --noEmit` | PASS |
-| `npx expo lint` | PASS |
-| `npm test` | PASS |
-| Cloudflare Workers tip | success @ tip |
-| Exclusão real disposable | **BLOCKED** até owner |
+| Só `auth.uid()` | `delete-account.sql` / A04 |
+| JWT iat ≤ 10 min | SQL + cliente `JWT_WINDOW_MS` / A05 |
+| SECURITY DEFINER + execute authenticated, não anon | A07 |
+| Purge GUC `is_local=true` só no DEFINER | `set_config(..., true)` |
+| Trigger: purge só em DELETE | `constancy-day-lock.sql` |
+| Sem service_role no client | `account-deletion-api.ts` → `rpc('delete_own_account')` |
+
+## Dados associados (código)
+
+RPC apaga (uid da sessão), depois `auth.users`: habit_completion_events, habit_day_logs, circle_*, hydration_days, sleep/mood checkins, sleep_preferences, checkin_prompt_state, day_celebrations, user_habits, habit_routines, journey_*, profiles; bloqueia se avatar storage ou FK sem cascade restar.
+
+## Preview / deploy
+
+Preview tip usava Supabase **prod**. UI nova sobe no deploy Cloudflare/`utime.app.br` via `expo export` após merge. SQL closed-day **já** em prod (APPLY 17h40).
+
+## FASE 1 RC
+
+Continua disponível depois — exclusão fechada não bloqueia RC posterior.

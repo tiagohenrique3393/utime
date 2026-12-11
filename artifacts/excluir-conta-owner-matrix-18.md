@@ -1,30 +1,16 @@
-# UTime — Exclusão de conta PR #69 — matriz owner (§18)
+# §18 — Exclusão PR #69 — matriz final
 
-**Branch:** `cursor/excluir-conta-definitiva-7c64`  
-**PR:** https://github.com/tiagohenrique3393/utime/pull/69  
-**Visual:** APPROVED  
+| Item | Status | Quem |
+|---|---|---|
+| APPLY 17h40 | **APPLIED** | Owner |
+| VERIFY A01–A07 17h43 | **VALIDATED** | Owner |
+| Real delete preview | **PASS** | Owner |
+| Anti-bypass docs | **PASS** | Agent (código) |
+| Visual preserved | **PASS** | Owner APPROVED |
+| Lifetime not used | **PASS** | Política + código |
+| Tip CI `cb84abd` | **SUCCESS** | Agent-observed |
+| Merge #69 | Autorizado | Owner |
+| E2E secrets | **PENDING** | — |
+| 0 APPLY este turno | **PASS** | — |
 
-## Produção
-
-| Passo | Status |
-|---|---|
-| APPLY 17h40 | **APPLIED** (Success) |
-| VERIFY AFTER A01–A07 17h43 | **VALIDATED** (7 PASS / 0 WARN / 0 FAIL) |
-| Re-APPLY / ROLLBACK | **PROIBIDO** neste passo |
-| Merge #69 | **NÃO** — aguarda exclusão real disposable PASS + SIM |
-
-## Matriz
-
-| Item | Status |
-|---|---|
-| UI | **PASS** |
-| Causa closed-day (código) | **PASS** (fix APPLIED) |
-| Estrutura pós-APPLY (A01–A07) | **VALIDATED** |
-| Anti-bypass GUC | **PASS** (código/docs; VERIFY B opcional) |
-| Exclusão real disposable | **BLOCKED** |
-| E2E secrets | **BLOCKED** |
-| Merge | **BLOCKED** |
-
-## Preview
-
-Cloudflare tip (prod Supabase) — **Free disposable only; never lifetime.**
+**Exclusão validation: CLOSED**
