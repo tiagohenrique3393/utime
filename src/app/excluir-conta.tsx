@@ -3,7 +3,6 @@ import { createElement, useEffect, useRef, useState, type ReactNode } from 'reac
 import { Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
-import { DayPlanet } from '@/components/day-planet';
 import { fonts, ui } from '@/constants/theme';
 import {
   canContinueSurvey,
@@ -25,10 +24,62 @@ import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 const page = '#050505';
 const deleteRed = '#C45656';
 const deleteRedSoft = 'rgba(196, 86, 86, 0.12)';
-const goldLine = 'rgba(196, 165, 116, 0.35)';
-const goldSoft = 'rgba(196, 165, 116, 0.22)';
+const gold = ui.champagne;
+const goldDeep = ui.champagneDeep;
+const goldLine = 'rgba(232, 201, 155, 0.42)';
+const goldSoft = 'rgba(196, 165, 116, 0.28)';
+const goldFaint = 'rgba(196, 165, 116, 0.14)';
 
 const DELETED_FLAG = 'utime.account-deleted';
+
+/** Atmosfera interestelar suave (arco/brilho canto superior) — sem foto de planeta dominante. */
+function SoftHorizonGlow() {
+  if (Platform.OS === 'web') {
+    return (
+      <View pointerEvents="none" style={styles.glowFrame}>
+        {createElement(
+          'style',
+          null,
+          `
+.excluir-horizon {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 90% 70% at 88% -8%, rgba(224, 138, 40, 0.28) 0%, rgba(232, 201, 155, 0.1) 28%, transparent 58%),
+    radial-gradient(ellipse 70% 55% at 102% 18%, rgba(196, 165, 116, 0.16) 0%, transparent 55%),
+    radial-gradient(ellipse 50% 40% at 70% 0%, rgba(243, 239, 232, 0.05) 0%, transparent 50%);
+}
+.excluir-horizon-arc {
+  position: absolute;
+  width: 140%;
+  height: 220px;
+  right: -42%;
+  top: -118px;
+  border-radius: 50%;
+  pointer-events: none;
+  box-shadow:
+    0 0 48px 8px rgba(224, 138, 40, 0.18),
+    0 0 90px 24px rgba(232, 201, 155, 0.08),
+    inset 0 -1px 0 rgba(232, 201, 155, 0.22);
+  background: radial-gradient(ellipse at 50% 100%, rgba(232, 201, 155, 0.12) 0%, transparent 62%);
+}
+`,
+        )}
+        {createElement('div', { className: 'excluir-horizon' })}
+        {createElement('div', { className: 'excluir-horizon-arc' })}
+      </View>
+    );
+  }
+
+  return (
+    <View pointerEvents="none" style={styles.glowFrame}>
+      <View style={styles.glowOrb} />
+      <View style={styles.glowArc} />
+      <View style={styles.glowWash} />
+    </View>
+  );
+}
 
 const impactItems = [
   { icon: 'habits' as const, label: 'Seus hábitos, progresso e histórico serão removidos.' },
@@ -278,7 +329,7 @@ export default function DeleteAccountScreen() {
   }
 
   return (
-    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<DayPlanet />}>
+    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<SoftHorizonGlow />}>
       <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={leaveToProfile} style={styles.backRow}>
         <Glyph name="back" size={18} color={ui.text} />
       </Pressable>
@@ -296,12 +347,12 @@ export default function DeleteAccountScreen() {
         Você pode excluir sua conta de forma definitiva. Antes de continuar, confirme se realmente deseja seguir.
       </Text>
 
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>O QUE ACONTECE AO EXCLUIR</Text>
+      <View style={styles.impactCard}>
+        <Text style={styles.impactCardTitle}>O QUE ACONTECE AO EXCLUIR</Text>
         {impactItems.map((item) => (
           <View key={item.icon} style={styles.impactRow}>
             <View style={styles.iconWell}>
-              <Glyph name={item.icon} size={16} />
+              <Glyph name={item.icon} size={16} color={goldDeep} />
             </View>
             <Text style={styles.impactLabel}>{item.label}</Text>
           </View>
@@ -311,7 +362,7 @@ export default function DeleteAccountScreen() {
       <Text style={styles.reasonTitle}>QUAL O MOTIVO DA SUA SAÍDA?</Text>
       <Text style={styles.reasonHint}>Sua opinião é opcional e nos ajuda a melhorar o UTime.</Text>
 
-      <View style={styles.card}>
+      <View style={styles.reasonCard}>
         {exitReasons.map((item, index) => {
           const selected = reason === item.id;
           return (
@@ -367,7 +418,10 @@ export default function DeleteAccountScreen() {
 
       <Modal transparent animationType="fade" visible={confirmOpen} onRequestClose={() => !busy && setConfirmOpen(false)}>
         <View style={styles.overlay}>
-          <View style={styles.dialog}>
+          <View style={styles.dialogShell}>
+            <View style={styles.dialogGlowTop} />
+            <View style={styles.dialogGlowBottom} />
+            <View style={styles.dialog}>
             <View style={styles.dialogIcon}>
               <Glyph name="trash" size={22} color={deleteRed} />
             </View>
@@ -377,6 +431,7 @@ export default function DeleteAccountScreen() {
               poderá criar uma nova conta, mas seu histórico não será recuperado. Assinaturas externas não são
               canceladas automaticamente.
             </Text>
+            <View style={styles.dialogDivider} />
             <Text style={styles.dialogLegal}>
               Dados que precisem ser mantidos por obrigação legal poderão permanecer pelo prazo necessário.
             </Text>
@@ -450,6 +505,7 @@ export default function DeleteAccountScreen() {
                 <Text style={styles.modalDestroyLabel}>{busy ? 'EXCLUINDO…' : 'SIM, EXCLUIR'}</Text>
               </Pressable>
             </View>
+            </View>
           </View>
         </View>
       </Modal>
@@ -459,7 +515,7 @@ export default function DeleteAccountScreen() {
 
 function SuccessStep() {
   return (
-    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<DayPlanet />}>
+    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<SoftHorizonGlow />}>
       <View style={styles.successHero}>
         <View style={styles.trashBadgeLarge}>
           <Glyph name="trash" size={28} color={deleteRed} />
@@ -467,7 +523,7 @@ function SuccessStep() {
         <Text accessibilityRole="header" style={styles.title}>
           CONTA EXCLUÍDA
         </Text>
-        <Text style={styles.lead}>
+        <Text style={[styles.lead, styles.successLead]}>
           Sua conta e os dados associados foram removidos. Você pode criar uma nova conta com o mesmo e-mail quando
           quiser — ela começa do zero, como Free.
         </Text>
@@ -488,7 +544,7 @@ function SuccessStep() {
 
 function PublicStep() {
   return (
-    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<DayPlanet />}>
+    <AppScreen width="narrow" showNav={false} backgroundColor={page} backdrop={<SoftHorizonGlow />}>
       <Text style={styles.eyebrow}>UTIME</Text>
       <View style={styles.titleRow}>
         <Text accessibilityRole="header" style={styles.title}>
@@ -502,12 +558,12 @@ function PublicStep() {
         Esta página permanente permite solicitar a exclusão da sua conta, mesmo sem o aplicativo instalado. O endereço
         é https://utime.app.br/excluir-conta.
       </Text>
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>O QUE ACONTECE AO EXCLUIR</Text>
+      <View style={styles.impactCard}>
+        <Text style={styles.impactCardTitle}>O QUE ACONTECE AO EXCLUIR</Text>
         {impactItems.map((item) => (
           <View key={item.icon} style={styles.impactRow}>
             <View style={styles.iconWell}>
-              <Glyph name={item.icon} size={16} />
+              <Glyph name={item.icon} size={16} color={goldDeep} />
             </View>
             <Text style={styles.impactLabel}>{item.label}</Text>
           </View>
@@ -528,6 +584,38 @@ function PublicStep() {
 }
 
 const styles = StyleSheet.create({
+  glowFrame: {
+    ...StyleSheet.absoluteFill,
+    overflow: 'hidden',
+  },
+  glowOrb: {
+    position: 'absolute',
+    top: -48,
+    right: -36,
+    width: 240,
+    height: 200,
+    borderRadius: 120,
+    backgroundColor: 'rgba(224, 138, 40, 0.14)',
+  },
+  glowArc: {
+    position: 'absolute',
+    top: -130,
+    right: -90,
+    width: 320,
+    height: 220,
+    borderRadius: 160,
+    borderWidth: 1,
+    borderColor: 'rgba(232, 201, 155, 0.18)',
+    backgroundColor: 'rgba(232, 201, 155, 0.06)',
+  },
+  glowWash: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 180,
+    height: 160,
+    backgroundColor: 'rgba(232, 201, 155, 0.05)',
+  },
   backRow: {
     alignSelf: 'flex-start',
     width: 40,
@@ -537,7 +625,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   eyebrow: {
-    color: ui.textChampagne,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 12,
     letterSpacing: 2.6,
@@ -562,7 +650,7 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(196, 86, 86, 0.55)',
+    borderColor: 'rgba(196, 86, 86, 0.7)',
     backgroundColor: deleteRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -572,7 +660,7 @@ const styles = StyleSheet.create({
     height: 72,
     borderRadius: 36,
     borderWidth: 1,
-    borderColor: 'rgba(196, 86, 86, 0.55)',
+    borderColor: 'rgba(196, 86, 86, 0.7)',
     backgroundColor: deleteRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -585,21 +673,25 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  card: {
+  successLead: {
+    textAlign: 'center',
+    maxWidth: 360,
+  },
+  impactCard: {
     marginTop: 22,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: goldSoft,
-    backgroundColor: 'rgba(17, 18, 20, 0.72)',
+    borderColor: goldLine,
+    backgroundColor: 'rgba(12, 11, 10, 0.88)',
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 14,
   },
-  cardTitle: {
-    marginBottom: 10,
-    color: ui.textChampagne,
+  impactCardTitle: {
+    marginBottom: 12,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 13,
-    letterSpacing: 1.4,
+    letterSpacing: 1.5,
     textTransform: 'uppercase',
   },
   impactRow: {
@@ -610,11 +702,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   iconWell: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1,
     borderColor: goldLine,
+    backgroundColor: 'rgba(232, 201, 155, 0.04)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -626,56 +719,65 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   reasonTitle: {
-    marginTop: 28,
-    color: ui.text,
+    marginTop: 26,
+    color: ui.muted,
     fontFamily: fonts.display,
-    fontSize: 18,
-    lineHeight: 22,
-    letterSpacing: 0.6,
+    fontSize: 14,
+    lineHeight: 18,
+    letterSpacing: 1.1,
     textTransform: 'uppercase',
   },
   reasonHint: {
-    marginTop: 8,
-    color: ui.muted,
+    marginTop: 6,
+    color: ui.faint,
     fontFamily: fonts.text,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  reasonCard: {
+    marginTop: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: goldFaint,
+    backgroundColor: 'rgba(14, 13, 12, 0.55)',
+    paddingHorizontal: 14,
+    paddingVertical: 4,
   },
   divider: {
     height: 1,
     backgroundColor: ui.lineSoft,
   },
   option: {
-    minHeight: 52,
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   radio: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: ui.champagneDeep,
+    borderColor: goldDeep,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioOn: {
-    borderColor: ui.champagne,
+    borderColor: gold,
   },
   radioDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: ui.champagne,
+    backgroundColor: gold,
   },
   optionLabel: {
     flex: 1,
     color: ui.text,
     fontFamily: fonts.text,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 14,
+    lineHeight: 20,
   },
   noteBlock: {
     marginTop: 14,
@@ -684,7 +786,7 @@ const styles = StyleSheet.create({
     minHeight: 120,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: ui.line,
+    borderColor: goldFaint,
     backgroundColor: 'rgba(17, 18, 20, 0.72)',
     paddingHorizontal: 14,
     paddingVertical: 12,
@@ -705,7 +807,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: ui.line,
+    borderColor: goldSoft,
     backgroundColor: 'rgba(17, 18, 20, 0.72)',
     paddingHorizontal: 14,
     color: ui.text,
@@ -717,13 +819,13 @@ const styles = StyleSheet.create({
     minHeight: 52,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(196, 165, 116, 0.7)',
+    borderColor: goldLine,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
   },
   primaryLabel: {
-    color: ui.text,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 14,
     letterSpacing: 1.4,
@@ -734,13 +836,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(196, 165, 116, 0.45)',
+    borderColor: goldLine,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 18,
   },
   secondaryLabel: {
-    color: ui.textChampagne,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 13,
     letterSpacing: 1.2,
@@ -774,14 +876,38 @@ const styles = StyleSheet.create({
   },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.78)',
+    backgroundColor: 'rgba(0,0,0,0.82)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 18,
   },
-  dialog: {
+  dialogShell: {
     width: '100%',
     maxWidth: 420,
+    position: 'relative',
+  },
+  dialogGlowTop: {
+    position: 'absolute',
+    top: -14,
+    left: '12%',
+    right: '12%',
+    height: 28,
+    borderRadius: 999,
+    backgroundColor: 'rgba(232, 201, 155, 0.16)',
+    zIndex: 0,
+  },
+  dialogGlowBottom: {
+    position: 'absolute',
+    bottom: -14,
+    left: '12%',
+    right: '12%',
+    height: 28,
+    borderRadius: 999,
+    backgroundColor: 'rgba(232, 201, 155, 0.12)',
+    zIndex: 0,
+  },
+  dialog: {
+    width: '100%',
     borderRadius: 22,
     borderWidth: 1,
     borderColor: goldLine,
@@ -790,13 +916,15 @@ const styles = StyleSheet.create({
     paddingTop: 26,
     paddingBottom: 22,
     alignItems: 'center',
+    overflow: 'hidden',
+    zIndex: 1,
   },
   dialogIcon: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    borderWidth: 1,
-    borderColor: 'rgba(196, 86, 86, 0.55)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(196, 86, 86, 0.75)',
     backgroundColor: deleteRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -819,6 +947,13 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  dialogDivider: {
+    marginTop: 16,
+    marginBottom: 2,
+    width: '72%',
+    height: 1,
+    backgroundColor: goldLine,
+  },
   dialogLegal: {
     marginTop: 12,
     color: ui.muted,
@@ -837,7 +972,7 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   reauthTitle: {
-    color: ui.textChampagne,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 13,
     letterSpacing: 1.2,
@@ -863,13 +998,13 @@ const styles = StyleSheet.create({
     minHeight: 48,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(196, 165, 116, 0.55)',
+    borderColor: gold,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
   modalCancelLabel: {
-    color: ui.textChampagne,
+    color: gold,
     fontFamily: fonts.display,
     fontSize: 13,
     letterSpacing: 1,
