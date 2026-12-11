@@ -20,6 +20,7 @@ import {
 } from '@/lib/account-deletion-api';
 import { clearExitDraft, markAccountDeletionReturn, readExitDraft, writeExitDraft } from '@/lib/account-deletion-draft';
 import { getSessionUserId, signInWithGoogle } from '@/lib/accounts';
+import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 
 const page = '#050505';
 const deleteRed = '#C45656';
@@ -147,20 +148,26 @@ function leaveToProfile() {
   router.replace('/' as Href);
 }
 
+function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 export default function DeleteAccountScreen() {
-  const params = useLocalSearchParams<{ retorno?: string | string[] }>();
-  const retorno = Array.isArray(params.retorno) ? params.retorno[0] : params.retorno;
+  const params = useLocalSearchParams<{ retorno?: string | string[]; preview?: string | string[]; estado?: string | string[] }>();
+  const retorno = firstParam(params.retorno);
+  const previewUi = areDevPreviewsAllowed() && firstParam(params.preview) === '1';
+  const previewEstado = previewUi ? firstParam(params.estado) : undefined;
   const draft = readExitDraft();
-  const signedIn = getSessionUserId() !== null;
-  const [reason, setReason] = useState<ExitReason | null>(draft.reason);
+  const signedIn = previewUi || getSessionUserId() !== null;
+  const [reason, setReason] = useState<ExitReason | null>(draft.reason ?? (previewUi ? 'prefer_not' : null));
   const [comment, setComment] = useState(draft.comment);
-  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(previewEstado === 'modal' || previewEstado === 'nao');
   const [reauth, setReauth] = useState<AccountAccess | null>(null);
   const [password, setPassword] = useState('');
   const [googleFresh, setGoogleFresh] = useState(retorno === 'google');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState(wasDeleted);
+  const [done, setDone] = useState(() => wasDeleted() || previewEstado === 'sucesso');
   const busyRef = useRef(false);
 
   useEffect(() => {
