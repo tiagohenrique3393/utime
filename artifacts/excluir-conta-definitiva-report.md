@@ -3,8 +3,18 @@
 **Branch:** `cursor/excluir-conta-definitiva-7c64`  
 **Base:** `main` @ `ef1d09a`  
 **PR:** https://github.com/tiagohenrique3393/utime/pull/69  
-**Data:** 2026-12-11  
-**Visual:** APPROVED — zero mudança UI/layout/font/cor/copy neste passo.
+**Tip:** `715ae57` (+ commits de docs pós-APPLY)  
+**Visual:** APPROVED — sem mudança UI neste passo.
+
+## Status produção (owner)
+
+| Evento | Quando | Resultado |
+|---|---|---|
+| APPLY `APPLY-PROD-delete-account-closed-day.sql` | **17h40** | **Success** |
+| VERIFY AFTER A01–A07 | **17h43** | **7 PASS / 0 WARN / 0 FAIL** |
+
+**Correção: APPLIED + estruturalmente VALIDATED.**  
+Não re-APPLY · não ROLLBACK · merge #69 ainda **aguarda** exclusão real disposable PASS + `SIM` do owner.
 
 ## §18 Matriz PASS / PENDING / BLOCKED
 
@@ -14,69 +24,52 @@
 | SuccessStep copy | **PASS** | CONTA EXCLUÍDA + body canônico |
 | Cliente JWT fresco / sem EXCLUIR no fluxo normal | **PASS** | código + testes |
 | Cliente mapeia `closed day` | **PASS** | `deletionOutcome` → `closed_day` |
-| Canônicos `delete-account.sql` + `constancy-day-lock.sql` c/ purge | **PASS** | repo tip |
-| Charts APPLY não reintroduz bug (purge set_config) | **PASS** | repo tip |
-| VERIFY-BEFORE unificado V01–V05 | **PASS** | repo tip |
-| APPLY / VERIFY-AFTER / ROLLBACK drafts | **PASS** | repo tip |
-| V01 triggers habit_day_logs | **PENDING** | owner cola query unificada |
-| V02 triggers hydration_days | **PENDING** | owner cola query unificada |
-| V03 reject sem purge | **PENDING** (esperado WARN) | owner cola query unificada |
-| V04 delete_own_account sem purge | **PENDING** (esperado WARN) | owner cola query unificada |
-| V05 delete apaga habit_day_logs | **PASS** | owner: true |
-| APPLY em produção | **BLOCKED** | aguarda VERIFY + `SIM APPLY` |
-| Exclusão real disposable pós-APPLY | **BLOCKED** | sem APPLY ainda |
+| Canônicos + charts APPLY c/ purge | **PASS** | repo tip |
+| VERIFY-BEFORE unificado V01–V05 | **PASS** | repo |
+| APPLY em produção | **APPLIED** | owner 17h40 Success |
+| VERIFY AFTER A01–A07 | **VALIDATED** | owner 17h43: 7 PASS |
+| Anti-bypass GUC (código + VERIFY B01–B06) | **PASS** (código); VERIFY opcional owner | ver `excluir-conta-anti-bypass.md` |
+| Exclusão real disposable pós-APPLY | **BLOCKED** | aguarda reteste Free disposable |
 | E2E `UTIME_E2E_*` | **BLOCKED** | secrets ausentes |
-| Conta do teste falho do owner | **LIKELY EXISTS** | transação abortada |
-| Merge PR #69 | **NÃO** | owner |
+| Merge PR #69 | **NÃO** | owner após real delete PASS + SIM |
 | RevenueCat / A-B-C-D / ROLLBACK | **N/A** | fora de escopo |
 
-**Não declarar exclusão real PASS** sem APPLY + reteste disposable.
+**Não declarar exclusão real PASS** sem reteste disposable.
 
-## Causa raiz (SIM falhou)
+## Causa raiz (resolvida em prod)
 
-Mensagem: “Não foi possível confirmar a exclusão…” = unknown/failed.
+`delete_own_account` apagava histórico → trigger `closed day` abortava a transação → conta permanecia.  
+Fix: `set_config('utime.allow_account_purge','1', true)` (is_local) dentro do DEFINER + trigger libera só DELETE com flag.
 
-1. `delete_own_account` apaga **todo** `habit_day_logs` / `hydration_days`.
-2. Triggers `*_closed_day` → `utime_reject_closed_day` → `raise exception 'closed day'` se dia ≠ hoje.
-3. Transação aborta → conta permanece.
-4. Comprovado por código + **V05 PASS** (função ainda deleta habit_day_logs). V01–V04 PENDING até paste unificado; causa **mantém-se**.
+## Anti-bypass (resumo)
 
-## Correção (repo — NÃO APPLY sem SIM)
-
-| Arquivo | Papel |
-|---|---|
-| `supabase/constancy-day-lock.sql` | trigger permite DELETE se `utime.allow_account_purge=1` |
-| `supabase/delete-account.sql` | `set_config` no início dos deletes |
-| `APPLY-PROD-delete-account-closed-day.sql` | APPLY tip-ready |
-| `VERIFY-BEFORE-...` (UNION ALL V01–V05) | VERIFY before |
-| `VERIFY-AFTER-...` (UNION ALL A01–A07) | VERIFY after |
-| `ROLLBACK-PROD-...` | rollback tip-ready (não executar) |
-| `account-deletion.ts` + api | mapeia closed day (sem mudar visual) |
+- Flag só no ramo **DELETE** do trigger; INSERT/UPDATE de dia fechado seguem bloqueados.
+- `is_local=true` → some no fim da transação do RPC.
+- Cliente PostgREST não encadeia `set_config` + DML arbitrário.
+- Sem RPC pública só para setar o GUC.
+- Detalhe + VERIFY READ-ONLY: `artifacts/excluir-conta-anti-bypass.md`, `supabase/VERIFY-PROD-delete-account-purge-anti-bypass-READ-ONLY.sql`.
 
 ## Preview / prod
 
-Preview Cloudflare usa Supabase prod (`svsxqpejzqejcvlshost`). Exclusão no preview = dados reais. **Só Free disposable. Nunca vitalícios.**
+Preview tip: ver comentário Cloudflare no PR #69 (Workers Builds success).  
+Supabase: **prod** (`svsxqpejzqejcvlshost`). **Só Free disposable. Nunca vitalícios.**
 
-## Qualidade (local tip)
+## Reteste manual (obrigatório antes do merge)
+
+1. Conta **Free disposable** (nunca lifetime).
+2. Preferir ≥1 log/check-in em dia **anterior**.
+3. Preview tip → login → Perfil → Excluir conta → motivo opcional → **EXCLUIR MINHA CONTA** → **SIM**.
+4. Esperado: **CONTA EXCLUÍDA** → **VOLTAR AO INÍCIO**.
+5. Logout implícito; tentar login com o **mesmo e-mail** → deve falhar / pedir cadastro novo.
+6. Re-cadastrar o **mesmo e-mail** Free → conta limpa (sem histórico antigo).
+7. Se falhar: capturar mensagem; **não** re-APPLY / **não** ROLLBACK; reportar.
+
+## Qualidade (local)
 
 | Check | Resultado |
 |---|---|
 | `npx tsc --noEmit` | PASS |
 | `npx expo lint` | PASS |
 | `npm test` | PASS |
-| Cloudflare Workers build | ver check no tip SHA |
-| E2E | BLOCKED |
-
-## Reteste manual AFTER APPLY (disposable Free only)
-
-1. Criar conta Free nova (ou disposable sem valor).
-2. Gerar ≥1 check-in/log em dia **anterior** (ou usar conta com histórico).
-3. Preview tip → Perfil → Excluir conta → SIM.
-4. Esperado: **CONTA EXCLUÍDA**; login com mesmo e-mail falha / Auth Users sem o uid.
-5. Se falhar: capturar mensagem exata; não re-APPLY; abrir VERIFY-AFTER.
-
-## Ordem owner SQL
-
-1. Colar VERIFY-BEFORE unificado → enviar 5 linhas.
-2. Se V03/V04 = WARN (bug_present): responder **`SIM APPLY`**.
-3. Só então APPLY → VERIFY-AFTER → reteste disposable.
+| Cloudflare Workers tip | success @ tip |
+| Exclusão real disposable | **BLOCKED** até owner |

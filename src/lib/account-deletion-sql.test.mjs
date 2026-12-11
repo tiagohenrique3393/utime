@@ -80,6 +80,23 @@ assert(apply.includes("set_config('utime.allow_account_purge', '1', true)"), 'AP
 assert(apply.includes('uid uuid := auth.uid()'), 'APPLY mantem auth.uid');
 assert(apply.includes("interval '10 minutes'"), 'APPLY mantem JWT 10 min');
 
+const antiBypass = readFileSync(
+  resolve('supabase/VERIFY-PROD-delete-account-purge-anti-bypass-READ-ONLY.sql'),
+  'utf8',
+);
+assert(antiBypass.includes("'B01'"), 'anti-bypass tem B01');
+assert(antiBypass.includes('union all'), 'anti-bypass unificado');
+assert(antiBypass.includes('is_local'), 'anti-bypass documenta is_local');
+const antiNoComments = antiBypass.replace(/--[^\n]*/g, '');
+assert(
+  !/\b(insert|update|drop|create|alter|truncate|grant|revoke)\b/i.test(antiNoComments),
+  'anti-bypass somente leitura',
+);
+assert(
+  lock.includes("tg_op = 'DELETE'") && lock.includes('utime.allow_account_purge'),
+  'trigger só libera purge no DELETE',
+);
+
 const avatarAt = sql.indexOf("raise exception 'avatar files remain'");
 const blockedAt = sql.indexOf("raise exception 'account delete blocked'");
 const authAt = sql.indexOf('delete from auth.users where id = uid;');

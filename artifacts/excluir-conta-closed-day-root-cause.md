@@ -18,27 +18,20 @@ Visual / JWT fresco / caminho sem EXCLUIR / Google **não** são a causa deste e
 ## Conta do teste do owner
 **Provavelmente ainda existe** (rollback da transação). Verificar: login com o mesmo e-mail/senha no preview ou Auth → Users no Supabase.
 
-## Correção (repo — NÃO aplicado em prod)
+## Correção — **APPLIED + VALIDATED** em prod
+
+| Evento | Resultado |
+|---|---|
+| APPLY 17h40 | Success |
+| VERIFY AFTER A01–A07 17h43 | 7 PASS / 0 WARN / 0 FAIL |
 
 | Arquivo | Papel |
 |---|---|
 | `supabase/constancy-day-lock.sql` | Trigger permite DELETE se `utime.allow_account_purge=1` |
 | `supabase/delete-account.sql` | `set_config(..., true)` no início dos deletes |
-| `APPLY-PROD-delete-account-closed-day.sql` | Pacote APPLY para o owner |
-| `VERIFY-BEFORE-...` / `VERIFY-AFTER-...` / `ROLLBACK-...` | Verify / rollback |
-| `account-deletion.ts` + api | Mapeia `closed day` → mensagem explícita (até o APPLY) |
+| `APPLY-PROD-delete-account-closed-day.sql` | APPLY (já executado — não reaplicar) |
+| `VERIFY-AFTER-...` | Validado pelo owner |
+| `VERIFY-PROD-…-anti-bypass-READ-ONLY.sql` | Prova estrutural anti-abuso do GUC |
+| `account-deletion.ts` + api | Mapeia `closed day` |
 
-## Owner — ordem (só com SIM)
-
-1. Colar `VERIFY-BEFORE-PROD-delete-account-closed-day-READ-ONLY.sql` (1 tabela V01–V05) e enviar **todas** as linhas.
-2. Esperado antes do fix: V01/V02 PASS · V03/V04 WARN · V05 PASS.
-3. Responder **`SIM APPLY`** → só então `APPLY-PROD-delete-account-closed-day.sql`.
-4. `VERIFY-AFTER-PROD-delete-account-closed-day-READ-ONLY.sql` (A01–A07 PASS).
-5. Retestar exclusão com conta Free disposable (nunca vitalícia).
-
-### Evidência VERIFY parcial (owner)
-
-| ID | Status |
-|---|---|
-| V01–V04 | **PENDING** (query antiga mostrou só a última SELECT) |
-| V05 | **PASS** (`true`) |
+Não re-APPLY · não ROLLBACK. Próximo: reteste disposable Free → merge só com SIM.
