@@ -268,6 +268,54 @@ export async function updatePassword(password: string): Promise<AuthResult> {
   return { ok: true, next: 'app', message: 'Nova senha salva com sucesso.' };
 }
 
+/**
+ * Definir/alterar senha com sessão autenticada (Free + Premium).
+ * Usa só Auth oficial (`updateUser`). Não exige senha atual — contas Google-first
+ * que nunca criaram senha UTime não são bloqueadas. Sucesso só após confirmação Auth.
+ */
+export async function updateAccountPassword(password: string, confirmPassword: string): Promise<AuthResult> {
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
+  }
+  if (password !== confirmPassword) {
+    return { ok: false, message: 'As senhas não coincidem.' };
+  }
+
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.user?.id) {
+    return { ok: false, message: 'Entre na sua conta para alterar a senha.' };
+  }
+
+  const { data: updated, error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    const text = error.message.toLowerCase();
+    if (text.includes('reauth') || text.includes('reauthentication') || text.includes('session')) {
+      return {
+        ok: false,
+        message:
+          'Sua sessão precisa ser renovada. Saia e entre de novo, ou use Esqueci minha senha no login (não pedimos uma senha antiga que você nunca criou).',
+      };
+    }
+    return { ok: false, message: passwordUpdateErrorMessage(error.message) };
+  }
+  if (!updated.user) {
+    return { ok: false, message: 'Não foi possível confirmar a senha no servidor. Tente novamente.' };
+  }
+
+  // Encerra outras sessões quando a API permitir (não derruba a atual).
+  try {
+    await supabase.auth.signOut({ scope: 'others' });
+  } catch {
+    // Escopo opcional — ignore se o runtime não suportar.
+  }
+
+  return {
+    ok: true,
+    next: 'app',
+    message: 'SENHA ATUALIZADA COM SUCESSO',
+  };
+}
+
 function passwordUpdateErrorMessage(message: string) {
   const text = message.toLowerCase();
   if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {

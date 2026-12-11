@@ -12,6 +12,7 @@ const previewPaths = new Set([
   '/circulo-historico-preview',
   '/sleep-checkin-preview',
   '/progresso-charts-preview',
+  '/alterar-senha-preview',
 ]);
 
 export function isDevPreviewPath(pathname: string) {

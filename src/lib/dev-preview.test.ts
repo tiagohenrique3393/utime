@@ -15,6 +15,7 @@ assertEqual(paths.includes('/circulo-evolucao-preview'), true, 'lista evolucao p
 assertEqual(paths.includes('/circulo-historico-preview'), true, 'lista historico preview');
 assertEqual(paths.includes('/sleep-checkin-preview'), true, 'lista sleep preview');
 assertEqual(paths.includes('/progresso-charts-preview'), true, 'lista progresso charts preview');
+assertEqual(paths.includes('/alterar-senha-preview'), true, 'lista alterar-senha preview');
 assertEqual(isDevPreviewPath('/preview-premium'), true, 'detecta preview');
 assertEqual(isDevPreviewPath('/preview-premium?journey=metime'), true, 'detecta preview com query');
 assertEqual(isDevPreviewPath('/desafios'), false, 'desafios real nao e preview');
