@@ -15,12 +15,10 @@ assertEqual(listPrivatePaths().includes('/progresso-humor'), true, 'lista progre
 assertEqual(listPrivatePaths().includes('/adicionar-habito'), true, 'lista adicionar-habito');
 assertEqual(isPrivatePath('/inicio'), true, 'inicio privado');
 assertEqual(isPrivatePath('/premium'), true, 'premium privado');
-assertEqual(isPrivatePath('/definir-senha-conta'), true, 'definir-senha-conta privado');
 assertEqual(isPrivatePath('/circulo-amigos'), true, 'circulo privado');
 assertEqual(isPrivatePath('/pilar/corpo'), true, 'pilar privado');
 assertEqual(isPrivatePath('/'), false, 'landing publica');
 assertEqual(isPrivatePath('/entrar'), false, 'entrar publico');
-assertEqual(isPrivatePath('/entrar-google'), false, 'entrar-google publico');
 assertEqual(isPrivatePath('/cadastro'), false, 'cadastro publico');
 assertEqual(isPrivatePath('/termos'), false, 'termos publico');
 assertEqual(isPrivatePath('/privacidade'), false, 'privacidade publica');

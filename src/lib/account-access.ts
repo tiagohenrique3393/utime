@@ -5,7 +5,7 @@ export type AccountAccessSnapshot = {
   /** Tem identity `email` (senha) — não confundir com ter endereço de e-mail. */
   password: boolean;
   google: boolean;
-  /** Google presente e sem identity e-mail/senha → precisa Definir senha. */
+  /** Google presente e sem identity e-mail/senha (útil p/ auditoria / exclusão). */
   needsPassword: boolean;
 };
 
@@ -37,8 +37,8 @@ function metaProviderList(meta: Record<string, unknown> | null | undefined): str
 /**
  * Resolve provedores a partir de identities + fallback app_metadata.
  *
- * Bug corrigido: NÃO tratar `email` string + identities vazias como “já tem senha”
- * quando o login é Google (metadata/identity). Isso escondia Definir senha da Francine.
+ * NÃO tratar `email` string + identities vazias como “já tem senha”
+ * quando o login é Google (metadata/identity).
  */
 export function resolveAccountAccess(user: AuthUserLike | null | undefined): AccountAccessSnapshot {
   if (!user) {

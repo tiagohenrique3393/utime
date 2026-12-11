@@ -23,7 +23,6 @@ const privatePaths = new Set([
   '/circulo-conquistas',
   '/nome-usuario',
   '/configuracoes',
-  '/definir-senha-conta',
   '/perfil-publico',
   '/premium',
 ]);

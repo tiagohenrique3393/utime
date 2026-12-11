@@ -6,7 +6,6 @@ import { AppScreen } from '@/components/app-screen';
 import { ProfilePhoto } from '@/components/profile-photo';
 import { ProfilePlanet } from '@/components/profile-planet';
 import { colors, fonts, ui } from '@/constants/theme';
-import { getAccountAccess } from '@/lib/account-deletion-api';
 import { useAccountPlan } from '@/lib/account-plan';
 import { getSessionEmail, getSessionUserId, signOut, useSessionUserId } from '@/lib/accounts';
 import { loadOwnIdentity } from '@/lib/public-profile';
@@ -138,7 +137,6 @@ export default function ProfileScreen() {
   const [nameNotice, setNameNotice] = useState('');
   const [handle, setHandle] = useState('');
   const [handleState, setHandleState] = useState<'loading' | 'ready' | 'error'>('loading');
-  const [needsPassword, setNeedsPassword] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -156,12 +154,6 @@ export default function ProfileScreen() {
             setHandleState('error');
           }
         });
-      void getAccountAccess().then((value) => {
-        if (!active) {
-          return;
-        }
-        setNeedsPassword(Boolean(value.needsPassword ?? (value.google && !value.password)));
-      });
       return () => {
         active = false;
       };
@@ -375,25 +367,6 @@ export default function ProfileScreen() {
             </View>
           </View>
         </View>
-
-        {needsPassword ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Definir senha"
-            onPress={() => router.push('/definir-senha-conta' as Href)}
-            style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
-            <View style={styles.row}>
-              <View style={styles.iconWell}>
-                <Mark name="gear" />
-              </View>
-              <View style={styles.copy}>
-                <Text style={styles.rowLabel}>Definir senha</Text>
-                <Text style={styles.rowHint}>Crie uma senha para entrar sem Google</Text>
-              </View>
-              <Mark name="chevron" size={16} />
-            </View>
-          </Pressable>
-        ) : null}
 
         <View style={styles.card}>
           <View style={styles.row}>

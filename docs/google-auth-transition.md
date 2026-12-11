@@ -1,40 +1,25 @@
-# Transição segura — Google Auth (sem auto-unlink / sem disable neste PR)
+# Transição Google Auth — pós limpeza UX (#70)
 
 ## Contexto
 
-- Cadastro novo: só e-mail+senha.  
-- Login: e-mail+senha + link secundário **“Já tenho conta com Google”** (`/entrar-google`) para transição.  
-- Provider Google permanece **habilitado** (`external.google=true`) — **não desligar em prod neste PR**.  
-- `signInWithGoogle` preservado para exclusão (#69) e transição Francine.
+- Cadastro/login na UI: **somente e-mail + senha** (sem botões Google).  
+- `signInWithGoogle` permanece no código só para **reauth de exclusão** (`/excluir-conta`, #69).  
+- Provider Google no Dashboard: **ainda ON** até SIM do owner.  
+- Francine: prova de login e-mail+senha = `docs/francine-login-checklist.md`.
 
-## Resultado owner (já executado)
+## Audit owner (já rodado)
 
-| Métrica | Valor |
-|---|---|
-| total | 9 |
-| email_only | 8 |
-| google_only | **1** (Francine, lifetime Premium) |
-| google_and_email | 0 |
+`total=9` · `email_only=8` · `google_only=1` (Francine) · `google_and_email=0`  
+→ Não desligar Google até Francine confirmar login e-mail+senha (**PENDING_OWNER**).
 
-→ **ACTION_REQUIRED** até Francine definir senha (`docs/francine-definir-senha.md`).
+## Re-audit pós confirmação
 
-## SQL
+`supabase/AUDIT-POST-FRANCINE-PASSWORD-READ-ONLY.sql`  
+Esperado para revisar disable: sem lockout; idealmente Francine com identity `email` ou login senha comprovado.
 
-- Pré: `supabase/AUDIT-PROD-google-identities-READ-ONLY.sql` (já rodado).  
-- Pós Francine: `supabase/AUDIT-POST-FRANCINE-PASSWORD-READ-ONLY.sql` — **não** declarar PASS até o owner rodar.
+## Disable Google (só com SIM + Francine PASS)
 
-### Interpretação
-
-| Classe | Ação |
-|---|---|
-| `google_only` | Não desligar provider |
-| `google_and_email` | OK ter senha; Google opcional |
-| `google_only` = 0 | Pode revisar disable (SIM separado; exclusão reauth) |
-
-## Plano
-
-1. ~~Audit~~ (feito).  
-2. Francine: Google login → Definir senha → login e-mail/senha (**PENDING_OWNER**).  
-3. Re-audit pós-senha.  
-4. Só então Dashboard → Authentication → Providers → Google → Disable (**SIM**).  
-5. **Proibido:** unlink/delete identities; senha no chat; segunda conta.
+1. Francine checklist PASS.  
+2. Avaliar reauth Google em exclusão (#69).  
+3. Dashboard → Authentication → Providers → **Google** → Disable → Save.  
+4. Sem unlink/delete identities em massa.
