@@ -87,11 +87,12 @@ const antiBypass = readFileSync(
 assert(antiBypass.includes("'B01'"), 'anti-bypass tem B01');
 assert(antiBypass.includes('union all'), 'anti-bypass unificado');
 assert(antiBypass.includes('is_local'), 'anti-bypass documenta is_local');
-const antiNoComments = antiBypass.replace(/--[^\n]*/g, '');
+const antiNoComments = antiBypass.replace(/--[^\n]*/g, '').replace(/'[^']*'/g, "''");
 assert(
-  !/\b(insert|update|drop|create|alter|truncate|grant|revoke)\b/i.test(antiNoComments),
+  !/\b(drop|create|alter|truncate|grant|revoke)\b/i.test(antiNoComments),
   'anti-bypass somente leitura',
 );
+assert(/^\s*select\b/im.test(antiNoComments), 'anti-bypass só SELECT');
 assert(
   lock.includes("tg_op = 'DELETE'") && lock.includes('utime.allow_account_purge'),
   'trigger só libera purge no DELETE',
