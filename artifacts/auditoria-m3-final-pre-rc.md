@@ -1,29 +1,39 @@
-# UTime — Auditoria M3 final pré-RevenueCat (fechamento B/C/D 2026-12-10)
+# UTime — Auditoria M3 final pré-RevenueCat (Advisor 34 2026-12-11)
 
 **Repo:** `tiagohenrique3393/utime`  
-**`origin/main` tip:** `dd9e39a` (merge PR #64)  
-**Docs/SQL sync:** branch `cursor/m3-bcd-repo-sync-7c64` (segue #65 / tip pós-C)  
-**Modo:** sync tip ↔ prod + relatório. **Zero** APPLY / ROLLBACK pelo agente. **Zero** mudança visual / regra de negócio / lifetime.
+**`origin/main` tip:** `3567d1a` (merge PR **#66** — tip sync B/C/D)  
+**Follow-up docs:** `cursor/advisor-34-pre-rc-7c64`  
+**Modo:** relatório pós-Advisor. **Zero** APPLY / ROLLBACK / merge pelo agente. **Zero** mudança visual / math / lifetime.
 
 ## Status consolidado A–D (prod owner)
 
 | Pacote | Prod | VERIFY | Reaplicar? |
 |---|---|---|---|
 | **A** avatars | **ACCEPTED** Dashboard | QUAL / listing ausente | **Não** |
-| **B** `circle_close_elapsed` | **APPLIED** 17h15 | 5 PASS / 1 WARN (C05) / 0 FAIL | **Não** |
-| **C** `circle_are_friends_as_of` ×2 | **APPLIED** 17h28 | F01–F03 **3 PASS** | **Não** |
-| **D** `settle_challenge_contracts` | **APPLIED** 17h34 | T01–T03 **3 PASS** | **Não** |
+| **B** `circle_close_elapsed` | **APPLIED** | 5 PASS / 1 WARN / 0 FAIL | **Não** |
+| **C** `circle_are_friends_as_of` ×2 | **APPLIED** | F01–F03 PASS | **Não** |
+| **D** `settle_challenge_contracts` | **APPLIED** | T01–T03 PASS | **Não** |
 | **B+C+D** | — | **11 PASS / 1 WARN / 0 FAIL** | — |
 
-**Parecer trifásico:** ver **§14** — **FASE 1 = GO** para **iniciar** integração RC · FASE 2/3 critérios separados (não confundir).
+**Parecer trifásico:** **§14** — **FASE 1 = GO** iniciar RC **sandbox**.
 
-**Advisor (último paste owner 2026-12-09):** 0 errors · **38** warnings · **9** suggestions.  
-**Delta esperado pós B/C/D:** ~**3** fewer *function executable / privilege* exposures (close + friends×? + settle) — Advisor lint `function_search_path_mutable` / DEFINER **permanece** (~35); leaked_password + 9 RLS deny-all **permanecem**.  
-**Re-export Advisor:** **PENDENTE owner** — agente não abre Dashboard; **não inventar** totais pós-APPLY.
+### Advisor Security (owner paste **2026-12-11**) — **CONFIRMADO**
 
-**CF prod (`dd9e39a`):** Workers Builds **SUCCESS** (`36a2be04-…`); `wrangler.toml` = `expo export --platform web` **somente** — **não** aplica SQL. Smoke `utime.app.br` **200**.
+| Métrica | 2026-12-09 | 2026-12-11 | Delta |
+|---|---|---|---|
+| Errors | 0 | **0** | — |
+| Warnings | **38** | **34** | **−4** |
+| Suggestions | 9 | **9** | — |
+| Health Advisor | — | **0/0/0** | — |
 
-**Repo sync (esta run):** tip canônico **sem** `GRANT EXECUTE … TO authenticated` em close/friends/settle; corpo B em `circle.sql`; arquivo aditivo `APPLY-PROD-m3-bcd-hardening-SYNC.sql` (idempotente; só se VERIFY regredir).
+**Composição 34 warnings (owner):** **33** = SECURITY DEFINER executable by `authenticated` · **1** = leaked password protection.  
+**Owner:** funções B/C/D **não** aparecem mais nos alertas — alinhado ao delta.
+
+**Inferência vs paste (explícito):** o paste deu **contagens + categorias**, não a lista nominal das 33. Nomes abaixo = **reconstrução** da matriz prévia A01–A37 **menos** A07/A09/A10/A20 (`settle`, `friends_as_of`×2, `close_elapsed`) = **33** funções + leaked = **34**. Confere com 38→34.
+
+**9 suggestions RLS:** paste detalhado **ainda pendente**; classificação prévia **ACCEPTED deny-all** mantida (lista §5).
+
+---
 
 ## Timeline owner prod (2026-12-10) — pacote B → **APPLIED + VALIDATED**
 
@@ -186,11 +196,68 @@
 
 | Decisão | Valor |
 |---|---|
-| **FASE 1 — iniciar integração RC?** | **GO** (ver §14) |
-| **FASE 2 — validar RC (compra/restore/webhook)?** | Critérios **durante** a integração — ainda **não PASS** (esperado) |
-| **FASE 3 — publicar Apple/Google?** | **NO-GO** até legal/lojas/RC live |
-| **M3 status** | **PASS estrutural A–D** · Advisor re-export **PENDENTE** (não bloqueia FASE 1) |
-| Segurança ≠ zero Advisor | Esperado ~35 DEFINER/search_path + leaked + 9 RLS |)
+| **FASE 1 — iniciar RC sandbox?** | **GO** (Advisor 34 confirma B/C/D fora) |
+| **FASE 2 — validar RC** | Critérios durante integração — ainda não PASS |
+| **FASE 3 — publicar lojas?** | **NO-GO** até O1/O8/O9/M11 + FASE 2 |
+| **M3 status** | **PASS A–D** · Advisor **0/34/9** pasted · residual DEFINER lint + leaked + 9 RLS |
+
+---
+
+## 0.1 Matriz das 33 funções DEFINER+authenticated (reconstruída)
+
+**Fonte:** A01–A37 (`auditoria-m3-definitiva-seguranca.md`) − {A07 settle, A09/A10 friends_as_of×2, A20 close_elapsed}.  
+**Inferência:** nomes **não** no paste 2026-12-11 — reconstruídos.  
+**EXECUTE auth:** **sim, intencional** (app) — **não** revogar. Residual típico = lint Advisor DEFINER/`search_path` (canônicos com `search_path=''`).
+
+| Função | EXECUTE auth intencional? | Controles | Risco residual | Prioridade |
+|---|---|---|---|---|
+| `challenge_sign(...)` | Sim | `auth.uid` + premium + own | Baixo (lint) | — |
+| `challenge_checkin(uuid,text)` | Sim | auth+premium+own contract | Baixo | **ID contrato** |
+| `challenge_acknowledge(uuid)` | Sim | auth+own | Baixo | **ID contrato** |
+| `challenge_replace(uuid)` | Sim | auth+premium+own | Baixo | **ID contrato** |
+| `challenge_state()` | Sim | auth; settle só interno | Baixo | — |
+| `challenge_contract(uuid)` | Sim | auth+own+premium | Baixo | **ID contrato** |
+| `circle_avatars(uuid[])` | Sim | auth+LIMIT 200+membership | Baixo | IDs avatar |
+| `circle_accept_friend(uuid)` | Sim | `auth.uid` + peer | Baixo | **UUID peer** |
+| `circle_remove_friend(uuid)` | Sim | `auth.uid` + peer | Baixo | **UUID peer** |
+| `circle_add_friend(uuid)` | Sim | `auth.uid` + peer | Baixo | **UUID peer** |
+| `circle_decline_friend(uuid)` | Sim | `auth.uid` + peer | Baixo | **UUID peer** |
+| `circle_search(text)` | Sim | rate 30/10min | Baixo/médio enum e-mail | INTENTIONAL |
+| `circle_rank_as_of(...)` | Sim | `utime_require_premium`* | Baixo* | — |
+| `circle_board(...)` | Sim | premium + close_limit=2* | Baixo* | — |
+| `circle_trajectory(...)` | Sim | premium + close_limit* | Baixo* | — |
+| `circle_state()` | Sim | premium patch* | Baixo* | — |
+| `circle_friend_faces()` | Sim | auth | Baixo | — |
+| `circle_history(text)` | Sim | auth | Baixo | — |
+| `circle_ranking_habit(...)` | Sim (helper) | interno | Baixo | INTENTIONAL |
+| `circle_sync_habit_log()` | Sim (trigger) | sync interno | Baixo | INTENTIONAL |
+| `circle_ensure_handle(uuid)` | Sim | uid=`auth.uid` | Baixo | UUID |
+| `circle_habit_counts(uuid)` | Sim | uid=`auth.uid` | Baixo | UUID |
+| `circle_enroll()` | Sim | premium* | Baixo* | — |
+| `circle_leave()` | Sim | auth | Baixo | — |
+| `circle_protect_handle()` | Sim (trigger) | GUC | Baixo | INTENTIONAL |
+| `circle_date_frozen(date)` | Sim | read closures | Baixo | INTENTIONAL |
+| `profile_public(uuid)` | Sim | auth + patch círculo | Baixo | **UUID perfil** |
+| `profile_set_handle(text)` | Sim | `auth.uid` | Baixo | — |
+| `profile_set_bio(text)` | Sim | `auth.uid` | Baixo | — |
+| `profile_handle_status(text)` | Sim | auth | Baixo | — |
+| `delete_own_account(...)` | Sim | **só `auth.uid()`**; JWT ≤10min; **sem** ID alvo | Baixo | **DELETE — SAFE** |
+| `utime_my_plan()` | Sim | sessão; lifetime repair | Baixo | — |
+| `utime_ranking()` | Sim | produto; gate patch opcional | Médio produto | INTENTIONAL |
+
+\*Confirmado tip + VERIFY B C04/C06 (board/traj + close_limit).
+
+### Prioridade: IDs usuário/contrato + delete
+
+| Função | Achado | Ação |
+|---|---|---|
+| `delete_own_account` | Sem parâmetro de conta alheia; `uid := auth.uid()`; JWT fresco 10min | **Manter EXECUTE** |
+| `challenge_*` + `uuid` contrato | Own+premium (`desafios.sql`) | **Manter** |
+| Friend `uuid` peer | Mutators com sessão; oráculo as-of fechado (C) | **Manter** |
+| `circle_search` | Rate-limit; enum e-mail residual | Aceitar FASE 1 |
+| `utime_ranking` | Ranking global display | Aceitar produto |
+
+**Nenhum FIX REQUIRED restante** nas 33 para FASE 1.
 
 ---
 
@@ -228,47 +295,33 @@ SELECT endurecido em `avatars.sql` / CONSOLIDATED / DRAFT A; VERIFY por QUAL; se
 
 ---
 
-## 2. Matriz Advisor 38 warnings + 9 suggestions
+## 2. Matriz Advisor — histórico 38 → atual **34** (2026-12-11)
 
-Fórmula: **37** DEFINER/`function_search_path_mutable` + **1** `auth_leaked_password_protection` = **38 warnings**; + **9** `rls_enabled_no_policy` = **47** findings (0 errors).
+**Antes (2026-12-09):** 37 DEFINER + 1 leaked = **38 warnings**; + 9 RLS = suggestions.  
+**Depois (paste owner):** **33** DEFINER+auth + **1** leaked = **34 warnings**; 9 suggestions; 0 errors; Health 0/0/0.  
+**Removidos da superfície executável (esperado):** A07 settle · A09/A10 friends_as_of×2 · A20 close_elapsed (= **−4**).
 
-| id | object | alert | risco real | fix / justificação | resultado |
-|---|---|---|---|---|---|
-| A01–A06 | challenge_* (sign/checkin/ack/replace/state/contract) | search_path/DEFINER | Baixo | SAFE | SAFE |
-| A07 | `settle_challenge_contracts` | idem + EXECUTE auth | Médio (RPC cliente desnecessária) | **DRAFT D** | FIX DRAFT |
-| A08 | `circle_avatars` | idem | Baixo | SAFE (limit 200+membership) | SAFE |
-| A09–A10 | `circle_are_friends_as_of` ×2 | idem + EXECUTE | Médio oráculo | **DRAFT C** | FIX DRAFT |
-| A11–A14 | friend accept/remove/add/decline | idem | Baixo | SAFE | SAFE |
-| A15 | `circle_search` | idem | Baixo/médio enum e-mail | INTENTIONAL + rate-limit | INTENTIONAL |
-| A16–A19 | rank/board/trajectory/state | idem | Baixo se premium | SAFE* | SAFE* |
-| A20 | `circle_close_elapsed` | idem + EXECUTE | **Alto** massa | **DRAFT B** | FIX DRAFT |
-| A21–A22 | friend_faces / history | idem | Baixo | SAFE | SAFE |
-| A23–A24 | ranking_habit / sync_habit_log | idem | Baixo trigger/helper | INTENTIONAL | INTENTIONAL |
-| A25–A26 | ensure_handle / habit_counts | idem | Baixo | SAFE (uid=auth) | SAFE |
-| A27–A28 | enroll / leave | idem | Baixo se premium | SAFE* | SAFE* |
-| A29–A30 | protect_handle / date_frozen | idem | Baixo | INTENTIONAL | INTENTIONAL |
-| A31–A34 | profile_* | idem | Baixo | SAFE | SAFE |
-| A35 | `delete_own_account` | idem | Baixo | SAFE (JWT 10min) | SAFE |
-| A36 | `utime_my_plan` | idem | Baixo | SAFE | SAFE |
-| A37 | `utime_ranking` | idem | Médio produto | INTENTIONAL | INTENTIONAL |
-| A38–A46 | 9 tabelas RLS | rls_enabled_no_policy | Nenhum p/ cliente | INTENTIONAL deny-all | **ACCEPTED WITH JUSTIFICATION** |
-| A47 | Auth | leaked_password | Médio | Free limit; mitigações | PENDING/INFO |
-| A48 | bucket avatars | public_bucket_allows_listing | Alto→mitigado | Dashboard + repo sync | **FIXED**/ACCEPTED |
+| id | object | status 2026-12-11 |
+|---|---|---|
+| A01–A06, A08, A11–A19, A21–A37 | 33 DEFINER ainda com EXECUTE auth | **SAFE / INTENTIONAL** — ver §0.1; **não** revogar |
+| A07 / A09–A10 / A20 | settle / friends×2 / close | **Fora do Advisor** (REVOKE APPLIED) |
+| A38–A46 | 9 RLS no policy | **ACCEPTED deny-all** (export linha a linha pendente) |
+| A47 | leaked password | **INFO Free** — não bloqueia FASE 1 |
+| A48 | bucket avatars listing | **FIXED**/ACCEPTED Dashboard |
 
-\*SAFE* se `utime_require_premium` overlays em prod (VERIFY S09).  
-**Únicos FIX REQUIRED restantes:** **B, C, D**.
+**FIX REQUIRED restante:** **nenhum** para FASE 1.
 
 ---
 
-## 3. 37 DEFINER — confirmação
+## 3. 33 DEFINER residual — confirmação
 
 | Classificação | Contagem | Itens |
 |---|---|---|
-| **FIX REQUIRED** | **0** | ~~B~~ ~~C~~ ~~D~~ **APPLIED+VALIDATED** |
+| **FIX REQUIRED** | **0** | B/C/D **APPLIED+VALIDATED** e fora do Advisor |
 | PASS / SAFE | maioria | auth+own / premium / limit |
 | ACCEPTED INTENTIONAL | search, ranking, triggers/helpers | rate-limit / produto / GUC |
 
-Fora da lista 37: lifetime helpers, `utime_require_premium`, `purge_account_exit_survey`, `handle_new_user` — **ACCEPTED**.
+Fora da lista: lifetime helpers, `utime_require_premium`, `purge_account_exit_survey`, `handle_new_user` — **ACCEPTED**.
 
 ---
 
@@ -456,22 +509,20 @@ Vitalícios Tiago & Francine: **M4 PASS** — não reaberto; delete account **nu
 
 ## 14. Pareceres trifásicos (obrigatório)
 
-### FASE 1 — **GO** para **INICIAR** integração RevenueCat
+### FASE 1 — **GO** para **INICIAR** integração RevenueCat (**sandbox**)
 
 | Critério | Evidência | Bloqueia START? |
 |---|---|---|
-| M3 A–D harden prod | VERIFY 11 PASS / 1 WARN / 0 FAIL | **Não** — **PASS** |
-| Tip sync sem re-GRANT | PR #66 `953b232` | **Não** — merge recomendado (SIM owner) |
-| Testes alcançáveis | tsc/lint/52+58 PASS | **Não** |
-| Lifetime preservado | `revenuecat-prep` / `protect_profile_plan` | **Não** |
-| RC ainda não integrado | Prep stubs intencionais | **Não** — *é o trabalho desta fase* |
-| Advisor re-export | PENDENTE paste | **Não** (desejável em paralelo) |
-| E2E `UTIME_E2E_*` | exit 2 sem secrets | **Não** (desejável; não impede coding RC) |
-| Leaked Free | INFO residual | **Não** |
-| Legal O1 / lojas | Externos | **Não** para *start* (são FASE 3) |
+| M3 A–D harden prod | VERIFY 11 PASS / 1 WARN / 0 FAIL | **Não** |
+| Tip sync #66 em main | `3567d1a` CF SUCCESS | **Não** |
+| Advisor 0/34/9 | Paste 2026-12-11; B/C/D fora | **Não** |
+| 33 DEFINER residual | SAFE/INTENTIONAL; app precisa EXECUTE | **Não** |
+| Leaked Free | INFO | **Não** |
+| E2E `UTIME_E2E_*` | Ainda sem secrets | **Não** (opcional) |
+| RC não integrado | Prep stubs | **Não** — escopo desta fase |
 
-**Veredito FASE 1: GO.** Pode começar SDK Purchases / offerings / restore stubs→reais / webhook autenticado em sandbox.  
-**Não** ativar cobrança prod nem webhook prod sem critérios FASE 2.
+**Veredito FASE 1: GO sandbox.** SDK / offerings / restore / webhook autenticado em **sandbox**.  
+**Não** cobrança/webhook **prod** sem FASE 2.
 
 ### FASE 2 — Validação da integração RC (durante/após o trabalho)
 
@@ -493,7 +544,8 @@ Critérios para **PASS FASE 2** (ainda não atingidos — esperado):
 | O8 PF / health / Data Safety | **BLOCKED_EXTERNAL** |
 | Contas/contratos lojas (M11) | **BLOCKED_EXTERNAL** |
 | FASE 2 RC live/sandbox validado | Pendente execução |
-| Advisor re-export + leaked aceito residual | PENDING_INTERNAL / INFO |
+| Advisor 0/34/9 + leaked residual | **Feito** / INFO Free |
+| 9 RLS export linha a linha | Opcional — deny-all ACCEPTED |
 
 **Veredito FASE 3 hoje: NO-GO** store submit.
 
@@ -503,31 +555,29 @@ Critérios para **PASS FASE 2** (ainda não atingidos — esperado):
 
 | # | Ação owner | Bloqueia START RC? |
 |---|---|---|
-| 1 | **SIM merge #66** (sync tip) | Não obrigatório p/ coding, **recomendado** antes de mais SQL tip |
-| 2 | Re-export Security Advisor (colar totais) | Não |
-| 3 | (Opcional) provisionar `UTIME_E2E_FREE_EMAIL`/`PASSWORD` + `npm run e2e:auth` | Não |
+| 1 | ~~SIM merge #66~~ | **Feito** (`3567d1a`) |
+| 2 | ~~Re-export Advisor~~ | **Feito** 0/34/9 (2026-12-11) |
+| 3 | (Opcional) `UTIME_E2E_*` + `npm run e2e:auth` | Não |
 | 4 | Smoke manual Premium board/amigos/desafios | Não |
-| — | ~~“RC não integrado”~~ | **Não é pendência** — é o escopo FASE 1 |
+| 5 | (Opcional) colar export 9 RLS se quiser row-level confirm | Não |
+| — | Integração RC sandbox | **Escopo FASE 1** |
 
-### CI PR #66 + parecer merge (técnico)
+### CI PR #66 — **MERGED**
 
 | Item | Valor |
 |---|---|
 | PR | https://github.com/tiagohenrique3393/utime/pull/66 |
-| Head | `953b232` · `cursor/m3-bcd-repo-sync-7c64` → `main` |
-| Checks | **Workers Builds: utime = SUCCESS** (`024011c6-…`) — 1/1 |
-| MERGEABLE | **clean** |
-| Diff | Docs + SQL tip sync (REVOKE/corpo B) + teste SYNC; **sem** UI/math/lifetime |
-| CF impacto | Preview build OK; **prod** só após merge; SQL **não** auto-aplica |
-| Parecer | **SEGURO para merge com SIM owner** — alinha tip ao prod harden; reduz risco de re-GRANT legado |
+| Tip `main` | `3567d1a` |
+| CF prod | SUCCESS pós-merge |
+| Parecer | Tip alinhado a harden B/C/D |
 
 **Agente: 0 merge / 0 APPLY.**
 
-### Advisor (pedido owner)
+### Advisor (atualizado 2026-12-11)
 
-Sem paste novo → **não** reivindicar verificado ao vivo.  
-Último conhecido: **0 / 38 / 9**. Esperado pós B/C/D: ~3 fewer executable-surface; restam search_path/DEFINER + leaked + 9 RLS deny-all.  
-**Pedido:** Dashboard → Security Advisor → export/colar totais + lista residual.
+Paste owner: **0 errors · 34 warnings · 9 suggestions** · Health **0/0/0**.  
+33 = DEFINER+authenticated (SAFE/INTENTIONAL §0.1) · 1 = leaked Free INFO.  
+B/C/D **ausentes** dos alertas (−4 vs 38). Lista nominal = **inferida** (paste só contagens).
 
 ### E2E blocker + setup (sem secrets)
 
