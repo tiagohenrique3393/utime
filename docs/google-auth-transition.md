@@ -2,46 +2,39 @@
 
 ## Contexto
 
-- UI de **cadastro/login** removeu Google (e-mail+senha apenas).  
-- Provider Google permanece **habilitado** no Auth (`external.google=true`) — **não desligar em prod neste PR**.  
-- `signInWithGoogle` **preservado** para reauth em `/excluir-conta` (PR #69).
+- Cadastro novo: só e-mail+senha.  
+- Login: e-mail+senha + link secundário **“Já tenho conta com Google”** (`/entrar-google`) para transição.  
+- Provider Google permanece **habilitado** (`external.google=true`) — **não desligar em prod neste PR**.  
+- `signInWithGoogle` preservado para exclusão (#69) e transição Francine.
 
-## SQL READ-ONLY (owner)
+## Resultado owner (já executado)
 
-Arquivo completo no repo:
+| Métrica | Valor |
+|---|---|
+| total | 9 |
+| email_only | 8 |
+| google_only | **1** (Francine, lifetime Premium) |
+| google_and_email | 0 |
 
-```text
-supabase/AUDIT-PROD-google-identities-READ-ONLY.sql
-```
+→ **ACTION_REQUIRED** até Francine definir senha (`docs/francine-definir-senha.md`).
 
-Como rodar: Supabase → **SQL Editor** → colar → Run. **Sem** DDL/DML de escrita.
+## SQL
 
-### Como interpretar `G00_summary`
+- Pré: `supabase/AUDIT-PROD-google-identities-READ-ONLY.sql` (já rodado).  
+- Pós Francine: `supabase/AUDIT-POST-FRANCINE-PASSWORD-READ-ONLY.sql` — **não** declarar PASS até o owner rodar.
 
-| Classe | Significado | Ação antes de desligar provider |
-|---|---|---|
-| `google_only` | Só identity Google — **sem** senha/email provider | **Não desligar.** Contas perderiam login. Oferecer “definir senha” (sessão Google → `updateUser({ password })`) ou suporte. |
-| `google_and_email` | Google **e** senha | Podem entrar por e-mail/senha; Google opcional. |
-| `email_only` | Só e-mail/senha | Sem impacto se Google for desligado depois. |
-| `other` | Outros / vazio | Investigar caso a caso. |
+### Interpretação
 
-- Verdict `PASS` em G00 = zero `google_only`.  
-- Verdict `ACTION_REQUIRED` = há `google_only` → **manter provider ON**.
+| Classe | Ação |
+|---|---|
+| `google_only` | Não desligar provider |
+| `google_and_email` | OK ter senha; Google opcional |
+| `google_only` = 0 | Pode revisar disable (SIM separado; exclusão reauth) |
 
-Linhas `G_<uuid>` listam e-mail + providers das contas Google (only ou and_email) para suporte.
+## Plano
 
-## Plano de transição (ordem)
-
-1. Rodar o AUDIT (acima).  
-2. Se `google_only` > 0:  
-   - Não disable Google.  
-   - Contatar / fluxo “adicionar senha” (fora deste PR).  
-   - Manter reauth Google na exclusão.  
-3. Se `google_only` = 0 **e** exclusão não depender mais de Google: só então owner pode Dashboard → Authentication → Providers → **Google** → Disable.  
-4. **Proibido:** unlink/delete identities em massa, scripts destrutivos, auto-disable pelo agente.
-
-## Estado deste PR
-
-- UI sem Google.  
-- OAuth code mantido (exclusão).  
-- Provider prod **inalterado**.
+1. ~~Audit~~ (feito).  
+2. Francine: Google login → Definir senha → login e-mail/senha (**PENDING_OWNER**).  
+3. Re-audit pós-senha.  
+4. Só então Dashboard → Authentication → Providers → Google → Disable (**SIM**).  
+5. **Proibido:** unlink/delete identities; senha no chat; segunda conta.

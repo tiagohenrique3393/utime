@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AppScreen } from '@/components/app-screen';
 import { ProfilePlanet } from '@/components/profile-planet';
 import { fonts, ui } from '@/constants/theme';
+import { getAccountAccess } from '@/lib/account-deletion-api';
 import { getSessionUserId } from '@/lib/accounts';
 import { loadOwnIdentity, saveBio } from '@/lib/public-profile';
 import { useRequireSession } from '@/lib/require-session';
@@ -17,6 +18,7 @@ export default function SettingsScreen() {
   const [bioReady, setBioReady] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
+  const [needsPassword, setNeedsPassword] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -26,6 +28,12 @@ export default function SettingsScreen() {
       }
       setBio(identity.bio);
       setBioReady(identity.bioReady);
+    });
+    void getAccountAccess().then((access) => {
+      if (!active) {
+        return;
+      }
+      setNeedsPassword(access.google && !access.password);
     });
     return () => {
       active = false;
@@ -69,6 +77,13 @@ export default function SettingsScreen() {
         <Text style={styles.rowLabel}>Nome de usuário</Text>
         <Text style={styles.rowHint}>Escolher ou alterar o @</Text>
       </Pressable>
+
+      {needsPassword ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/definir-senha-conta' as Href)} style={styles.row}>
+          <Text style={styles.rowLabel}>Definir senha</Text>
+          <Text style={styles.rowHint}>Necessário para entrar sem Google nesta conta</Text>
+        </Pressable>
+      ) : null}
 
       {userId ? (
         <Pressable accessibilityRole="button" onPress={() => router.push(`/perfil-publico?id=${userId}` as Href)} style={styles.row}>

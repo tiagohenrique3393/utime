@@ -98,6 +98,13 @@ export default function SignInScreen() {
           <Text style={styles.switchLabel}>CRIAR UMA CONTA</Text>
         </Pressable>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/entrar-google')}
+        style={({ pressed }) => [styles.legacyGoogle, pressed && styles.pressed]}>
+        <Text style={styles.legacyGoogleLabel}>Já tenho conta com Google</Text>
+      </Pressable>
     </AuthScreen>
   );
 }
@@ -190,6 +197,19 @@ const styles = StyleSheet.create({
     fontFamily: fonts.displayBold,
     fontSize: 13,
     letterSpacing: 1.2,
+  },
+  legacyGoogle: {
+    alignSelf: 'center',
+    marginTop: 18,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  legacyGoogleLabel: {
+    color: colors.muted,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    textDecorationLine: 'underline',
   },
   pressed: {
     opacity: 0.84,

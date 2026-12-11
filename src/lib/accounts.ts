@@ -262,17 +262,50 @@ export async function updatePassword(password: string): Promise<AuthResult> {
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    const text = error.message.toLowerCase();
-    if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
-      return { ok: false, message: passwordShortMessage() };
-    }
-    if (text.includes('rate limit') || text.includes('too many')) {
-      return { ok: false, message: 'Muitas tentativas. Aguarde um pouco e tente de novo.' };
-    }
-    return { ok: false, message: 'Não foi possível salvar a nova senha. Tente novamente.' };
+    return { ok: false, message: passwordUpdateErrorMessage(error.message) };
   }
 
   return { ok: true, next: 'app', message: 'Nova senha salva com sucesso.' };
+}
+
+/**
+ * Conta já autenticada (ex.: Google-only) define senha no mesmo UUID via updateUser.
+ * Não cria segunda conta; não unlink Google; senha escolhida só pelo usuário.
+ */
+export async function setLoggedInPassword(password: string, confirmPassword: string): Promise<AuthResult> {
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
+  }
+  if (password !== confirmPassword) {
+    return { ok: false, message: 'As senhas não coincidem.' };
+  }
+
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.user?.id) {
+    return { ok: false, message: 'Entre na sua conta antes de definir a senha.' };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    return { ok: false, message: passwordUpdateErrorMessage(error.message) };
+  }
+
+  return {
+    ok: true,
+    next: 'app',
+    message: 'Senha definida nesta conta. Você já pode entrar com e-mail e senha (Google continua válido enquanto o provedor estiver ligado).',
+  };
+}
+
+function passwordUpdateErrorMessage(message: string) {
+  const text = message.toLowerCase();
+  if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
+    return passwordShortMessage();
+  }
+  if (text.includes('rate limit') || text.includes('too many')) {
+    return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+  }
+  return 'Não foi possível salvar a senha. Tente novamente.';
 }
 
 export async function signOut(): Promise<void> {

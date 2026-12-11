@@ -1,44 +1,61 @@
-# UTime — Cadastro simplificado (#70) — relatório owner
+# UTime — Finalização cadastro/login/email — PR #70
 
-Branch: `cursor/cadastro-simplificado-7c64` · PR https://github.com/tiagohenrique3393/utime/pull/70  
-Base `main` @ `7e11ae8` (#69). **NÃO mergeado.** Sem APPLY Auth/Resend/SQL. Sem A/B/C/D. Sem ROLLBACK. Sem RC.
+Branch `cursor/cadastro-simplificado-7c64` · https://github.com/tiagohenrique3393/utime/pull/70  
+**NÃO mergeado.** Sem Confirm Email OFF / welcome APPLY / Google disable sem SIM.
 
-## Ordem de ações manuais (resumo)
+## Google audit (owner — usar estes números)
 
-1. Aceitar risco residual Confirm Email OFF (`docs/auth-signup-risks.md`) **ou** manter Confirm ON (sem acesso imediato).  
-2. Procedimento Confirm Email: `docs/auth-confirm-email-procedure.md`.  
-3. Rodar `AUDIT-PROD-google-identities-READ-ONLY.sql` — **não** desligar Google ainda.  
-4. Só com `SIM`: VERIFY-BEFORE → APPLY welcome → VERIFY-AFTER + deploy function + secrets Resend.  
-5. Smoke signup / welcome / login / exclusão no preview CF.  
-6. Merge só com autorização explícita.
+`total=9` · `email_only=8` · `google_only=1` · `google_and_email=0`  
+Única `google_only` = **Francine** (lifetime). Tiago = e-mail/senha (não google_only).
+
+## ETAPA 1 — implementado
+
+- `/entrar-google` — login Google contas existentes  
+- Link em `/entrar`: “Já tenho conta com Google”  
+- `/definir-senha-conta` — autenticado; `updateUser({ password })`; confirm; privado  
+- Configurações mostra **Definir senha** se `google && !password`  
+- Doc leigo: `docs/francine-definir-senha.md`  
+- Login real Francine: **PENDING_OWNER** (agente não prova)
+
+## Checklist validação Francine (PENDING_OWNER)
+
+| # | Passo | Owner |
+|---|---|---|
+| 1 | Abrir preview tip | |
+| 2 | Entrar via “Já tenho conta com Google” | |
+| 3 | Configurações → Definir senha | |
+| 4 | Salvar senha (só ela escolhe; sem chat) | |
+| 5 | Sair | |
+| 6 | Entrar e-mail+senha | |
+| 7 | Premium/dados intactos | |
+| 8 | AUDIT-POST-FRANCINE-PASSWORD → google_only=0 | |
+
+## Ordem ações manuais seguintes
+
+1. Francine completar checklist (acima).  
+2. Re-audit SQL pós-senha.  
+3. Aceitar riscos Confirm Email OFF (`docs/auth-signup-risks.md`) + **SIM**.  
+4. Confirm Email OFF (`docs/auth-confirm-email-procedure.md`).  
+5. **SIM** welcome: VERIFY-BEFORE → APPLY → VERIFY-AFTER + Resend + deploy.  
+6. **SIM** separado para disable Google (só se google_only=0 e exclusão reauth ok).  
+7. Merge #70 só com autorização.
+
+## Screenshots
+
+`artifacts/cadastro_criar_conta.png` · `cadastro_sucesso.png` · `cadastro_entrar.png`
 
 ## Matriz
 
 | Item | Status |
 |---|---|
-| Visual criar/sucesso/entrar | **PASS** — screenshots `artifacts/cadastro_*.png` |
-| Google fora da UI; OAuth exclusão intacto | **PASS** |
-| Confirm Email prod OFF | **PENDING** owner (`mailer_autoconfirm=false` hoje) |
-| Google audit SQL | **PASS** pacote / **PENDING** run owner |
-| Welcome informativo (código) | **PASS** |
-| Welcome APPLY/deploy | **BLOCKED** até SIM |
-| Exclusão #69 / lifetime / outros | **PASS** (fora do diff) |
-| Riscos squatting | **CONDITIONAL** — aceitação owner |
-| tsc/lint/unit | **PASS** |
-| E2E | **BLOCKED** sem `UTIME_E2E_*` |
-| CI Workers Builds @ `741c7ed` | **PASS** (SUCCESS) |
-| Preview URL tip | `https://b5debb0a-utime.tiagohenrique3393.workers.dev` (+ alias branch `https://cursor-cadastro-simplificado-7c64-utime.tiagohenrique3393.workers.dev`) — novo push gera URL nova no comentário CF do #70 |
-
-## Diff escopo (não toca)
-
-Sem mudanças em: `excluir-conta*`, `delete-account*`, `premium*`, `account-plan*`, SQL A/B/C/D, RevenueCat.
-
-## Docs pacote
-
-- `docs/auth-confirm-email-procedure.md`  
-- `docs/google-auth-transition.md` + `supabase/AUDIT-PROD-google-identities-READ-ONLY.sql`  
-- `docs/welcome-email-owner-package.md`  
-- `supabase/VERIFY-BEFORE-PROD-welcome-email-READ-ONLY.sql`  
-- `supabase/APPLY-PROD-welcome-email-DRAFT.sql`  
-- `supabase/VERIFY-POST-APPLY-PROD-welcome-email-READ-ONLY.sql`  
-- `docs/auth-signup-risks.md`
+| Visual oficial | **PASS** |
+| Set-password Francine (código) | **PASS** |
+| Prova login Francine | **PENDING_OWNER** |
+| Re-audit pós-senha | **PENDING** |
+| Confirm Email OFF | **BLOCKED** até SIM+risco |
+| Welcome APPLY | **BLOCKED** até SIM |
+| Google disable | **BLOCKED** até Francine PASS + SIM |
+| Exclusão #69 / lifetimes | **PASS** (intocados) |
+| tsc/lint/unit | ver tip |
+| E2E secrets | **BLOCKED** |
+| Preview/CI | ver resposta tip |
