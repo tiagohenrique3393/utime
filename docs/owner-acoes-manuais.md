@@ -1,14 +1,14 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA)
 
-Atualizado pós **parecer trifásico** (2026-12-10). Tip sync: PR **#66** (`cursor/m3-bcd-repo-sync-7c64`).  
+Atualizado **2026-12-11** (Advisor 0/34/9). Tip `main` **#66** `3567d1a`.  
 Agente: **0 APPLY** / **0 merge**. Não inventar CPF/CNPJ/endereço.
 
 ## Parecer rápido
 
 | Fase | Veredito | Notas |
 |---|---|---|
-| **1 — Iniciar integração RC** | **GO** | A–D OK; tip sync #66; testes PASS. “RC não integrado” **não** bloqueia start. |
-| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox — critérios no relatório §14 |
+| **1 — Iniciar RC sandbox** | **GO** | A–D OK; #66 merged; Advisor 34 confirma B/C/D fora |
+| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox — §14 |
 | **3 — Publicar lojas** | **NO-GO** | O1/O8/O9/M11 + FASE 2 |
 
 ## Ações
@@ -17,11 +17,11 @@ Agente: **0 APPLY** / **0 merge**. Não inventar CPF/CNPJ/endereço.
 |---|---|---|---|---|
 | M1 | — | Inventário R01–R10 | **PASS** | — |
 | M3 A–D | — | Harden prod | **PASS** | 1 ✓ |
-| **#66** | **1** | **SIM merge** tip sync (CI SUCCESS) | **Aguarda SIM** | 1 |
-| Advisor | **2** | Re-export Security Advisor | **PENDING_INTERNAL** | 1 paralelo |
-| M5-E2E | **3** | Conta Free descartável + `UTIME_E2E_FREE_EMAIL`/`PASSWORD` → `npm run e2e:auth` | **PENDING_INTERNAL** | 1 opcional / 2 |
-| M6 | **4** | Confirmar inbox `utimesuporte@gmail.com` | **PENDING_INTERNAL** | — |
-| M10 | **5** | Executar integração RC (SDK/webhook) | **Trabalho FASE 1→2** | 1–2 |
+| **#66** | — | Tip sync merge | **MERGED** `3567d1a` | 1 ✓ |
+| Advisor | — | Security Advisor | **FEITO** 0/34/9 · 9 RLS detalhe opcional | — |
+| M5-E2E | **1** | Free descartável + `UTIME_E2E_*` → `npm run e2e:auth` | **PENDING_INTERNAL** | 1 opcional / 2 |
+| M6 | **2** | Confirmar inbox `utimesuporte@gmail.com` | **PENDING_INTERNAL** | — |
+| M10 | **3** | Integração RC (SDK/webhook sandbox) | **Trabalho FASE 1→2** | 1–2 |
 | M7 | — | O1 dados legais | **BLOCKED_EXTERNAL** | 3 |
 | M8 | — | O9 versões | **BLOCKED_EXTERNAL** | 3 |
 | M9 | — | O8 PF/Data Safety | **BLOCKED_EXTERNAL** | 3 |
