@@ -16,7 +16,8 @@ assertEqual(WELCOME_EMAIL_ACCESS_URL, 'https://utime.app.br/', 'cta url');
 
 const sent = successBodyForEmailStatus('sent');
 assertEqual(sent.showNote, true, 'sent mostra spam note');
-assertEqual(sent.body.includes('enviamos um e-mail'), true, 'sent menciona e-mail');
+assertEqual(sent.body.includes('enviamos um e-mail informativo'), true, 'sent menciona e-mail informativo');
+assertEqual(sent.body.includes('não é necessário abri-lo para ativar'), true, 'sent esclarece sem ativação');
 
 const failed = successBodyForEmailStatus('failed');
 assertEqual(failed.showNote, false, 'failed sem spam note falsa');

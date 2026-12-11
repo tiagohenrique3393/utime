@@ -1,37 +1,47 @@
-# Transição segura — Google Auth (sem auto-unlink)
+# Transição segura — Google Auth (sem auto-unlink / sem disable neste PR)
 
 ## Contexto
 
 - UI de **cadastro/login** removeu Google (e-mail+senha apenas).  
-- Provider Google permanece **habilitado** no Auth (`external.google=true`) até o owner decidir.  
+- Provider Google permanece **habilitado** no Auth (`external.google=true`) — **não desligar em prod neste PR**.  
 - `signInWithGoogle` **preservado** para reauth em `/excluir-conta` (PR #69).
 
-## Investigação (owner)
+## SQL READ-ONLY (owner)
 
-Rodar READ-ONLY:
+Arquivo completo no repo:
 
 ```text
 supabase/AUDIT-PROD-google-identities-READ-ONLY.sql
 ```
 
-Interpretar `G00_summary`:
+Como rodar: Supabase → **SQL Editor** → colar → Run. **Sem** DDL/DML de escrita.
 
-| Classe | Ação |
-|---|---|
-| `google_only` > 0 | **Não** desligar provider. Oferecer “definir senha” / suporte antes. |
-| `google_and_email` | Podem entrar por senha; Google opcional. |
-| `google_only` = 0 | Provider pode ser desligado no Dashboard com baixo risco de lockout. |
+### Como interpretar `G00_summary`
 
-## Plano seguro (sem auto-delete/unlink)
+| Classe | Significado | Ação antes de desligar provider |
+|---|---|---|
+| `google_only` | Só identity Google — **sem** senha/email provider | **Não desligar.** Contas perderiam login. Oferecer “definir senha” (sessão Google → `updateUser({ password })`) ou suporte. |
+| `google_and_email` | Google **e** senha | Podem entrar por e-mail/senha; Google opcional. |
+| `email_only` | Só e-mail/senha | Sem impacto se Google for desligado depois. |
+| `other` | Outros / vazio | Investigar caso a caso. |
 
-1. Auditar contagens (SQL acima).  
-2. Se houver `google_only`: comunicar usuários / fluxo “adicionar senha” (Supabase updateUser password após sessão Google) — **fora deste PR**.  
-3. Manter Google ligado enquanto exclusão de conta precisar de reauth Google.  
-4. Só depois: Dashboard → Authentication → Providers → Google → Disable.  
-5. **Proibido:** scripts que unlink/delete identities sem backup + SIM.
+- Verdict `PASS` em G00 = zero `google_only`.  
+- Verdict `ACTION_REQUIRED` = há `google_only` → **manter provider ON**.
+
+Linhas `G_<uuid>` listam e-mail + providers das contas Google (only ou and_email) para suporte.
+
+## Plano de transição (ordem)
+
+1. Rodar o AUDIT (acima).  
+2. Se `google_only` > 0:  
+   - Não disable Google.  
+   - Contatar / fluxo “adicionar senha” (fora deste PR).  
+   - Manter reauth Google na exclusão.  
+3. Se `google_only` = 0 **e** exclusão não depender mais de Google: só então owner pode Dashboard → Authentication → Providers → **Google** → Disable.  
+4. **Proibido:** unlink/delete identities em massa, scripts destrutivos, auto-disable pelo agente.
 
 ## Estado deste PR
 
-- UI: sem botões/ícones/“ou” Google em cadastro/login.  
-- Código OAuth: mantido para exclusão.  
-- Provider prod: **inalterado** (owner decide).
+- UI sem Google.  
+- OAuth code mantido (exclusão).  
+- Provider prod **inalterado**.

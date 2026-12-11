@@ -14,7 +14,7 @@ export const WELCOME_EMAIL_ACCESS_URL = 'https://utime.app.br/';
 export function successBodyForEmailStatus(status: WelcomeEmailStatus) {
   if (status === 'sent') {
     return {
-      body: 'Sua conta foi criada com sucesso. Você já pode entrar no UTime. Também enviamos um e-mail de confirmação para o endereço cadastrado.',
+      body: 'Sua conta foi criada com sucesso. Você já pode entrar no UTime. Também enviamos um e-mail informativo para o endereço cadastrado — não é necessário abri-lo para ativar a conta.',
       note: 'Se não encontrar o e-mail, verifique a caixa de spam.',
       showNote: true,
     };

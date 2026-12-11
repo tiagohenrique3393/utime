@@ -1,5 +1,8 @@
 -- UTime | welcome_emails — ledger 1× por conta (e-mail informativo pós-cadastro)
 -- APPLY somente com SIM explícito do owner (docs/welcome-email-owner-package.md).
+-- Preferir o caminho nomeado: APPLY-PROD-welcome-email-DRAFT.sql (mesmo DDL).
+-- Pré: VERIFY-BEFORE-PROD-welcome-email-READ-ONLY.sql
+-- Pós: VERIFY-POST-APPLY-PROD-welcome-email-READ-ONLY.sql
 -- Sem ROLLBACK automático neste pacote.
 
 create table if not exists public.welcome_emails (

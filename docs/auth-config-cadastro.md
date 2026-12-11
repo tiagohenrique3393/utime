@@ -20,11 +20,11 @@ O fluxo de sucesso + sessão autenticada **exige** `mailer_autoconfirm = true` (
 
 ### Instrução ao owner (manual — NÃO auto-aplicar)
 
-1. Abrir Supabase Dashboard → **Authentication** → **Providers** → **Email**.  
-2. Desligar **Confirm email** (equivalente a `mailer_autoconfirm=true`).  
-3. Salvar.  
-4. Validar: novo signup retorna `session` e abre `/conta-criada`.  
-5. O e-mail de boas-vindas do app é **informativo** (Resend/Edge Function) — **não** substitui o mailer de reset de senha.
+Procedimento passo a passo: **`docs/auth-confirm-email-procedure.md`**.
+
+Resumo: Dashboard → **Authentication** → **Providers** → **Email** → desligar **Confirm email** → Save.  
+Efeito: `mailer_autoconfirm=true`; signup devolve `session`; app abre `/conta-criada` sem ativação.  
+Welcome Resend = informativo (pacote separado). Riscos: `docs/auth-signup-risks.md`.
 
 Enquanto Confirm Email permanecer ligado:
 
