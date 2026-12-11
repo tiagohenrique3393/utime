@@ -73,4 +73,7 @@ npm run e2e:auth
 
 ## PR
 
-Ver link do PR aberto a partir de `cursor/excluir-conta-definitiva-7c64` → `main`.
+- Branch pushed: `cursor/excluir-conta-definitiva-7c64`
+- Commits: `9f96154` (fix), `661d44f` (evidências)
+- Abrir PR (base `main`): https://github.com/tiagohenrique3393/utime/compare/main...cursor/excluir-conta-definitiva-7c64?expand=1
+- `gh pr create` / integração: **403** neste agente; `ManagePullRequest` não exposto ao subagente — parent deve abrir o PR (não mergear).
