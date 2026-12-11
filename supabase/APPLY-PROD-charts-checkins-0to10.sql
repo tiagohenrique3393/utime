@@ -553,6 +553,9 @@ begin
     end;
   end if;
 
+  -- Necessário com triggers de dia fechado (constancy-day-lock).
+  perform pg_catalog.set_config('utime.allow_account_purge', '1', true);
+
   if to_regclass('public.habit_completion_events') is not null then
     delete from public.habit_completion_events where user_id = uid;
   end if;

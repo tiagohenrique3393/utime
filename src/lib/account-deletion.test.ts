@@ -62,8 +62,20 @@ assertEqual(deletionOutcome({ code: '28000', message: 'auth required' }), 'denie
 assertEqual(deletionOutcome({ code: 'P0001', message: 'account delete failed' }), 'failed', 'falha parcial');
 assertEqual(deletionOutcome({ code: 'P0001', message: 'avatar files remain' }), 'failed', 'foto restante');
 assertEqual(deletionOutcome({ code: 'P0001', message: 'account delete blocked' }), 'failed', 'vinculo restante');
+assertEqual(deletionOutcome({ message: 'closed day' }), 'closed_day', 'trigger dia fechado');
 assertEqual(deletionFailureMessage('failed'), deletionMessages.unknown, 'falha sem afirmar que nada mudou');
 assertEqual(deletionFailureMessage('failed').includes('Nada foi apagado'), false, 'falha nao afirma que nada foi apagado');
+assertEqual(
+  deletionFailureMessage('denied'),
+  'Confirme sua identidade novamente. Nenhum arquivo foi removido e sua conta permanece.',
+  'negacao de jwt',
+);
+assertEqual(deletionFailureMessage('unavailable').includes('ainda não foi ativada'), true, 'funcao ausente mensagem');
+assertEqual(
+  deletionFailureMessage('closed_day').includes('dia fechado'),
+  true,
+  'mensagem dia fechado',
+);
 assertEqual(deletionMessages.partialRemoval.includes('incompleta'), true, 'remocao parcial');
 assertEqual(deletionMessages.afterRemoval.includes('fotos foram removidas'), true, 'falha depois das fotos');
 assertEqual(deletionMessages.beforeRemoval.includes('Nenhum arquivo foi removido'), true, 'falha antes da remocao');

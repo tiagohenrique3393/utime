@@ -56,6 +56,47 @@ assert(
 );
 assert(sql.includes("raise exception 'avatar files remain'"), 'foto restante interrompe');
 assert(sql.includes("raise exception 'account delete blocked'"), 'vinculo sem cascade interrompe');
+assert(sql.includes("set_config('utime.allow_account_purge', '1', true)"), 'purge libera dia fechado');
+
+const lock = readFileSync(resolve('supabase/constancy-day-lock.sql'), 'utf8');
+assert(lock.includes("current_setting('utime.allow_account_purge', true)"), 'trigger respeita purge');
+assert(lock.includes("raise exception 'closed day'"), 'trigger ainda bloqueia dia fechado');
+
+const verifyBefore = readFileSync(
+  resolve('supabase/VERIFY-BEFORE-PROD-delete-account-closed-day-READ-ONLY.sql'),
+  'utf8',
+);
+assert(verifyBefore.includes('union all'), 'VERIFY BEFORE unificado');
+assert(verifyBefore.includes('row_id'), 'VERIFY BEFORE tem row_id');
+assert(verifyBefore.includes("'V05'"), 'VERIFY BEFORE tem V05');
+const verifyBeforeNoComments = verifyBefore.replace(/--[^\n]*/g, '');
+assert(
+  !/\b(insert|update|drop|create|alter|truncate|grant|revoke)\b/i.test(verifyBeforeNoComments),
+  'VERIFY BEFORE somente leitura',
+);
+
+const apply = readFileSync(resolve('supabase/APPLY-PROD-delete-account-closed-day.sql'), 'utf8');
+assert(apply.includes("set_config('utime.allow_account_purge', '1', true)"), 'APPLY seta purge');
+assert(apply.includes('uid uuid := auth.uid()'), 'APPLY mantem auth.uid');
+assert(apply.includes("interval '10 minutes'"), 'APPLY mantem JWT 10 min');
+
+const antiBypass = readFileSync(
+  resolve('supabase/VERIFY-PROD-delete-account-purge-anti-bypass-READ-ONLY.sql'),
+  'utf8',
+);
+assert(antiBypass.includes("'B01'"), 'anti-bypass tem B01');
+assert(antiBypass.includes('union all'), 'anti-bypass unificado');
+assert(antiBypass.includes('is_local'), 'anti-bypass documenta is_local');
+const antiNoComments = antiBypass.replace(/--[^\n]*/g, '').replace(/'[^']*'/g, "''");
+assert(
+  !/\b(drop|create|alter|truncate|grant|revoke)\b/i.test(antiNoComments),
+  'anti-bypass somente leitura',
+);
+assert(/^\s*select\b/im.test(antiNoComments), 'anti-bypass só SELECT');
+assert(
+  lock.includes("tg_op = 'DELETE'") && lock.includes('utime.allow_account_purge'),
+  'trigger só libera purge no DELETE',
+);
 
 const avatarAt = sql.indexOf("raise exception 'avatar files remain'");
 const blockedAt = sql.indexOf("raise exception 'account delete blocked'");

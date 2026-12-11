@@ -2,6 +2,7 @@ import { supabase } from '../../utils/supabase';
 import {
   accessTokenIsFresh,
   avatarFolderAllowed,
+  deletionFailureMessage,
   deletionMessages,
   deletionOutcome,
   isMissingAvatarStorageError,
@@ -21,6 +22,16 @@ export type AccountAccess = {
   password: boolean;
   google: boolean;
 };
+
+export type DeleteAccountFailure = {
+  ok: false;
+  phase: 'before-removal' | 'partial-removal' | 'after-removal' | 'unknown';
+  message: string;
+  needReauth?: boolean;
+  access?: AccountAccess;
+};
+
+export type DeleteAccountResult = { ok: true } | DeleteAccountFailure;
 
 export async function getAccountAccess(): Promise<AccountAccess> {
   const { data, error } = await supabase.auth.getUser();
@@ -177,7 +188,7 @@ async function assertFreshOwnSession(expectedUserId: string): Promise<{ ok: true
   if (!session?.access_token || !accessTokenIsFresh(session.access_token) || session.user.id !== expectedUserId) {
     return {
       ok: false,
-      message: 'Confirme sua identidade novamente. Nenhum arquivo foi removido e sua conta permanece.',
+      message: deletionFailureMessage('denied'),
     };
   }
   applySessionOwner(session.user.id);
@@ -196,63 +207,100 @@ async function finishDeletedSession(userId: string | null) {
   }
 }
 
+/**
+ * Caminho normal: sessão autenticada com JWT fresco (≤10 min, alinhado ao RPC).
+ * Reauth excepcional só quando a sessão atual não satisfaz a exigência de JWT.
+ */
 export async function deleteOwnAccount(input: {
   reason: ExitReason | null;
   comment: string;
-  password: string;
-  googleFresh: boolean;
-}): Promise<{ ok: true } | { ok: false; phase: 'before-removal' | 'partial-removal' | 'after-removal' | 'unknown'; message: string }> {
+  password?: string;
+  googleFresh?: boolean;
+}): Promise<DeleteAccountResult> {
   const identified = await supabase.auth.getUser();
   const expectedUserId = identified.data.user?.id ?? '';
   const access = await getAccountAccess();
   if (identified.error || !expectedUserId || !access.email || identified.data.user?.email !== access.email) {
-    return { ok: false, phase: 'before-removal', message: deletionMessages.beforeRemoval };
+    return { ok: false, phase: 'before-removal', message: deletionMessages.beforeRemoval, needReauth: true, access };
   }
 
-  if (access.password) {
-    const auth = await signInWithEmail(access.email, input.password);
-    if (!auth.ok) {
-      return { ok: false, phase: 'before-removal', message: auth.message };
-    }
-  } else if (access.google) {
-    const { data } = await supabase.auth.getSession();
-    if (!input.googleFresh || !isRecentSignIn(data.session?.user.last_sign_in_at) || data.session?.user.id !== expectedUserId) {
-      return {
-        ok: false,
-        phase: 'before-removal',
-        message: 'Confirme com o Google nesta etapa. Nenhum arquivo foi removido e sua conta permanece.',
-      };
-    }
-  } else {
-    const auth = await signInWithEmail(access.email, input.password);
-    if (!auth.ok) {
-      return { ok: false, phase: 'before-removal', message: auth.message };
-    }
-  }
+  let fresh = await assertFreshOwnSession(expectedUserId);
 
-  const fresh = await assertFreshOwnSession(expectedUserId);
   if (!fresh.ok) {
-    return { ok: false, phase: 'before-removal', message: fresh.message };
+    const password = input.password?.trim() ?? '';
+    if (password && access.password) {
+      const auth = await signInWithEmail(access.email, password);
+      if (!auth.ok) {
+        return { ok: false, phase: 'before-removal', message: auth.message, needReauth: true, access };
+      }
+      fresh = await assertFreshOwnSession(expectedUserId);
+    } else if (access.google && input.googleFresh) {
+      const { data } = await supabase.auth.getSession();
+      if (!isRecentSignIn(data.session?.user.last_sign_in_at) || data.session?.user.id !== expectedUserId) {
+        return {
+          ok: false,
+          phase: 'before-removal',
+          message: 'Confirme com o Google nesta etapa. Nenhum arquivo foi removido e sua conta permanece.',
+          needReauth: true,
+          access,
+        };
+      }
+      fresh = await assertFreshOwnSession(expectedUserId);
+    }
   }
+
+  if (!fresh.ok) {
+    return {
+      ok: false,
+      phase: 'before-removal',
+      message: fresh.message,
+      needReauth: true,
+      access,
+    };
+  }
+
   const userId = getSessionUserId();
   if (userId !== expectedUserId) {
-    return { ok: false, phase: 'before-removal', message: deletionMessages.beforeRemoval };
+    return { ok: false, phase: 'before-removal', message: deletionMessages.beforeRemoval, needReauth: true, access };
   }
+
   const avatars = await removeOwnAvatarFiles(userId);
   if (!avatars.ok) {
     return avatars;
   }
+
   const payload = surveyPayload(input.reason, input.comment);
   const { error } = await supabase.rpc('delete_own_account', payload);
   const outcome = deletionOutcome(error);
+
   if (outcome === 'deleted') {
     await finishDeletedSession(userId);
     return { ok: true };
   }
+
   if (avatars.removedFiles) {
     return { ok: false, phase: 'after-removal', message: deletionMessages.afterRemoval };
   }
-  return { ok: false, phase: 'before-removal', message: deletionMessages.beforeRemoval };
+
+  if (outcome === 'denied') {
+    return {
+      ok: false,
+      phase: 'before-removal',
+      message: deletionFailureMessage('denied'),
+      needReauth: true,
+      access,
+    };
+  }
+
+  if (outcome === 'unavailable') {
+    return { ok: false, phase: 'before-removal', message: deletionFailureMessage('unavailable') };
+  }
+
+  if (outcome === 'closed_day') {
+    return { ok: false, phase: 'before-removal', message: deletionFailureMessage('closed_day') };
+  }
+
+  return { ok: false, phase: 'before-removal', message: deletionFailureMessage('failed') };
 }
 
 export async function sessionSignInIsRecent() {
@@ -262,4 +310,18 @@ export async function sessionSignInIsRecent() {
     email,
     recent: isRecentSignIn(data.session?.user.last_sign_in_at),
   };
+}
+
+export async function sessionAccessTokenIsFresh() {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) {
+    return false;
+  }
+  if (accessTokenIsFresh(token)) {
+    return true;
+  }
+  const refreshed = await supabase.auth.refreshSession();
+  const next = refreshed.data.session?.access_token;
+  return Boolean(next && accessTokenIsFresh(next));
 }
