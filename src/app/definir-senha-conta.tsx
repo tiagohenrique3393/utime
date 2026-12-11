@@ -39,8 +39,9 @@ export default function SetAccountPasswordScreen() {
       if (!active) {
         return;
       }
-      setNeedsPassword(!access.password);
-      if (access.password) {
+      const needs = Boolean(access.needsPassword ?? (access.google && !access.password));
+      setNeedsPassword(needs);
+      if (!needs) {
         setNotice({
           message: 'Esta conta já tem senha. Você pode entrar com e-mail e senha.',
           positive: true,
@@ -115,7 +116,7 @@ export default function SetAccountPasswordScreen() {
             <AuthPasswordToggle visible={showPassword} onPress={() => setShowPassword((value) => !value)} />
           </View>
 
-          <Text style={[styles.label, styles.fieldGap]}>Confirmar senha</Text>
+          <Text style={[styles.label, styles.fieldGap]}>Confirmar nova senha</Text>
           <View style={styles.inputRow}>
             <TextInput
               value={confirm}

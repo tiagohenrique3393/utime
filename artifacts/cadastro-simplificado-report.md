@@ -8,14 +8,16 @@ Branch `cursor/cadastro-simplificado-7c64` · https://github.com/tiagohenrique33
 `total=9` · `email_only=8` · `google_only=1` · `google_and_email=0`  
 Única `google_only` = **Francine** (lifetime). Tiago = e-mail/senha (não google_only).
 
-## ETAPA 1 — implementado
+## ETAPA 1 — implementado + fix visibilidade
 
-- `/entrar-google` — login Google contas existentes  
-- Link em `/entrar`: “Já tenho conta com Google”  
-- `/definir-senha-conta` — autenticado; `updateUser({ password })`; confirm; privado  
-- Configurações mostra **Definir senha** se `google && !password`  
-- Doc leigo: `docs/francine-definir-senha.md`  
-- Login real Francine: **PENDING_OWNER** (agente não prova)
+**Bug:** `getAccountAccess` tratava identities vazias + e-mail como “já tem senha”, escondendo o botão da Francine.  
+**Fix:** `resolveAccountAccess` usa identities + `app_metadata.providers`; `needsPassword = google && !emailIdentity`.  
+Botão em **Perfil** e **Configurações**.
+
+- `/entrar-google` + link em Entrar  
+- `/definir-senha-conta` (Nova senha / Confirmar nova senha / show-hide / SALVAR SENHA)  
+- Doc: `docs/francine-definir-senha.md`  
+- Prova login Francine: **PENDING_OWNER**
 
 ## Checklist validação Francine (PENDING_OWNER)
 

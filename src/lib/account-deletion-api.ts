@@ -13,6 +13,7 @@ import {
   type ExitReason,
 } from '@/lib/account-deletion';
 import { clearExitDraft } from '@/lib/account-deletion-draft';
+import { resolveAccountAccess } from '@/lib/account-access';
 import { applySessionOwner, getSessionEmail, getSessionUserId, signInWithEmail, signOut } from '@/lib/accounts';
 
 export { isMissingAvatarStorageError } from '@/lib/account-deletion';
@@ -21,6 +22,7 @@ export type AccountAccess = {
   email: string;
   password: boolean;
   google: boolean;
+  needsPassword?: boolean;
 };
 
 export type DeleteAccountFailure = {
@@ -36,13 +38,15 @@ export type DeleteAccountResult = { ok: true } | DeleteAccountFailure;
 export async function getAccountAccess(): Promise<AccountAccess> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) {
-    return { email: '', password: false, google: false };
+    return { email: '', password: false, google: false, needsPassword: false };
   }
-  const providers = new Set((data.user.identities ?? []).map((identity) => identity.provider));
-  const email = data.user.email ?? '';
-  const google = providers.has('google');
-  const password = providers.has('email') || (providers.size === 0 && email.length > 0);
-  return { email, password, google };
+  const resolved = resolveAccountAccess(data.user);
+  return {
+    email: resolved.email,
+    password: resolved.password,
+    google: resolved.google,
+    needsPassword: resolved.needsPassword,
+  };
 }
 
 function browserKeys() {

@@ -6,16 +6,21 @@
 
 ## Passos para a Francine
 
-1. Abrir o app/preview UTime (URL que o Tiago enviar — tip do PR #70).  
-2. Em **Entrar**, tocar em **“Já tenho conta com Google”** (ou abrir `/entrar-google`).  
-3. Concluir o login com a conta Google dela.  
-4. Ir em **Perfil** → ícone de engrenagem (**Configurações**).  
-5. Tocar em **Definir senha**.  
-6. Escolher uma senha (mín. 6 caracteres), confirmar e tocar **SALVAR SENHA**.  
-7. **Não** enviar a senha a ninguém.  
-8. Sair da conta (Perfil → Sair).  
-9. Voltar em **Entrar** e entrar com **e-mail + a senha nova** (sem Google).  
-10. Confirmar que o app abre normalmente (Premium / Woman Time / dados intactos).
+1. Abrir o **preview tip** do PR #70 (URL nova após o fix — ver comentário Cloudflare).  
+2. Em **Entrar**, tocar **“Já tenho conta com Google”** → concluir Google.  
+3. Abrir a aba **Perfil**.  
+4. Procurar o card **DEFINIR SENHA** (abaixo do e-mail) **ou** engrenagem → **Configurações** → **DEFINIR SENHA**.  
+5. Tela: **Nova senha** · **Confirmar senha** · ícone mostrar/ocultar · **SALVAR SENHA**.  
+6. Escolher a senha (mín. 6) — **só ela**; nunca colar no chat.  
+7. Ver mensagem de sucesso → Sair.  
+8. **Entrar** com e-mail + senha nova.  
+9. Conferir Premium / Woman Time / dados intactos.
+
+### Se o botão não aparecer
+
+- Hard refresh / limpar cache do preview antigo.  
+- Confirmar que a URL é o tip **depois** do fix de detecção Google (`needsPassword`).  
+- Conta deve estar logada via Google na conta lifetime dela (mesmo e-mail).
 
 ## Checklist owner (PASS só após Francine)
 

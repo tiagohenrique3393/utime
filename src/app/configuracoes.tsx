@@ -1,5 +1,5 @@
-import { router, type Href } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect, type Href } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
@@ -29,16 +29,25 @@ export default function SettingsScreen() {
       setBio(identity.bio);
       setBioReady(identity.bioReady);
     });
-    void getAccountAccess().then((access) => {
-      if (!active) {
-        return;
-      }
-      setNeedsPassword(access.google && !access.password);
-    });
     return () => {
       active = false;
     };
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      void getAccountAccess().then((access) => {
+        if (!active) {
+          return;
+        }
+        setNeedsPassword(Boolean(access.needsPassword ?? (access.google && !access.password)));
+      });
+      return () => {
+        active = false;
+      };
+    }, []),
+  );
 
   async function save() {
     if (saving) {
