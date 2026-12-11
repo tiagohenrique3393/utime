@@ -1,4 +1,5 @@
--- UTime | PREPARE / DRAFT D — restringir settle_challenge_contracts (least privilege)
+-- UTime | PREPARE D — settle_challenge_contracts least privilege
+-- STATUS PROD 2026-12-10: APPLIED + VALIDATED (não re-aplicar salvo regressão VERIFY).
 -- NÃO EXECUTAR automaticamente. Só com autorização explícita do owner.
 --
 -- Problema (evidência repo — desafios.sql):

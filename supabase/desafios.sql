@@ -822,7 +822,7 @@ $$;
 revoke all on function public.challenge_sao_paulo_date(timestamptz) from public, anon;
 revoke all on function public.challenge_is_premium(uuid) from public, anon, authenticated;
 revoke all on function public.challenge_build_obligations(date, integer, jsonb) from public, anon, authenticated;
-revoke all on function public.settle_challenge_contracts(timestamptz) from public, anon;
+revoke all on function public.settle_challenge_contracts(timestamptz) from public, anon, authenticated;
 revoke all on function public.challenge_sign(uuid, integer, jsonb, text, text, jsonb, boolean) from public, anon;
 revoke all on function public.challenge_checkin(uuid, text) from public, anon;
 revoke all on function public.challenge_acknowledge(uuid) from public, anon;
@@ -831,7 +831,7 @@ revoke all on function public.challenge_frequency(public.challenge_commitments) 
 revoke all on function public.challenge_state() from public, anon;
 revoke all on function public.challenge_contract(uuid) from public, anon;
 
-grant execute on function public.settle_challenge_contracts(timestamptz) to authenticated;
+-- M3-D: settle sem EXECUTE cliente (state/sign/checkin DEFINER + cron).
 grant execute on function public.challenge_sign(uuid, integer, jsonb, text, text, jsonb, boolean) to authenticated;
 grant execute on function public.challenge_checkin(uuid, text) to authenticated;
 grant execute on function public.challenge_acknowledge(uuid) to authenticated;

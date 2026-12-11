@@ -190,8 +190,9 @@ $$;
 
 revoke all on function public.circle_are_friends_as_of(uuid, uuid, timestamptz) from public, anon;
 revoke all on function public.circle_are_friends_as_of(uuid, uuid, date) from public, anon;
-grant execute on function public.circle_are_friends_as_of(uuid, uuid, timestamptz) to authenticated;
-grant execute on function public.circle_are_friends_as_of(uuid, uuid, date) to authenticated;
+-- M3-C: helpers sem EXECUTE cliente (board/search DEFINER).
+revoke all on function public.circle_are_friends_as_of(uuid, uuid, timestamptz) from public, anon, authenticated;
+revoke all on function public.circle_are_friends_as_of(uuid, uuid, date) from public, anon, authenticated;
 
 -- Aceite: cria NOVO intervalo se não houver aresta ativa (preserva intervalos revogados).
 create or replace function public.circle_accept_friend(friend_id uuid)

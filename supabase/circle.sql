@@ -629,7 +629,22 @@ declare
   period_finish date;
   start_at timestamptz;
   finish_at timestamptz;
+  closed_count integer := 0;
+  limit_text text := nullif(pg_catalog.current_setting('utime.close_limit', true), '');
+  limit_periods integer := case when limit_text ~ '^[0-9]+$' then limit_text::integer else null end;
+  actor uuid := auth.uid();
 begin
+  -- Callers autenticados não podem disparar fechamento ilimitado.
+  -- (RPC direta deve estar REVOKE'd; este gate cobre grant residual / misconfig.)
+  if actor is not null then
+    if not public.challenge_is_premium(actor) then
+      raise exception 'O UTime Circle é uma função Premium.';
+    end if;
+    if limit_periods is null then
+      limit_periods := 2;
+    end if;
+  end if;
+
   foreach kind in array array['semana', 'mes', 'ano'] loop
     current_start := public.circle_period_start(kind, today);
     select max(closure.period_start)
@@ -712,6 +727,10 @@ begin
         insert into public.circle_closures (period_kind, period_start)
         values (kind, cursor_start)
         on conflict (period_kind, period_start) do nothing;
+        closed_count := closed_count + 1;
+        if limit_periods is not null and closed_count >= limit_periods then
+          return;
+        end if;
       end if;
       cursor_start := public.circle_period_end(kind, cursor_start);
       guard := guard + 1;
@@ -719,6 +738,8 @@ begin
   end loop;
 end;
 $$;
+
+-- Least privilege: cliente não precisa de EXECUTE (só board/trajectory DEFINER + cron).
 
 create or replace function public.circle_board(
   period_kind text,
@@ -1246,7 +1267,8 @@ grant execute on function public.circle_ensure_handle(uuid) to authenticated;
 grant execute on function public.circle_state() to authenticated;
 grant execute on function public.circle_enroll() to authenticated;
 grant execute on function public.circle_leave() to authenticated;
-grant execute on function public.circle_close_elapsed() to authenticated;
+-- M3-B: cliente sem EXECUTE (DEFINER board/traj + cron).
+revoke all on function public.circle_close_elapsed() from public, anon, authenticated;
 grant execute on function public.circle_board(text, date, text) to authenticated;
 grant execute on function public.circle_search(text) to authenticated;
 grant execute on function public.circle_add_friend(uuid) to authenticated;

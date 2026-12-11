@@ -1,76 +1,48 @@
-# UTime — Ações manuais do proprietário (lista ÚNICA, ordem)
+# UTime — Ações manuais do proprietário (lista ÚNICA)
 
-Atualizado na **auditoria M3 definitiva de segurança** (2026-12-09).  
-Tip `main`: `d8d06d5` (PR #62). M2 D01–D06 e M3 V01–V07: **PASS**. VERIFY complementar paste: **13 PASS · 3 WARN (S02/S03/S08) · 3 INFO · 0 FAIL**.  
-Itens que o código **não** fecha sozinho. Não inventar CPF/CNPJ/endereço/aceites.
+Atualizado pós **parecer trifásico** (2026-12-10). Tip sync: PR **#66** (`cursor/m3-bcd-repo-sync-7c64`).  
+Agente: **0 APPLY** / **0 merge**. Não inventar CPF/CNPJ/endereço.
 
-| # | Ordem | Ação | Status | Bloqueia? |
+## Parecer rápido
+
+| Fase | Veredito | Notas |
+|---|---|---|
+| **1 — Iniciar integração RC** | **GO** | A–D OK; tip sync #66; testes PASS. “RC não integrado” **não** bloqueia start. |
+| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox — critérios no relatório §14 |
+| **3 — Publicar lojas** | **NO-GO** | O1/O8/O9/M11 + FASE 2 |
+
+## Ações
+
+| # | Ordem | Ação | Status | Fase |
 |---|---|---|---|---|
-| M1 | — | Inventário RO R01–R10 | **VALIDADO** (#59) | — |
-| Advisor | — | Totais 0/39/9; matriz 48 reconstruída em `artifacts/auditoria-m3-definitiva-seguranca.md` | **CLASSIFICADO** (re-export pós-APPLY) | Fechar M3 pós-APPLY |
-| M3-VERIFY | **1** | Colar `VERIFY-PROD-m3-security-complementar-READ-ONLY.sql` + `VERIFY-PROD-m3-definitiva-prioridades-READ-ONLY.sql` | Paste complementar **OK**; prioridades **PENDENTE** paste | Confiança |
-| **M3-APPLY-A** | **2** | Autorizar APPLY `PREPARE-PROD-avatars-list-hardening-DRAFT.sql` → VERIFY-POST avatars | **DRAFT pronto / APPLY bloqueado** | S03 |
-| **M3-APPLY-B** | **3** | Autorizar APPLY `PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql` → VERIFY-POST close | **DRAFT pronto / APPLY bloqueado** | S02 |
-| **M3-APPLY-C** | **4** | Autorizar APPLY `PREPARE-PROD-circle-friends-as-of-revoke-DRAFT.sql` → VERIFY-POST friends | **DRAFT pronto / APPLY bloqueado** | S08 |
-| **M3-APPLY-D** | **5** | Autorizar APPLY `PREPARE-PROD-settle-challenge-contracts-revoke-DRAFT.sql` → VERIFY-POST settle | **DRAFT pronto / APPLY bloqueado** | least privilege desafios |
-| Advisor-re | **6** | Re-export Advisor após A→B→C→D | **PENDENTE** | Fechar M3 |
-| M2 | — | VERIFY desafios 28 D01–D06 | **PASS** | — |
-| M3-V01–V07 | — | VERIFY avatars V01–V07 | **PASS** | — |
-| M4 | — | Vitalícios / `protect_profile_plan` | **VALIDADO** R08/R09 | — |
-| M5 | **7** | Conta Free **descartável** + `UTIME_E2E_FREE_EMAIL` / `UTIME_E2E_FREE_PASSWORD` → `npm run e2e:auth` (nunca Tiago/Francine) | Suite local; E2E **BLOCKED** | Smoke auth |
-| M6 | **8** | Confirmar recebimento em `utimesuporte@gmail.com` | Código **PASS**; caixa **PENDENTE** | Suporte |
-| M7 | **9** | **O1** — nome civil, ID fiscal, endereço → `/termos` `/privacidade` (hoje `1.2-draft`) | Draft **PASS**; O1 **BLOCKED** | Jurídico |
-| M8 | **10** | **O9** — versões definitivas só após O1 | **BLOCKED** até O1 | Lojas |
-| M9 | **11** | **O8** — PF vs Apple 5.1.1(ix) / health + Data Safety Google | Checklist; **PENDENTE jurídico** | Submissão |
-| M10 | **12** | **O7** — RevenueCat + Apple/Google + anual R$ 139,90 + webhook autenticado (**webhook desligado**) | Prep **PASS**; comercial **BLOCKED** | Monetização |
-| M11 | **13** | Checklist §16 contas/contratos lojas | Externo | Publicação |
-| M12 | — | Backfill legal metadata→espelho | **N/A** (R06=0) | — |
-| Leaked-pw | — | Mitigações Free (min length ≥8); Pro HIBP opcional — **sem** upsell forçado | **PENDING/INFO** | — |
+| M1 | — | Inventário R01–R10 | **PASS** | — |
+| M3 A–D | — | Harden prod | **PASS** | 1 ✓ |
+| **#66** | **1** | **SIM merge** tip sync (CI SUCCESS) | **Aguarda SIM** | 1 |
+| Advisor | **2** | Re-export Security Advisor | **PENDING_INTERNAL** | 1 paralelo |
+| M5-E2E | **3** | Conta Free descartável + `UTIME_E2E_FREE_EMAIL`/`PASSWORD` → `npm run e2e:auth` | **PENDING_INTERNAL** | 1 opcional / 2 |
+| M6 | **4** | Confirmar inbox `utimesuporte@gmail.com` | **PENDING_INTERNAL** | — |
+| M10 | **5** | Executar integração RC (SDK/webhook) | **Trabalho FASE 1→2** | 1–2 |
+| M7 | — | O1 dados legais | **BLOCKED_EXTERNAL** | 3 |
+| M8 | — | O9 versões | **BLOCKED_EXTERNAL** | 3 |
+| M9 | — | O8 PF/Data Safety | **BLOCKED_EXTERNAL** | 3 |
+| M11 | — | Contas lojas | **BLOCKED_EXTERNAL** | 3 |
+| M4 | — | Vitalícios | **PASS** | — |
+| M12 | — | Backfill legal | **N/A** | — |
+| Leaked | — | Free: residual INFO; Pro opcional | **Não bloqueia FASE 1** | — |
 
-## Ordem APPLY M3 (só com “sim” explícito)
+## E2E setup (sem colar senhas)
 
-1. **A** avatars list hardening  
-2. **B** `circle_close_elapsed` auth  
-3. **C** `circle_are_friends_as_of` REVOKE  
-4. **D** `settle_challenge_contracts` REVOKE  
+```bash
+# Conta Free isolada no Supabase Auth (não vitalícias)
+export UTIME_E2E_FREE_EMAIL='…'
+export UTIME_E2E_FREE_PASSWORD='…'
+# opcional: EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY
+npm run e2e:auth
+```
 
-Após cada um: VERIFY-POST do pacote + smoke mínimo. ROLLBACK-* só se regressão.
+## Não fazer
 
-## Separação A / B / C
-
-- **A — Repo/agente:** tip/CF, M1/M2/M4/M12, suite local, draft legal, prep RC, CI sem migrate SQL, DRAFTs M3 prepare-only, matriz 48, FAIL=0 código.
-- **B — Owner:** VERIFY RO, autorizar DRAFTs A→B→C→D, re-export Advisor, E2E secrets, caixa suporte, O1.
-- **C — RC/Apple/Google:** contas lojas, produto/entitlement, webhook quando pronto, O8, docs definitivos, submissão.
-
-## Checklist §16 — contas manuais (depende RC/lojas)
-
-- [ ] RevenueCat projeto UTime
-- [ ] Apple Developer + App Store Connect
-- [ ] Google Play Console
-- [ ] Contratos comerciais / fiscal / bancário das lojas
-- [ ] Identificação do app nas lojas
-- [ ] Produto anual `utime_premium_annual` (ref. R$ 139,90 — preço loja manda)
-- [ ] Entitlement `premium` · Offering `default`
-- [ ] Credenciais públicas (app) vs secrets (servidor)
-- [ ] Webhook autenticado → Supabase (após prep + edge; **não** antes)
-- [ ] Ambiente sandbox + TestFlight + compras sandbox
-
-## Já resolvido / validado (não repetir sem revalidação)
-
-- PR #62 merged → tip `d8d06d5`; CF SUCCESS; `utime.app.br` OK
-- PR #61 / #60 merges prévios
-- M2 D01–D06 PASS; M3 V01–V07 PASS; VERIFY complementar 13 PASS / 3 WARN / 0 FAIL
-- DRAFTs M3 A/B/C/D no Git — **não** aplicados em prod
-- Vitalícios 2/2 + `protect_profile_plan`
-- CI/CD Cloudflare: só `expo export` — **não** aplica migrações SQL
-- Free não eleva no cliente (`clientMayGrantPremium()===false`)
-
-## Órfãos Auth (3) — política
-
-- Só SQL RO de classificação; **sem** excluir/modificar nesta fase
-- Nunca DELETE Auth sem backup + auth explícita
-
-## Não inventar
-
-CPF, CNPJ, endereço e aceites **não** foram inventados.  
-Relatório: `artifacts/auditoria-m3-definitiva-seguranca.md`.
+- Re-APPLY/ROLLBACK A–D sem regressão VERIFY  
+- Merge sem `SIM` explícito  
+- Ativar webhook/cobrança **prod** antes dos critérios FASE 2  
+- Desligar RLS deny-all  
