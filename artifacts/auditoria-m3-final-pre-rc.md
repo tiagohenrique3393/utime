@@ -1,9 +1,31 @@
-# UTime — Auditoria M3 final pré-RevenueCat (Advisor 34 2026-12-11)
+# UTime — Auditoria M3 final pré-RevenueCat (fechamento #67 · 2026-12-11)
 
 **Repo:** `tiagohenrique3393/utime`  
-**`origin/main` tip:** `3567d1a` (merge PR **#66** — tip sync B/C/D)  
-**Follow-up docs:** `cursor/advisor-34-pre-rc-7c64`  
-**Modo:** relatório pós-Advisor. **Zero** APPLY / ROLLBACK / merge pelo agente. **Zero** mudança visual / math / lifetime.
+**`origin/main` tip:** `b7ee41c` (merge PR **#67** — Advisor 34 + FASE 1 GO)  
+**Antecessor:** `3567d1a` (PR **#66** tip sync B/C/D)  
+**Modo:** estágio de security-review **ENCERRADO**. **Zero** APPLY / ROLLBACK / feature. **Zero** mudança visual / math / lifetime.
+
+### Encerramento security-review (pós-merge #67)
+
+| Item | Estado |
+|---|---|
+| PR #67 | **MERGED** (docs only: relatório + checklist) |
+| CF build command | `npx expo export --platform web` — **sem** SQL |
+| A–D tip | REVOKE cliente close/friends/settle; B body premium+`close_limit` |
+| Advisor | **FEITO** 0/34/9 (não revalidar como PASS funcional) |
+| **FASE 1 RC sandbox** | **GO — pode iniciar** |
+| FASE 2 / 3 | Ainda gated (validação RC · lojas/legal) |
+
+### Testes manuais — **NÃO aprovados** (`PENDING_MANUAL`)
+
+| # | Teste | Status | Nota |
+|---|---|---|---|
+| 1 | Security Advisor export | **FEITO** (paste 0/34/9) | Não é smoke app |
+| 2 | E2E Free (`UTIME_E2E_*` + `npm run e2e:auth`) | **PENDING_MANUAL** | Sem secrets; **não** PASS |
+| 3 | Smoke Premium (board / amigos / desafios) | **PENDING_MANUAL** | Owner; **não** aprovado |
+| 4 | Cron Dashboard (`circle-close-*`, settle) | **PENDING_MANUAL** | Agente sem ACL cron.job |
+| 5 | Lifetime login opcional (Tiago/Francine) | **PENDING_MANUAL** | **não** aprovado nesta etapa |
+| 6 | 9 RLS export linha a linha | Opcional / pendente paste | deny-all ACCEPTED prévio |
 
 ## Status consolidado A–D (prod owner)
 
