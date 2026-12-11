@@ -45,8 +45,8 @@ Branch: `cursor/cadastro-simplificado-7c64` · base `main` @ `7e11ae8` (#69 merg
 | 19 | tsc/lint/unit | **PASS** | |
 | 20 | Screenshots | **PASS** | |
 | 21 | E2E | **BLOCKED** | secrets |
-| 22 | PR base main sem merge | **PENDING** create (token RO) |
-| 23 | Preview URL | **PENDING** CF pós-push/merge |
+| 22 | PR base main sem merge | **BLOCKED** `gh`/ManagePullRequest RO — abrir em https://github.com/tiagohenrique3393/utime/pull/new/cursor/cadastro-simplificado-7c64 |
+| 23 | Preview URL | **PENDING** — tip local `http://127.0.0.1:8081/{cadastro,entrar,conta-criada}`; prod `https://utime.app.br` após merge+CF SUCCESS |
 
 ## Auth prod (leitura)
 
@@ -62,4 +62,10 @@ Branch: `cursor/cadastro-simplificado-7c64` · base `main` @ `7e11ae8` (#69 merg
 2. Rodar audit Google; só desligar provider se `google_only=0` (e reauth exclusão ok).  
 3. `SIM` → APPLY `welcome-email.sql` + deploy function + secrets Resend.  
 4. Provisionar `UTIME_E2E_*` → `npm run e2e:auth`.  
-5. Abrir/merge PR quando revisado.
+5. Abrir PR (link acima) — **não mergear** até revisão; depois CF Workers Builds → smoke `utime.app.br`.
+
+## Links
+
+- Branch: `cursor/cadastro-simplificado-7c64` @ `dc99ede`
+- Abrir PR: https://github.com/tiagohenrique3393/utime/pull/new/cursor/cadastro-simplificado-7c64
+- Screenshots: `artifacts/cadastro_criar_conta.png`, `cadastro_sucesso.png`, `cadastro_entrar.png`
