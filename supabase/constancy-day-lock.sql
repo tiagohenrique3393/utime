@@ -18,6 +18,12 @@ as $$
 declare
   civil date := public.utime_current_civil_date();
 begin
+  -- Exclusão de conta (delete_own_account) marca utime.allow_account_purge=1
+  -- na transação para poder apagar o histórico de dias fechados.
+  if tg_op = 'DELETE'
+     and coalesce(pg_catalog.current_setting('utime.allow_account_purge', true), '') = '1' then
+    return old;
+  end if;
   if tg_op = 'DELETE' then
     if old.occurred_on is distinct from civil then
       raise exception 'closed day';

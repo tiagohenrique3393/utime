@@ -97,7 +97,7 @@ export function reauthReturnIsFresh(raw: string | null, now = Date.now()) {
   return elapsed >= 0 && elapsed <= REAUTH_RETURN_MS;
 }
 
-export type DeletionOutcome = 'deleted' | 'unavailable' | 'denied' | 'failed';
+export type DeletionOutcome = 'deleted' | 'unavailable' | 'denied' | 'failed' | 'closed_day';
 
 export function deletionOutcome(error: { message?: string; code?: string } | null): DeletionOutcome {
   if (!error) {
@@ -119,6 +119,11 @@ export function deletionOutcome(error: { message?: string; code?: string } | nul
   ) {
     return 'unavailable';
   }
+  // Trigger utime_reject_closed_day bloqueia DELETE de histórico no purge da conta
+  // até o SQL de correção (allow_account_purge) estar aplicado em produção.
+  if (text.includes('closed day')) {
+    return 'closed_day';
+  }
   return 'failed';
 }
 
@@ -128,6 +133,9 @@ export function deletionFailureMessage(outcome: Exclude<DeletionOutcome, 'delete
   }
   if (outcome === 'denied') {
     return 'Confirme sua identidade novamente. Nenhum arquivo foi removido e sua conta permanece.';
+  }
+  if (outcome === 'closed_day') {
+    return 'A exclusão foi interrompida por uma regra de dia fechado no servidor. Nenhum arquivo foi removido e sua conta permanece. O responsável precisa aplicar o SQL de correção da exclusão.';
   }
   return deletionMessages.unknown;
 }

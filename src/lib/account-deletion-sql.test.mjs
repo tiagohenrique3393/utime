@@ -56,6 +56,11 @@ assert(
 );
 assert(sql.includes("raise exception 'avatar files remain'"), 'foto restante interrompe');
 assert(sql.includes("raise exception 'account delete blocked'"), 'vinculo sem cascade interrompe');
+assert(sql.includes("set_config('utime.allow_account_purge', '1', true)"), 'purge libera dia fechado');
+
+const lock = readFileSync(resolve('supabase/constancy-day-lock.sql'), 'utf8');
+assert(lock.includes("current_setting('utime.allow_account_purge', true)"), 'trigger respeita purge');
+assert(lock.includes("raise exception 'closed day'"), 'trigger ainda bloqueia dia fechado');
 
 const avatarAt = sql.indexOf("raise exception 'avatar files remain'");
 const blockedAt = sql.indexOf("raise exception 'account delete blocked'");

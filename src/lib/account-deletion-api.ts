@@ -296,6 +296,10 @@ export async function deleteOwnAccount(input: {
     return { ok: false, phase: 'before-removal', message: deletionFailureMessage('unavailable') };
   }
 
+  if (outcome === 'closed_day') {
+    return { ok: false, phase: 'before-removal', message: deletionFailureMessage('closed_day') };
+  }
+
   return { ok: false, phase: 'before-removal', message: deletionFailureMessage('failed') };
 }
 
