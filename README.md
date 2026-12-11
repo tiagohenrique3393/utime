@@ -2,7 +2,7 @@
 
 Aplicativo mobile para a evolução de três pilares: corpo, mente e espírito.
 
-A jornada diária, os 30 dias e os pilares de Corpo, Mente e Espírito já funcionam. O cadastro e a entrada por e-mail usam o Supabase. O botão do Google continua como prévia local.
+A jornada diária, os 30 dias e os pilares de Corpo, Mente e Espírito já funcionam. O cadastro e a entrada usam e-mail e senha via Supabase.
 
 ## Stack
 
@@ -41,7 +41,7 @@ A tela inicial está em `src/app/index.tsx`. Novas rotas entram como arquivos em
 
 ## Autenticação
 
-O cadastro, a entrada, a recuperação de senha e a entrada com Google usam o Supabase. A sessão fica salva no aparelho e continua depois de fechar o aplicativo.
+O cadastro, a entrada e a recuperação de senha usam o Supabase (e-mail e senha). A sessão fica salva no aparelho e continua depois de fechar o aplicativo.
 
 O perfil, o checklist, o progresso diário, as porcentagens e o histórico dos 30 dias também ficam no Supabase, cada conta com os próprios registros. Antes disso funcionar no banco, execute uma vez o arquivo `supabase/schema.sql` no SQL Editor do projeto. Até lá, o aplicativo continua usando os dados salvos neste aparelho. As porcentagens exibidas continuam sendo calculadas no aplicativo; o banco apenas guarda o resultado.
 

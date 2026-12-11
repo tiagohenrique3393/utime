@@ -22,7 +22,7 @@ export const TERMS_BLOCKS: readonly LegalBlock[] = [
   },
   {
     title: '3. Cadastro e conta',
-    body: 'O usuário deverá fornecer informações válidas, manter seus dados atualizados e proteger suas credenciais de acesso. Contas podem ser criadas com e-mail e senha ou com Google. No cadastro, o usuário manifesta aceite dos Termos de uso e ciência da Política de privacidade (versões identificadas no momento do registro). O usuário deverá comunicar ao suporte caso identifique utilização indevida de sua conta. Contas criadas antes desta política de registro não recebem aceite retroativo fictício.',
+    body: 'O usuário deverá fornecer informações válidas, manter seus dados atualizados e proteger suas credenciais de acesso. Novos cadastros usam e-mail e senha. Contas legadas podem ter identidade Google vinculada; o Google pode ainda ser usado em etapas de confirmação de segurança (ex.: exclusão de conta), enquanto o provedor permanecer habilitado. No cadastro, o usuário manifesta aceite dos Termos de uso e ciência da Política de privacidade (versões identificadas no momento do registro). O usuário deverá comunicar ao suporte caso identifique utilização indevida de sua conta. Contas criadas antes desta política de registro não recebem aceite retroativo fictício.',
   },
   {
     title: '4. Plano gratuito e Premium',

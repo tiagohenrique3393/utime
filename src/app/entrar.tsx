@@ -2,7 +2,7 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { AuthNotice, AuthScreen } from '@/components/auth-screen';
+import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { signInWithEmail } from '@/lib/accounts';
 import { isOnboardingComplete } from '@/lib/profile';
@@ -40,7 +40,7 @@ export default function SignInScreen() {
   }
 
   return (
-    <AuthScreen subtitle="Acesse sua conta para continuar.">
+    <AuthScreen title="Entrar" subtitle="Acesse sua conta com e-mail e senha.">
       {notice ? <AuthNotice message={notice.message} positive={notice.positive} /> : null}
 
       <Text style={styles.label}>E-mail</Text>
@@ -58,23 +58,21 @@ export default function SignInScreen() {
         style={styles.input}
       />
 
-      <View style={styles.passwordHeader}>
-        <Text style={styles.label}>Senha</Text>
-        <Pressable accessibilityRole="button" onPress={() => setShowPassword((current) => !current)}>
-          <Text style={styles.toggle}>{showPassword ? 'Ocultar' : 'Mostrar'}</Text>
-        </Pressable>
+      <Text style={[styles.label, styles.fieldGap]}>Senha</Text>
+      <View style={styles.inputRow}>
+        <TextInput
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          textContentType="password"
+          autoComplete="current-password"
+          placeholder="Sua senha"
+          placeholderTextColor={colors.muted}
+          onSubmitEditing={handleSubmit}
+          style={styles.inputFlex}
+        />
+        <AuthPasswordToggle visible={showPassword} onPress={() => setShowPassword((value) => !value)} />
       </View>
-      <TextInput
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry={!showPassword}
-        textContentType="password"
-        autoComplete="current-password"
-        placeholder="Sua senha"
-        placeholderTextColor={colors.muted}
-        onSubmitEditing={handleSubmit}
-        style={styles.input}
-      />
 
       <Pressable
         accessibilityRole="button"
@@ -88,7 +86,7 @@ export default function SignInScreen() {
         disabled={submitting}
         onPress={handleSubmit}
         style={({ pressed }) => [styles.primary, pressed && styles.pressed, submitting && styles.pressed]}>
-        <Text style={styles.primaryLabel}>{submitting ? 'Entrando...' : 'ENTRAR'}</Text>
+        <Text style={styles.primaryLabel}>{submitting ? 'ENTRANDO…' : 'ENTRAR'}</Text>
       </Pressable>
 
       <View style={styles.switchBlock}>
@@ -112,28 +110,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 0.3,
   },
-  passwordHeader: {
+  fieldGap: {
     marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  toggle: {
-    marginBottom: 8,
-    color: colors.gold,
-    fontFamily: fonts.text,
-    fontSize: 13,
   },
   input: {
     height: 52,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#0A0A0A',
     paddingHorizontal: 16,
     color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 16,
+  },
+  inputRow: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#0A0A0A',
+    paddingLeft: 16,
+    paddingRight: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputFlex: {
+    flex: 1,
+    height: 50,
+    color: colors.ivory,
+    fontFamily: fonts.text,
+    fontSize: 16,
+    paddingVertical: 0,
   },
   forgot: {
     alignSelf: 'center',
@@ -143,22 +151,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   forgotLabel: {
-    color: colors.gold,
+    color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 13,
+    textDecorationLine: 'underline',
   },
   primary: {
-    height: 58,
+    height: 56,
     marginTop: 8,
-    borderRadius: 16,
-    backgroundColor: colors.ivory,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryLabel: {
-    color: colors.onPrimary,
-    fontFamily: fonts.textMedium,
+    color: '#000000',
+    fontFamily: fonts.displayBold,
     fontSize: 16,
+    letterSpacing: 1.2,
   },
   switchBlock: {
     alignItems: 'center',
@@ -177,7 +187,7 @@ const styles = StyleSheet.create({
   },
   switchLabel: {
     color: colors.ivory,
-    fontFamily: fonts.text,
+    fontFamily: fonts.displayBold,
     fontSize: 13,
     letterSpacing: 1.2,
   },

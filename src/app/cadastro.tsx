@@ -2,23 +2,35 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { AuthNotice, AuthScreen } from '@/components/auth-screen';
-import { colors, fonts } from '@/constants/theme';
-import { signInWithGoogle, signUpWithEmail } from '@/lib/accounts';
+import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
+import { colors, fonts, ui } from '@/constants/theme';
+import { signUpWithEmail } from '@/lib/accounts';
+import {
+  MIN_PASSWORD_LENGTH,
+  passwordMismatchMessage,
+  passwordsMatch,
+  passwordShortMessage,
+  passwordTooShort,
+} from '@/lib/auth-password';
 import {
   buildConsentMetadata,
   canSubmitSignup,
   consentMissingMessage,
   SENSITIVE_DATA_CONSENT_NOTE,
 } from '@/lib/legal-consent';
-import { isOnboardingComplete } from '@/lib/profile';
+import { requestWelcomeEmail, type WelcomeEmailStatus } from '@/lib/welcome-email';
+
+const gold = ui.champagne;
 
 export default function SignUpScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<{ message: string; positive: boolean } | null>(null);
 
   function requireConsent() {
@@ -30,54 +42,57 @@ export default function SignUpScreen() {
     return true;
   }
 
-  async function handleGoogle() {
-    if (!requireConsent()) {
-      return;
-    }
-    const consent = buildConsentMetadata();
-    const result = await signInWithGoogle(consent);
-    if (!result.ok) {
-      setNotice({ message: result.message, positive: false });
-      return;
-    }
-    if (result.next === 'app') {
-      router.push(isOnboardingComplete() ? '/inicio' : '/boas-vindas');
-    }
-  }
-
   async function handleSubmit() {
+    if (submitting) {
+      return;
+    }
+    setNotice(null);
     if (!requireConsent()) {
       return;
     }
-    const consent = buildConsentMetadata();
-    const result = await signUpWithEmail(email, password, consent);
-    if (!result.ok) {
-      setNotice({ message: result.message, positive: false });
+    if (passwordTooShort(password)) {
+      setNotice({ message: passwordShortMessage(), positive: false });
       return;
     }
-    if (result.next === 'confirm') {
-      setNotice({ message: result.message, positive: true });
+    if (!passwordsMatch(password, confirmPassword)) {
+      setNotice({ message: passwordMismatchMessage(), positive: false });
       return;
     }
-    router.push('/boas-vindas');
+
+    setSubmitting(true);
+    try {
+      const consent = buildConsentMetadata();
+      const result = await signUpWithEmail(email, password, consent);
+      if (!result.ok) {
+        setNotice({ message: result.message, positive: false });
+        return;
+      }
+      if (result.next === 'confirm') {
+        setNotice({ message: result.message, positive: true });
+        return;
+      }
+      if (result.next !== 'success' && result.next !== 'app') {
+        setNotice({ message: result.message, positive: false });
+        return;
+      }
+
+      let emailStatus: WelcomeEmailStatus = 'failed';
+      try {
+        const welcome = await requestWelcomeEmail();
+        emailStatus = welcome.status;
+      } catch {
+        emailStatus = 'failed';
+      }
+
+      router.replace(`/conta-criada?email=${emailStatus}`);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <AuthScreen title="Criar conta" subtitle="Comece com o Google ou com seu e-mail.">
+    <AuthScreen title="Criar conta" subtitle="Use seu e-mail para começar.">
       {notice ? <AuthNotice message={notice.message} positive={notice.positive} /> : null}
-
-      <Pressable
-        accessibilityRole="button"
-        onPress={handleGoogle}
-        style={({ pressed }) => [styles.google, pressed && styles.pressed]}>
-        <Text style={styles.googleLabel}>Continuar com Google</Text>
-      </Pressable>
-
-      <View style={styles.divider}>
-        <View style={styles.dividerLine} />
-        <Text style={styles.dividerLabel}>ou</Text>
-        <View style={styles.dividerLine} />
-      </View>
 
       <Text style={styles.label}>E-mail</Text>
       <TextInput
@@ -94,23 +109,36 @@ export default function SignUpScreen() {
         style={styles.input}
       />
 
-      <View style={styles.passwordHeader}>
-        <Text style={styles.label}>Senha</Text>
-        <Pressable accessibilityRole="button" onPress={() => setShowPassword((current) => !current)}>
-          <Text style={styles.toggle}>{showPassword ? 'Ocultar' : 'Mostrar'}</Text>
-        </Pressable>
+      <Text style={[styles.label, styles.fieldGap]}>Senha</Text>
+      <View style={styles.inputRow}>
+        <TextInput
+          value={password}
+          onChangeText={setPassword}
+          secureTextEntry={!showPassword}
+          textContentType="newPassword"
+          autoComplete="new-password"
+          placeholder={`Mínimo de ${MIN_PASSWORD_LENGTH} caracteres`}
+          placeholderTextColor={colors.muted}
+          style={styles.inputFlex}
+        />
+        <AuthPasswordToggle visible={showPassword} onPress={() => setShowPassword((value) => !value)} />
       </View>
-      <TextInput
-        value={password}
-        onChangeText={setPassword}
-        secureTextEntry={!showPassword}
-        textContentType="newPassword"
-        autoComplete="new-password"
-        placeholder="Mínimo de 6 caracteres"
-        placeholderTextColor={colors.muted}
-        onSubmitEditing={handleSubmit}
-        style={styles.input}
-      />
+
+      <Text style={[styles.label, styles.fieldGap]}>Confirmar senha</Text>
+      <View style={styles.inputRow}>
+        <TextInput
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          secureTextEntry={!showConfirm}
+          textContentType="newPassword"
+          autoComplete="new-password"
+          placeholder="Repita sua senha"
+          placeholderTextColor={colors.muted}
+          onSubmitEditing={handleSubmit}
+          style={styles.inputFlex}
+        />
+        <AuthPasswordToggle visible={showConfirm} onPress={() => setShowConfirm((value) => !value)} />
+      </View>
 
       <Pressable
         accessibilityRole="checkbox"
@@ -142,13 +170,26 @@ export default function SignUpScreen() {
         </Text>
       </Pressable>
 
+      <Text style={styles.acceptLine}>
+        Ao criar sua conta, você aceita os{' '}
+        <Text style={styles.legalLink} onPress={() => router.push('/termos')}>
+          Termos de uso
+        </Text>{' '}
+        e a{' '}
+        <Text style={styles.legalLink} onPress={() => router.push('/privacidade')}>
+          Política de privacidade
+        </Text>
+        .
+      </Text>
+
       <Text style={styles.sensitiveNote}>{SENSITIVE_DATA_CONSENT_NOTE}</Text>
 
       <Pressable
         accessibilityRole="button"
+        disabled={submitting}
         onPress={handleSubmit}
-        style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-        <Text style={styles.primaryLabel}>Criar conta</Text>
+        style={({ pressed }) => [styles.primary, pressed && styles.pressed, submitting && styles.pressed]}>
+        <Text style={styles.primaryLabel}>{submitting ? 'CRIANDO…' : 'CRIAR CONTA'}</Text>
       </Pressable>
 
       <Pressable
@@ -170,36 +211,6 @@ export default function SignUpScreen() {
 }
 
 const styles = StyleSheet.create({
-  google: {
-    height: 54,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  googleLabel: {
-    color: colors.ivory,
-    fontFamily: fonts.text,
-    fontSize: 16,
-  },
-  divider: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginVertical: 22,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: colors.cardBorder,
-  },
-  dividerLabel: {
-    color: colors.muted,
-    fontFamily: fonts.text,
-    fontSize: 13,
-  },
   label: {
     marginBottom: 8,
     color: colors.ivory,
@@ -207,28 +218,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     letterSpacing: 0.3,
   },
-  passwordHeader: {
+  fieldGap: {
     marginTop: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  toggle: {
-    marginBottom: 8,
-    color: colors.gold,
-    fontFamily: fonts.text,
-    fontSize: 13,
   },
   input: {
     height: 52,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#0A0A0A',
     paddingHorizontal: 16,
     color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 16,
+  },
+  inputRow: {
+    height: 52,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#0A0A0A',
+    paddingLeft: 16,
+    paddingRight: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  inputFlex: {
+    flex: 1,
+    height: 50,
+    color: colors.ivory,
+    fontFamily: fonts.text,
+    fontSize: 16,
+    paddingVertical: 0,
   },
   checkRow: {
     marginTop: 14,
@@ -242,12 +263,12 @@ const styles = StyleSheet.create({
     marginTop: 1,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
+    borderColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: '#0A0A0A',
   },
   boxOn: {
-    borderColor: colors.gold,
-    backgroundColor: colors.gold,
+    borderColor: gold,
+    backgroundColor: gold,
   },
   checkText: {
     flex: 1,
@@ -256,25 +277,34 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
+  acceptLine: {
+    marginTop: 14,
+    color: colors.muted,
+    fontFamily: fonts.text,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
   sensitiveNote: {
-    marginTop: 12,
+    marginTop: 10,
     color: colors.muted,
     fontFamily: fonts.text,
     fontSize: 11,
     lineHeight: 16,
   },
   primary: {
-    height: 58,
+    height: 56,
     marginTop: 22,
-    borderRadius: 16,
-    backgroundColor: colors.ivory,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryLabel: {
-    color: colors.onPrimary,
-    fontFamily: fonts.textMedium,
+    color: '#000000',
+    fontFamily: fonts.displayBold,
     fontSize: 16,
+    letterSpacing: 1.2,
   },
   switchLink: {
     alignSelf: 'center',
@@ -287,7 +317,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   legalNote: {
-    marginTop: 18,
+    marginTop: 14,
     color: colors.muted,
     fontFamily: fonts.text,
     fontSize: 12,
@@ -295,7 +325,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   legalLink: {
-    color: colors.gold,
+    color: colors.ivory,
     fontFamily: fonts.text,
     fontSize: 12,
     textDecorationLine: 'underline',

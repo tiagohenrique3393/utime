@@ -53,7 +53,15 @@ function currentPeriod(date = new Date()): HabitPeriod {
 }
 
 function isAuthScreen(pathname: string) {
-  return pathname === '/' || pathname.startsWith('/entrar') || pathname.startsWith('/cadastro') || pathname.startsWith('/recuperar') || pathname.startsWith('/redefinir') || pathname.startsWith('/boas-vindas');
+  return (
+    pathname === '/' ||
+    pathname.startsWith('/entrar') ||
+    pathname.startsWith('/cadastro') ||
+    pathname.startsWith('/conta-criada') ||
+    pathname.startsWith('/recuperar') ||
+    pathname.startsWith('/redefinir') ||
+    pathname.startsWith('/boas-vindas')
+  );
 }
 
 function surfaceActive() {

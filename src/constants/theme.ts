@@ -15,6 +15,7 @@ export const colors = {
 
 export const fonts = {
   display: 'BarlowSemiCondensed_500Medium',
+  displayBold: 'BarlowSemiCondensed_700Bold',
   displayLight: 'BarlowSemiCondensed_300Light',
   text: 'Manrope_400Regular',
   textLight: 'Manrope_300Light',
