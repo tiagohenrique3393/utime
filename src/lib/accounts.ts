@@ -19,12 +19,21 @@ import { setProfileOwner } from '@/lib/profile';
 import { resetNextHabitEntry } from '@/lib/next-habit-entry';
 import { setSessionUserId } from '@/lib/session-user';
 import { hydrateAccount } from '@/lib/sync';
+import { captchaFailedMessage } from '@/lib/auth-captcha';
+import { authRateLimitUserMessage, isAuthRateLimitError } from '@/lib/auth-rate-limit';
 import { MIN_PASSWORD_LENGTH, passwordShortMessage, passwordTooShort } from '@/lib/auth-password';
+import { PASSWORD_RESET_GENERIC_OK, PASSWORD_RESET_REDIRECT } from '@/lib/auth-recovery';
 import { setTaskOwner } from '@/lib/tasks';
+
+export { PASSWORD_RESET_GENERIC_OK, PASSWORD_RESET_REDIRECT } from '@/lib/auth-recovery';
 
 export { getSessionUserId, useSessionUserId } from '@/lib/session-user';
 
 WebBrowser.maybeCompleteAuthSession();
+
+export type AuthCaptchaOptions = {
+  captchaToken?: string | null;
+};
 
 export type AuthResult = {
   ok: boolean;
@@ -54,10 +63,30 @@ function authErrorMessage(message: string) {
   if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
     return passwordShortMessage();
   }
-  if (text.includes('rate limit') || text.includes('too many')) {
-    return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+  if (isAuthRateLimitError(text)) {
+    return authRateLimitUserMessage();
+  }
+  // Evidência prod (2026-12-12): POST /auth/v1/signup → 500 unexpected_failure
+  // "Error sending confirmation email" enquanto Confirm Email está LIGADO + mailer Auth falha.
+  if (
+    text.includes('error sending confirmation email') ||
+    text.includes('confirmation email') ||
+    text.includes('error_id')
+  ) {
+    return 'Não foi possível enviar o e-mail de confirmação do Auth agora. Tente de novo em alguns minutos ou use outro e-mail de teste. (Confirm Email ainda está ligado no Dashboard.)';
+  }
+  if (text.includes('captcha') || text.includes('captcha verification')) {
+    return captchaFailedMessage();
+  }
+  if (text.includes('email_address_not_authorized')) {
+    return 'Este e-mail não está autorizado pelo mailer atual do Auth. Configure SMTP custom ou use um e-mail da equipe do projeto.';
   }
   return 'Não foi possível concluir agora. Tente novamente.';
+}
+
+function captchaOptions(token?: string | null) {
+  const value = token?.trim();
+  return value ? { captchaToken: value } : {};
 }
 
 export function appRedirect(path: string) {
@@ -152,6 +181,7 @@ export async function signUpWithEmail(
   email: string,
   password: string,
   consent?: LegalConsentRecord,
+  captcha?: AuthCaptchaOptions,
 ): Promise<AuthResult> {
   const normalized = normalizeEmail(email);
 
@@ -169,6 +199,7 @@ export async function signUpWithEmail(
     options: {
       emailRedirectTo: appRedirect('/'),
       data: consent ? consentToUserMetadata(consent) : undefined,
+      ...captchaOptions(captcha?.captchaToken),
     },
   });
 
@@ -176,14 +207,14 @@ export async function signUpWithEmail(
     return { ok: false, message: authErrorMessage(error.message) };
   }
 
-  // Sem sessão: Confirm Email ainda ligado no Auth (mailer_autoconfirm=false).
-  // Acesso imediato exige desligar Confirm Email no Dashboard — ver docs/auth-config-cadastro.md.
+  // Sem sessão: Confirm Email ainda LIGADO (mailer_autoconfirm=false).
+  // NÃO instruímos desligar Confirm Email neste pacote — soft verification + Turnstile primeiro.
   if (!data.session) {
     return {
       ok: true,
       next: 'confirm',
       message:
-        'Conta registrada, mas o Auth ainda exige confirmação de e-mail antes da sessão. Com Confirm Email desligado, o acesso fica imediato após o cadastro.',
+        'Conta registrada. O Auth ainda exige confirmação de e-mail (Confirm Email ligado) antes da sessão. Abra o e-mail do Auth quando chegar, ou entre depois com e-mail e senha.',
     };
   }
 
@@ -191,7 +222,11 @@ export async function signUpWithEmail(
   return { ok: true, next: 'success', message: 'Conta criada.' };
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
+export async function signInWithEmail(
+  email: string,
+  password: string,
+  captcha?: AuthCaptchaOptions,
+): Promise<AuthResult> {
   const normalized = normalizeEmail(email);
 
   if (!validateEmail(normalized)) {
@@ -205,6 +240,9 @@ export async function signInWithEmail(email: string, password: string): Promise<
   const { data, error } = await supabase.auth.signInWithPassword({
     email: normalized,
     password,
+    options: {
+      ...captchaOptions(captcha?.captchaToken),
+    },
   });
 
   if (error) {
@@ -225,7 +263,10 @@ function supabaseErrorText(error: { message: string; code?: string }) {
   return error.code ? `${error.message} (${error.code})` : error.message;
 }
 
-export async function requestPasswordReset(email: string): Promise<AuthResult> {
+export async function requestPasswordReset(
+  email: string,
+  captcha?: AuthCaptchaOptions,
+): Promise<AuthResult> {
   const normalized = normalizeEmail(email);
 
   if (!validateEmail(normalized)) {
@@ -233,20 +274,25 @@ export async function requestPasswordReset(email: string): Promise<AuthResult> {
   }
 
   const { error } = await supabase.auth.resetPasswordForEmail(normalized, {
-    redirectTo: 'https://utime.app.br/redefinir-senha',
+    redirectTo: PASSWORD_RESET_REDIRECT,
+    ...captchaOptions(captcha?.captchaToken),
   });
 
   if (error) {
     const text = error.message.toLowerCase();
-    if (text.includes('rate limit') || text.includes('too many')) {
-      return { ok: false, message: 'Muitas tentativas. Aguarde um pouco e tente de novo.' };
+    if (isAuthRateLimitError(text)) {
+      return { ok: false, message: authRateLimitUserMessage() };
     }
-    return { ok: false, message: 'Não foi possível enviar o e-mail de recuperação. Tente novamente.' };
+    if (text.includes('captcha')) {
+      return { ok: false, message: captchaFailedMessage() };
+    }
+    // Não revelar existência de conta; rate/captcha já tratados.
+    return { ok: false, message: 'Não foi possível concluir o pedido agora. Tente novamente em instantes.' };
   }
 
   return {
     ok: true,
-    message: 'Enviamos o e-mail de recuperação. Abra o link para definir uma nova senha.',
+    message: PASSWORD_RESET_GENERIC_OK,
   };
 }
 
@@ -321,8 +367,8 @@ function passwordUpdateErrorMessage(message: string) {
   if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
     return passwordShortMessage();
   }
-  if (text.includes('rate limit') || text.includes('too many')) {
-    return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+  if (isAuthRateLimitError(text)) {
+    return authRateLimitUserMessage();
   }
   return 'Não foi possível salvar a senha. Tente novamente.';
 }

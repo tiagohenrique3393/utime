@@ -40,23 +40,24 @@ Código: `supabase/functions/send-welcome-email/index.ts` · `src/lib/welcome-em
 | `WELCOME_EMAIL_FROM` | Remetente verificado |
 | `SUPABASE_URL` / `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY` | Injetados automaticamente no runtime das functions |
 
-## SQL — VERIFY BEFORE → APPLY → VERIFY AFTER
+## SQL — VERIFY → APPLY → VERIFY (owner SIM)
+
+Preferência: **unificado** (antes e depois):
 
 ```text
-1) VERIFY-BEFORE (READ-ONLY, sem SIM)
-   supabase/VERIFY-BEFORE-PROD-welcome-email-READ-ONLY.sql
-   Esperado: W00=MISSING / PENDING_APPLY
+1) VERIFY (READ-ONLY)
+   supabase/VERIFY-UNIFIED-PROD-welcome-email-READ-ONLY.sql
+   BEFORE: W00=MISSING / PENDING_APPLY
+   AFTER:  W00=EXISTS PASS, W01=RLS_ON PASS, W02=0 PASS
 
 2) APPLY (só com SIM)
    supabase/APPLY-PROD-welcome-email-DRAFT.sql
    (espelho: supabase/welcome-email.sql)
 
-3) VERIFY-AFTER (READ-ONLY)
-   supabase/VERIFY-POST-APPLY-PROD-welcome-email-READ-ONLY.sql
-   Esperado: W00=EXISTS, W01=RLS_ON, W02=0 policies cliente → PASS
+3) VERIFY de novo (mesmo SQL unificado)
 ```
 
-Alias legado READ-ONLY: `VERIFY-PROD-welcome-email-READ-ONLY.sql` (mesmo espírito do BEFORE).
+Alternativas: `VERIFY-BEFORE-PROD-welcome-email-READ-ONLY.sql` + `VERIFY-POST-APPLY-PROD-welcome-email-READ-ONLY.sql`.
 
 ## Deploy Edge Function (só com SIM)
 
