@@ -1,0 +1,23 @@
+{
+  "/entrar": {
+    "url": "https://utime.app.br/entrar?v=1797034468569",
+    "file": "/agent/repos/utime/artifacts/prod_smoke_entrar.png",
+    "googleCtaVisible": false,
+    "hasAlterSenhaRoute": false,
+    "textSample": "Entrar Acesse sua conta com e-mail e senha. E-mail Senha Esqueci minha senha ENTRAR Ainda não tem uma conta? CRIAR UMA CONTA"
+  },
+  "/cadastro": {
+    "url": "https://utime.app.br/cadastro?v=1797034473446",
+    "file": "/agent/repos/utime/artifacts/prod_smoke_cadastro.png",
+    "googleCtaVisible": false,
+    "hasAlterSenhaRoute": false,
+    "textSample": "Criar conta Use seu e-mail para começar. E-mail Senha Confirmar senha Li e aceito os Termos de uso. Li e tenho ciência da Política de privacidade. Ao criar sua conta, você aceita os Termos de uso e a Política de privacidade. O aceite dos Termos e a ciência da Privacidade não substituem consentimento específico para dados sensíveis de bem-estar, quando essa for a base legal aplicável. CRIAR CONTA Já tenho uma conta Dúvidas: Central de suporte."
+  },
+  "/alterar-senha": {
+    "url": "https://utime.app.br/",
+    "file": "/agent/repos/utime/artifacts/prod_smoke_alterar-senha.png",
+    "googleCtaVisible": false,
+    "hasAlterSenhaRoute": true,
+    "textSample": "DISCIPLINA NO HOJE. CONSTÂNCIA NO CAMINHO. INICIAR MINHA JORNADA →"
+  }
+}
