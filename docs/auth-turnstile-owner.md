@@ -12,13 +12,17 @@ Secret key **nunca** no app / `EXPO_PUBLIC_*`.
 
 ## 2) App (site key pública)
 
-Definir no build / EAS / CF env:
+Definir no build / EAS / **Cloudflare Workers Builds → Variables** (não commitar):
 
 ```bash
 EXPO_PUBLIC_TURNSTILE_SITE_KEY=<site-key-publica>
 ```
 
-Sem essa var, o widget **não** aparece (Auth ainda não exige token).
+Sem essa var, o widget **não** aparece e o app **não** bloqueia submit (safe merge).  
+Auth ainda ignora token até o passo 3.
+
+**Ordem anti-lockout:** (2) deploy com site key → smoke login → (3) secret + enforcement.  
+Rollback: `docs/auth-config-rollback.md`.
 
 ## 3) Supabase (secret + enforcement) — só após deploy do frontend
 
