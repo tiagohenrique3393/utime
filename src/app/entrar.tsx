@@ -2,14 +2,22 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { signInWithEmail } from '@/lib/accounts';
+import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
+import {
+  authCooldownMessage,
+  authCooldownRemainingMs,
+  markAuthAttempt,
+} from '@/lib/auth-rate-limit';
 import { isOnboardingComplete } from '@/lib/profile';
 
 export default function SignInScreen() {
   const params = useLocalSearchParams<{ retorno?: string | string[] }>();
   const retorno = Array.isArray(params.retorno) ? params.retorno[0] : params.retorno;
+  const captchaRef = useRef<AuthCaptchaHandle>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -21,10 +29,22 @@ export default function SignInScreen() {
     if (submittingRef.current) {
       return;
     }
+    const wait = authCooldownRemainingMs('login');
+    if (wait > 0) {
+      setNotice({ message: authCooldownMessage(wait), positive: false });
+      return;
+    }
+    if (isTurnstileConfigured() && !captchaRef.current?.isReady()) {
+      setNotice({ message: captchaRequiredMessage(), positive: false });
+      return;
+    }
     submittingRef.current = true;
     setSubmitting(true);
+    markAuthAttempt('login');
     try {
-      const result = await signInWithEmail(email, password);
+      const captchaToken = captchaRef.current?.getToken() ?? null;
+      const result = await signInWithEmail(email, password, { captchaToken });
+      captchaRef.current?.reset();
       if (!result.ok || result.next !== 'app') {
         setNotice({ message: result.message, positive: false });
         return;
@@ -80,6 +100,8 @@ export default function SignInScreen() {
         style={({ pressed }) => [styles.forgot, pressed && styles.pressed]}>
         <Text style={styles.forgotLabel}>Esqueci minha senha</Text>
       </Pressable>
+
+      <AuthCaptcha ref={captchaRef} />
 
       <Pressable
         accessibilityRole="button"

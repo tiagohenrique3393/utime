@@ -1,48 +1,44 @@
-# Riscos — cadastro sem Confirm Email + e-mail informativo
+# Riscos — cadastro / Confirm Email / soft verification
 
-## Veredito de release
+## Veredito atual (pré–Confirm OFF)
 
-**CONDITIONAL — não BLOCKED por vulnerabilidade de código não tratada.**  
-Há **risco residual de produto** (email squatting / registro com e-mail alheio) inerente a Confirm Email OFF. O owner deve **aceitar** esse trade-off para liberar acesso imediato. Sem essa aceitação explícita → **não greenlight** de go-live Auth.
+**Confirm Email permanece LIGADO.**  
+Pacote de segurança (Turnstile + rate UX + soft verify + recovery) reduz bots; **não** elimina squatting se Confirm Email for desligado no futuro.
+
+**CONDITIONAL** para um futuro Confirm Email OFF: só com aceitação explícita do residual pelo owner (não aceitar em nome dele).
 
 ## Ameaças
 
 ### 1) Signup com e-mail não verificado (email squatting)
 
-- Atacante registra `vitima@dominio` + senha própria → com Confirm OFF obtém sessão imediata em conta vazia.  
-- Vítima recebe welcome informativo; ao tentar cadastrar vê “já existe conta”.  
-- **PII inicial:** baixa (conta nova, sem hábitos). Risco cresce se a vítima depois usa o app logada por engano / se dados forem gravados na conta errada.  
-- **Mitigações já no app/Auth:** rate limit Auth; senha mín. 6; recovery/reset vai ao e-mail registrado (dono da caixa pode resetar e retomar); exclusão de conta (#69); welcome **sem** tokens.  
-- **Residual:** squatting permanece possível. Tratamentos futuros (fora deste PR): CAPTCHA, verificação soft assíncrona, limitar features sensíveis até `email_confirmed_at`, denylist.  
-- **Não** reativar Confirm Email no código — é decisão Dashboard.
+- Só se Confirm Email **OFF**: atacante registra e-mail alheio + senha → sessão imediata (conta vazia).  
+- Com Confirm Email **ON** (agora): sessão bloqueada até confirmação; residual = spam/abuse no mailer Auth.  
+- Mitigações: Turnstile (após SIM Dashboard), rate limits Auth, senha mín. 6, recovery pelo dono da caixa, exclusão #69, welcome **sem** tokens.  
+- **Não** usar `email_confirmed_at` como prova de posse.
 
-### 2) Abuse de recuperação de senha
+### 2) Falha do mailer de confirmação (evidência)
+
+- Signup → 500 `Error sending confirmation email` se SMTP Auth falha.  
+- Mitigação operacional: custom SMTP. Ver `docs/auth-400-investigation.md`.
+
+### 3) Abuse de recuperação de senha
 
 - Flood de `resetPasswordForEmail`.  
-- **Mitigações:** rate limit Supabase Auth; mensagem genérica no app; link de reset com token de curta duração; redirect fixo `https://utime.app.br/redefinir-senha`.  
-- **Residual:** spam na caixa da vítima (baixo; Auth).
+- Mitigações: rate Auth; mensagem genérica anti-enumeração; redirect fixo; captchaToken quando Turnstile ON.
 
-### 3) Exposição PII via takeover de e-mail pré-registrado
+### 4) Takeover via reset
 
-- Se alguém já “prendeu” o e-mail da vítima e a vítima depois usa reset → assume a conta (pode estar vazia ou com dados).  
-- **Mitigações:** suporte (`utimesuporte@gmail.com`); exclusão; lifetime Premium pinido por UUID no SQL (não por e-mail solto) — contas vitalícias Tiago/Francine não dependem deste fluxo de signup.  
-- **Residual:** processo manual de suporte.
+- Quem controla a caixa de e-mail controla o reset.  
+- Lifetime Premium: whitelist + UUID pin — não concede Premium a e-mail aleatório novo.  
+- Residual: suporte manual (`utimesuporte@gmail.com`).
 
-### 4) Vazamento via welcome email
+### 5) Welcome email
 
-- Destinatário só do JWT (`getUser()`); sem `to` no body do cliente; ledger 1×; sem API key no frontend.  
-- CTA sem auth tokens.  
-- **Residual:** se sessão for roubada, invoke pode reenviar só se ledger falhou (já sent → `alreadySent`).
-
-## O que NÃO bloqueia merge de código
-
-- Pacote Resend ainda não APPLY (esperado; SIM gated).  
-- Google provider ainda ON (intencional).  
-- E2E secrets ausentes.
+- Destinatário do JWT; sem API key no frontend; ledger 1×.  
+- APPLY / secrets / deploy: **PENDING_OWNER** (`docs/welcome-email-owner-package.md`).
 
 ## O que pediria BLOCKED
 
-- Chave Resend no frontend → **não há**.  
-- Welcome com link de ativação/token → **não há**.  
-- Diff tocando exclusão/lifetime → **não há**.  
-Se no futuro Confirm OFF + dados sensíveis sem qualquer freio adicional, reavaliar antes de lojas.
+- Resend secret no frontend → **não há**.  
+- Welcome com token de ativação → **não há**.  
+- Diff tocando exclusão/lifetime → **fora de escopo**.

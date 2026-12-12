@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts, ui } from '@/constants/theme';
 import { signUpWithEmail } from '@/lib/accounts';
+import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
 import {
   MIN_PASSWORD_LENGTH,
   passwordMismatchMessage,
@@ -12,6 +14,11 @@ import {
   passwordShortMessage,
   passwordTooShort,
 } from '@/lib/auth-password';
+import {
+  authCooldownMessage,
+  authCooldownRemainingMs,
+  markAuthAttempt,
+} from '@/lib/auth-rate-limit';
 import {
   buildConsentMetadata,
   canSubmitSignup,
@@ -23,6 +30,7 @@ import { requestWelcomeEmail, type WelcomeEmailStatus } from '@/lib/welcome-emai
 const gold = ui.champagne;
 
 export default function SignUpScreen() {
+  const captchaRef = useRef<AuthCaptchaHandle>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -59,10 +67,23 @@ export default function SignUpScreen() {
       return;
     }
 
+    const wait = authCooldownRemainingMs('signup');
+    if (wait > 0) {
+      setNotice({ message: authCooldownMessage(wait), positive: false });
+      return;
+    }
+    if (isTurnstileConfigured() && !captchaRef.current?.isReady()) {
+      setNotice({ message: captchaRequiredMessage(), positive: false });
+      return;
+    }
+
     setSubmitting(true);
+    markAuthAttempt('signup');
     try {
       const consent = buildConsentMetadata();
-      const result = await signUpWithEmail(email, password, consent);
+      const captchaToken = captchaRef.current?.getToken() ?? null;
+      const result = await signUpWithEmail(email, password, consent, { captchaToken });
+      captchaRef.current?.reset();
       if (!result.ok) {
         setNotice({ message: result.message, positive: false });
         return;
@@ -183,6 +204,8 @@ export default function SignUpScreen() {
       </Text>
 
       <Text style={styles.sensitiveNote}>{SENSITIVE_DATA_CONSENT_NOTE}</Text>
+
+      <AuthCaptcha ref={captchaRef} />
 
       <Pressable
         accessibilityRole="button"

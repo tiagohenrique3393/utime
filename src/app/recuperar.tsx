@@ -1,12 +1,20 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput } from 'react-native';
 
+import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { requestPasswordReset } from '@/lib/accounts';
+import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
+import {
+  authCooldownMessage,
+  authCooldownRemainingMs,
+  markAuthAttempt,
+} from '@/lib/auth-rate-limit';
 
 export default function PasswordRecoveryScreen() {
+  const captchaRef = useRef<AuthCaptchaHandle>(null);
   const [email, setEmail] = useState('');
   const [notice, setNotice] = useState<{ message: string; positive: boolean } | null>(null);
   const [sending, setSending] = useState(false);
@@ -15,8 +23,20 @@ export default function PasswordRecoveryScreen() {
     if (sending) {
       return;
     }
+    const wait = authCooldownRemainingMs('recover');
+    if (wait > 0) {
+      setNotice({ message: authCooldownMessage(wait), positive: false });
+      return;
+    }
+    if (isTurnstileConfigured() && !captchaRef.current?.isReady()) {
+      setNotice({ message: captchaRequiredMessage(), positive: false });
+      return;
+    }
     setSending(true);
-    const result = await requestPasswordReset(email);
+    markAuthAttempt('recover');
+    const captchaToken = captchaRef.current?.getToken() ?? null;
+    const result = await requestPasswordReset(email, { captchaToken });
+    captchaRef.current?.reset();
     setSending(false);
     setNotice({ message: result.message, positive: result.ok });
   }
@@ -41,11 +61,14 @@ export default function PasswordRecoveryScreen() {
         style={styles.input}
       />
 
+      <AuthCaptcha ref={captchaRef} />
+
       <Pressable
         accessibilityRole="button"
+        disabled={sending}
         onPress={handleSubmit}
-        style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
-        <Text style={styles.primaryLabel}>Enviar link</Text>
+        style={({ pressed }) => [styles.primary, pressed && styles.pressed, sending && styles.pressed]}>
+        <Text style={styles.primaryLabel}>{sending ? 'ENVIANDO…' : 'Enviar link'}</Text>
       </Pressable>
 
       <Pressable
@@ -78,17 +101,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   primary: {
-    height: 58,
+    height: 56,
     marginTop: 22,
-    borderRadius: 16,
-    backgroundColor: colors.ivory,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryLabel: {
-    color: colors.onPrimary,
-    fontFamily: fonts.textMedium,
+    color: '#000000',
+    fontFamily: fonts.displayBold,
     fontSize: 16,
+    letterSpacing: 1.2,
   },
   switchLink: {
     alignSelf: 'center',
