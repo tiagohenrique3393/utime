@@ -368,6 +368,23 @@ export default function ProfileScreen() {
           </View>
         </View>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Definir ou alterar senha"
+          onPress={() => router.push('/alterar-senha' as Href)}
+          style={({ pressed }) => [styles.card, pressed && styles.pressed]}>
+          <View style={styles.row}>
+            <View style={styles.iconWell}>
+              <Mark name="gear" />
+            </View>
+            <View style={styles.copy}>
+              <Text style={styles.rowLabel}>Definir / alterar senha</Text>
+              <Text style={styles.rowHint}>Atualize a senha desta conta</Text>
+            </View>
+            <Mark name="chevron" size={16} />
+          </View>
+        </Pressable>
+
         <View style={styles.card}>
           <View style={styles.row}>
             <View style={styles.iconWell}>

@@ -1,4 +1,8 @@
-import { BarlowSemiCondensed_300Light, BarlowSemiCondensed_500Medium } from '@expo-google-fonts/barlow-semi-condensed';
+import {
+  BarlowSemiCondensed_300Light,
+  BarlowSemiCondensed_500Medium,
+  BarlowSemiCondensed_700Bold,
+} from '@expo-google-fonts/barlow-semi-condensed';
 import { Manrope_300Light, Manrope_400Regular, Manrope_500Medium } from '@expo-google-fonts/manrope';
 import { DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
 import { useFonts } from 'expo-font';
@@ -35,6 +39,7 @@ export default function RootLayout() {
   const [loaded, error] = useFonts({
     BarlowSemiCondensed_300Light,
     BarlowSemiCondensed_500Medium,
+    BarlowSemiCondensed_700Bold,
     Manrope_300Light,
     Manrope_400Regular,
     Manrope_500Medium,

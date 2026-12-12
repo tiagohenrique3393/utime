@@ -50,7 +50,7 @@ export const SUPPORT_FAQ: readonly SupportFaqItem[] = [
     category: 'Minha conta',
     question: 'Como criar minha conta?',
     answer:
-      'Você pode criar conta com Google ou com e-mail e senha. Informe um e-mail válido, defina sua senha e siga as instruções do cadastro, incluindo o aceite dos Termos e a ciência da Política de privacidade.',
+      'Crie a conta com e-mail e senha. Informe um e-mail válido (incluindo Gmail), defina sua senha, confirme a senha e aceite os Termos e a ciência da Política de privacidade. Após o cadastro você já pode acessar o UTime; o e-mail de boas-vindas é apenas informativo e não ativa a conta.',
   },
   {
     id: 5,

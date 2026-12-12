@@ -19,6 +19,7 @@ import { setProfileOwner } from '@/lib/profile';
 import { resetNextHabitEntry } from '@/lib/next-habit-entry';
 import { setSessionUserId } from '@/lib/session-user';
 import { hydrateAccount } from '@/lib/sync';
+import { MIN_PASSWORD_LENGTH, passwordShortMessage, passwordTooShort } from '@/lib/auth-password';
 import { setTaskOwner } from '@/lib/tasks';
 
 export { getSessionUserId, useSessionUserId } from '@/lib/session-user';
@@ -28,7 +29,7 @@ WebBrowser.maybeCompleteAuthSession();
 export type AuthResult = {
   ok: boolean;
   message: string;
-  next?: 'app' | 'confirm';
+  next?: 'app' | 'confirm' | 'success';
 };
 
 function normalizeEmail(email: string) {
@@ -50,8 +51,8 @@ function authErrorMessage(message: string) {
   if (text.includes('email not confirmed')) {
     return 'Confirme seu e-mail antes de entrar.';
   }
-  if (text.includes('password') && text.includes('6')) {
-    return 'A senha precisa ter ao menos 6 caracteres.';
+  if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
+    return passwordShortMessage();
   }
   if (text.includes('rate limit') || text.includes('too many')) {
     return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
@@ -158,8 +159,8 @@ export async function signUpWithEmail(
     return { ok: false, message: 'Informe um e-mail válido.' };
   }
 
-  if (password.length < 6) {
-    return { ok: false, message: 'A senha precisa ter ao menos 6 caracteres.' };
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
   }
 
   const { data, error } = await supabase.auth.signUp({
@@ -175,16 +176,19 @@ export async function signUpWithEmail(
     return { ok: false, message: authErrorMessage(error.message) };
   }
 
+  // Sem sessão: Confirm Email ainda ligado no Auth (mailer_autoconfirm=false).
+  // Acesso imediato exige desligar Confirm Email no Dashboard — ver docs/auth-config-cadastro.md.
   if (!data.session) {
     return {
       ok: true,
       next: 'confirm',
-      message: 'Enviamos um e-mail para confirmar sua conta. Depois, entre com seu e-mail e senha.',
+      message:
+        'Conta registrada, mas o Auth ainda exige confirmação de e-mail antes da sessão. Com Confirm Email desligado, o acesso fica imediato após o cadastro.',
     };
   }
 
   await applySessionOwner(data.user?.id ?? null);
-  return { ok: true, next: 'app', message: 'Conta criada.' };
+  return { ok: true, next: 'success', message: 'Conta criada.' };
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuthResult> {
@@ -194,8 +198,8 @@ export async function signInWithEmail(email: string, password: string): Promise<
     return { ok: false, message: 'Informe um e-mail válido.' };
   }
 
-  if (password.length < 6) {
-    return { ok: false, message: 'A senha precisa ter ao menos 6 caracteres.' };
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({
@@ -247,8 +251,8 @@ export async function requestPasswordReset(email: string): Promise<AuthResult> {
 }
 
 export async function updatePassword(password: string): Promise<AuthResult> {
-  if (password.length < 6) {
-    return { ok: false, message: 'A senha precisa ter ao menos 6 caracteres.' };
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
   }
 
   const { data } = await supabase.auth.getSession();
@@ -258,17 +262,69 @@ export async function updatePassword(password: string): Promise<AuthResult> {
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) {
-    const text = error.message.toLowerCase();
-    if (text.includes('password') && text.includes('6')) {
-      return { ok: false, message: 'A senha precisa ter ao menos 6 caracteres.' };
-    }
-    if (text.includes('rate limit') || text.includes('too many')) {
-      return { ok: false, message: 'Muitas tentativas. Aguarde um pouco e tente de novo.' };
-    }
-    return { ok: false, message: 'Não foi possível salvar a nova senha. Tente novamente.' };
+    return { ok: false, message: passwordUpdateErrorMessage(error.message) };
   }
 
   return { ok: true, next: 'app', message: 'Nova senha salva com sucesso.' };
+}
+
+/**
+ * Definir/alterar senha com sessão autenticada (Free + Premium).
+ * Usa só Auth oficial (`updateUser`). Não exige senha atual — contas Google-first
+ * que nunca criaram senha UTime não são bloqueadas. Sucesso só após confirmação Auth.
+ */
+export async function updateAccountPassword(password: string, confirmPassword: string): Promise<AuthResult> {
+  if (passwordTooShort(password)) {
+    return { ok: false, message: passwordShortMessage() };
+  }
+  if (password !== confirmPassword) {
+    return { ok: false, message: 'As senhas não coincidem.' };
+  }
+
+  const { data } = await supabase.auth.getSession();
+  if (!data.session?.user?.id) {
+    return { ok: false, message: 'Entre na sua conta para alterar a senha.' };
+  }
+
+  const { data: updated, error } = await supabase.auth.updateUser({ password });
+  if (error) {
+    const text = error.message.toLowerCase();
+    if (text.includes('reauth') || text.includes('reauthentication') || text.includes('session')) {
+      return {
+        ok: false,
+        message:
+          'Sua sessão precisa ser renovada. Saia e entre de novo, ou use Esqueci minha senha no login (não pedimos uma senha antiga que você nunca criou).',
+      };
+    }
+    return { ok: false, message: passwordUpdateErrorMessage(error.message) };
+  }
+  if (!updated.user) {
+    return { ok: false, message: 'Não foi possível confirmar a senha no servidor. Tente novamente.' };
+  }
+
+  // Encerra outras sessões quando a API permitir (não derruba a atual).
+  try {
+    await supabase.auth.signOut({ scope: 'others' });
+  } catch {
+    // Escopo opcional — ignore se o runtime não suportar.
+  }
+
+  return {
+    ok: true,
+    next: 'app',
+    message: 'SENHA ATUALIZADA COM SUCESSO',
+  };
+}
+
+function passwordUpdateErrorMessage(message: string) {
+  const text = message.toLowerCase();
+  if (text.includes('password') && (text.includes('6') || text.includes(String(MIN_PASSWORD_LENGTH)))) {
+    return passwordShortMessage();
+  }
+  if (text.includes('rate limit') || text.includes('too many')) {
+    return 'Muitas tentativas. Aguarde um pouco e tente de novo.';
+  }
+  return 'Não foi possível salvar a senha. Tente novamente.';
 }
 
 export async function signOut(): Promise<void> {

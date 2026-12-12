@@ -70,6 +70,11 @@ export default function SettingsScreen() {
         <Text style={styles.rowHint}>Escolher ou alterar o @</Text>
       </Pressable>
 
+      <Pressable accessibilityRole="button" onPress={() => router.push('/alterar-senha' as Href)} style={styles.row}>
+        <Text style={styles.rowLabel}>Definir / alterar senha</Text>
+        <Text style={styles.rowHint}>Nova senha para esta conta (Free ou Premium)</Text>
+      </Pressable>
+
       {userId ? (
         <Pressable accessibilityRole="button" onPress={() => router.push(`/perfil-publico?id=${userId}` as Href)} style={styles.row}>
           <Text style={styles.rowLabel}>Ver perfil público</Text>

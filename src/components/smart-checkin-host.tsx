@@ -71,6 +71,8 @@ function isAuthScreen(pathname: string) {
     pathname === '/' ||
     pathname.startsWith('/entrar') ||
     pathname.startsWith('/cadastro') ||
+    pathname.startsWith('/conta-criada') ||
+    pathname.startsWith('/alterar-senha') ||
     pathname.startsWith('/recuperar') ||
     pathname.startsWith('/redefinir') ||
     pathname.startsWith('/boas-vindas')
