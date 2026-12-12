@@ -1,40 +1,45 @@
-# UTime — Finalização Auth PR #70
+# UTime — PR #70 finalize gate (honesto)
 
-Branch `cursor/cadastro-simplificado-7c64` · https://github.com/tiagohenrique3393/utime/pull/70  
-**NÃO mergeado.** Sem Confirm Email OFF / Google disable / welcome APPLY sem SIM.
+Tip `21704fa` · https://github.com/tiagohenrique3393/utime/pull/70  
+Preview: https://c29ffdc9-utime.tiagohenrique3393.workers.dev  
+CI Workers Builds: **SUCCESS**  
+**MERGE NÃO EXECUTADO** — faltam confirmações owner (Francine PASS, Confirm OFF done, welcome APPLY evidence).
 
-## O que ficou
+## Checklist código (tip)
 
 | Item | Status |
 |---|---|
 | Cadastro e-mail/senha/confirm + termos + CTA branco | **PASS** |
-| Sucesso `/conta-criada` + ENTRAR NO UTIME branco | **PASS** |
+| `/conta-criada` + ENTRAR NO UTIME | **PASS** |
 | Login e-mail/senha + Esqueci minha senha | **PASS** |
-| Google removido da UX cadastro/login | **PASS** (OAuth só exclusão #69) |
-| **Definir / alterar senha** permanente (todos auth) | **PASS** `/alterar-senha` + Perfil + Configurações |
-| Welcome Resend pacote | **PASS** código / **BLOCKED** APPLY até SIM |
-| Francine login e-mail+senha | **PENDING_OWNER** |
-| Exclusão #69 / lifetimes / A–D | **PASS** intocados |
-| Confirm Email OFF / Google disable | **BLOCKED** até SIM |
-| E2E secrets | **BLOCKED** |
-| Merge | **BLOCKED** |
+| Google fora da UX cadastro/login | **PASS** |
+| Definir/alterar senha permanente (todos auth) | **PASS** |
+| Welcome package VERIFY/APPLY/VERIFY + function | **PASS** (código) |
+| OAuth Google só exclusão #69 | **PASS** |
+| Exclusão / lifetimes / A–D / visual | **PASS** intocados |
+| tsc/lint/unit | **PASS** (último push) |
+| Screenshots artifacts | **PASS** |
 
-## Navegação senha
+## Gates owner (bloqueiam merge/prod)
 
-Perfil → **DEFINIR / ALTERAR SENHA** (abaixo do e-mail)  
-ou Configurações → **DEFINIR / ALTERAR SENHA**  
-Tela: Nova senha · Confirmar · show/hide · dicas · SALVAR SENHA · Cancelar  
-Sucesso só após `updateUser` Auth: **SENHA ATUALIZADA COM SUCESSO**
+| Gate | Status | Evidência necessária |
+|---|---|---|
+| Francine login e-mail+senha | **PENDING_OWNER** | Frase explícita: “Francine entrou com e-mail e senha OK” |
+| Confirm Email OFF | **PENDING_OWNER** | Owner confirma toggle OFF no Dashboard |
+| Welcome APPLY + secrets + deploy function | **PENDING_OWNER** | SIM WELCOME executado + VERIFY AFTER PASS |
+| Google disable | **BLOCKED** | Só após Francine PASS + re-audit `google_only=0` + SIM |
+| Merge → utime.app.br | **BLOCKED** | Resposta **SIM MERGE** após gates acima |
+| E2E `UTIME_E2E_*` | **BLOCKED** | secrets ausentes (não bloqueia se owner aceitar) |
 
-## Ordem owner
+## Sequência manual AGORA (uma de cada vez)
 
-1. Francine: login e-mail+senha no tip (`docs/francine-login-checklist.md`)  
-2. Aceitar risco + **SIM** Confirm Email OFF (se quiser acesso imediato no cadastro)  
-3. **SIM** welcome VERIFY→APPLY→VERIFY + Resend  
-4. **SIM** Google disable só após Francine PASS + re-audit  
-5. Merge só com autorização
+1. **Francine** no preview tip: Entrar só e-mail+senha → Premium/Woman Time OK → responder no chat: login OK.  
+2. **Confirm Email OFF** (Dashboard) — passos em `docs/auth-confirm-email-procedure.md` → confirmar no chat.  
+3. **Welcome:** VERIFY-BEFORE → APPLY (`APPLY-PROD-welcome-email-DRAFT.sql`) → secrets Resend → deploy function → VERIFY-AFTER → smoke. Guia: `docs/welcome-email-owner-package.md`.  
+4. Re-audit Google: `AUDIT-POST-FRANCINE-PASSWORD-READ-ONLY.sql` (esperar `google_only=0`).  
+5. Se PASS: **SIM** disable Google (Dashboard Providers → Google OFF). Avaliar reauth exclusão #69.  
+6. Responder **SIM MERGE** → aí sim merge + CF + smoke `https://utime.app.br`.
 
-## Screenshots
+## Riscos Confirm Email (já doc)
 
-`artifacts/cadastro_criar_conta.png` · `cadastro_entrar.png` · `cadastro_sucesso.png`  
-(+ captura alterar-senha / perfil se geradas neste tip)
+`docs/auth-signup-risks.md` — squatting residual; aceitação owner requerida (autorizada para OFF após validação).
