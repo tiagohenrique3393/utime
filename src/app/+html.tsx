@@ -1,6 +1,8 @@
 import { ScrollViewStyleReset } from 'expo-router/html';
 import type { PropsWithChildren } from 'react';
 
+import { recoveryBootstrapScript } from '@/lib/auth-recovery';
+
 export default function Root({ children }: PropsWithChildren) {
   return (
     <html lang="pt-BR">
@@ -11,7 +13,7 @@ export default function Root({ children }: PropsWithChildren) {
         <ScrollViewStyleReset />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var path=window.location.pathname||'/';var hash=window.location.hash||'';var search=window.location.search||'';var onReset=path==='/redefinir-senha'||path==='/redefinir-senha/';var recovery=hash.indexOf('type=recovery')!==-1||search.indexOf('type=recovery')!==-1||search.indexOf('token_hash=')!==-1||(onReset&&(hash.indexOf('access_token=')!==-1||search.indexOf('code=')!==-1));if(!recovery)return;sessionStorage.setItem('utime.recovery-url',window.location.href);if(onReset&&!hash)return;history.replaceState(null,'','/redefinir-senha'+search);}catch(e){}})();`,
+            __html: recoveryBootstrapScript(),
           }}
         />
         <style

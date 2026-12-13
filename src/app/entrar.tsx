@@ -6,7 +6,7 @@ import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { signInWithEmail } from '@/lib/accounts';
-import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
+import { captchaRequiredMessage, dismissCaptchaWaitNotice, isTurnstileConfigured } from '@/lib/auth-captcha';
 import {
   authCooldownMessage,
   authCooldownRemainingMs,
@@ -101,7 +101,12 @@ export default function SignInScreen() {
         <Text style={styles.forgotLabel}>Esqueci minha senha</Text>
       </Pressable>
 
-      <AuthCaptcha ref={captchaRef} />
+      <AuthCaptcha
+        ref={captchaRef}
+        onTokenChange={(token) => {
+          setNotice((current) => dismissCaptchaWaitNotice(current, token));
+        }}
+      />
 
       <Pressable
         accessibilityRole="button"

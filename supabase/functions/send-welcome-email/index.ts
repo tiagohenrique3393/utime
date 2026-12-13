@@ -97,9 +97,32 @@ Deno.serve(async (req) => {
     const email = userData.user.email;
     const admin = createClient(supabaseUrl, serviceKey);
 
-    const existing = await admin.from('welcome_emails').select('user_id').eq('user_id', userId).maybeSingle();
-    if (existing.data?.user_id) {
+    const existing = await admin
+      .from('welcome_emails')
+      .select('user_id, message_id')
+      .eq('user_id', userId)
+      .maybeSingle();
+    if (existing.data?.user_id && existing.data.message_id) {
       return json(200, { ok: true, alreadySent: true, message: 'E-mail informativo já enviado para esta conta.' });
+    }
+
+    if (!existing.data?.user_id) {
+      const claim = await admin.from('welcome_emails').insert({
+        user_id: userId,
+        provider: 'resend',
+      });
+      if (claim.error) {
+        const code = claim.error.code ?? '';
+        const claimText = (claim.error.message ?? '').toLowerCase();
+        if (code === '23505' || claimText.includes('duplicate')) {
+          return json(200, {
+            ok: true,
+            alreadySent: true,
+            message: 'E-mail informativo já enviado para esta conta.',
+          });
+        }
+        return json(503, { ok: false, message: 'E-mail informativo indisponível agora.' });
+      }
     }
 
     const resend = await fetch('https://api.resend.com/emails', {
@@ -119,25 +142,20 @@ Deno.serve(async (req) => {
 
     const resendBody = (await resend.json().catch(() => ({}))) as { id?: string; message?: string };
     if (!resend.ok) {
-      return json(502, {
-        ok: false,
-        message: resendBody.message ?? 'Resend recusou o envio.',
-      });
+      await admin.from('welcome_emails').delete().eq('user_id', userId).is('message_id', null);
+      return json(502, { ok: false, message: 'Não foi possível enviar o e-mail informativo agora.' });
     }
 
-    const insert = await admin.from('welcome_emails').insert({
-      user_id: userId,
-      provider: 'resend',
-      message_id: resendBody.id ?? null,
-    });
-    if (insert.error) {
-      // Envio já aceito — não reenvia; registra falha de ledger para o owner.
+    const marked = await admin
+      .from('welcome_emails')
+      .update({ message_id: resendBody.id ?? 'accepted' })
+      .eq('user_id', userId);
+    if (marked.error) {
       return json(200, {
         ok: true,
         alreadySent: false,
-        message: 'E-mail aceito pelo Resend; ledger welcome_emails falhou (revisar APPLY).',
+        message: 'E-mail informativo aceito. O registro interno falhou; não reenviamos.',
         messageId: resendBody.id ?? null,
-        ledgerError: insert.error.message,
       });
     }
 

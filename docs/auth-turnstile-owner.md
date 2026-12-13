@@ -3,12 +3,12 @@
 **Ordem obrigatória:** frontend com widget + `captchaToken` **primeiro** → só depois ativar enforcement no Supabase.  
 Secret key **nunca** no app / `EXPO_PUBLIC_*`.
 
-## 1) Cloudflare Turnstile
+## 1) Cloudflare Turnstile — widget já existe
 
-1. Cloudflare Dashboard → **Turnstile** → Add widget.  
-2. Hostnames: `utime.app.br`, `*.tiagohenrique3393.workers.dev`, `localhost`.  
-3. Mode: Managed (ou Invisible).  
-4. Copiar **Site key** (pública) e **Secret key** (privada).
+**Não criar outro widget. Não rotacionar a Secret Key de novo. Não colar a Secret Key no chat.**
+
+Widget atual (owner): domínio `utime.app.br`, modo **Managed**, Pre-clearance **OFF**.  
+Site key pública já está em Cloudflare Builds como `EXPO_PUBLIC_TURNSTILE_SITE_KEY`.
 
 ## 2) App (site key pública)
 

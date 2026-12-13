@@ -246,9 +246,7 @@ export async function signInWithEmail(
   });
 
   if (error) {
-    const mapped = authErrorMessage(error.message);
-    const message = mapped === 'Não foi possível concluir agora. Tente novamente.' ? error.message : mapped;
-    return { ok: false, message };
+    return { ok: false, message: authErrorMessage(error.message) };
   }
 
   if (!data.session) {
@@ -285,6 +283,9 @@ export async function requestPasswordReset(
     }
     if (text.includes('captcha')) {
       return { ok: false, message: captchaFailedMessage() };
+    }
+    if (text.includes('user not found') || text.includes('email not found') || text.includes('no user found')) {
+      return { ok: true, message: PASSWORD_RESET_GENERIC_OK };
     }
     // Não revelar existência de conta; rate/captcha já tratados.
     return { ok: false, message: 'Não foi possível concluir o pedido agora. Tente novamente em instantes.' };

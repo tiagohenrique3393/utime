@@ -15,7 +15,9 @@
 ## Re-audit pós confirmação
 
 `supabase/AUDIT-POST-FRANCINE-PASSWORD-READ-ONLY.sql`  
-Esperado para revisar disable: sem lockout; idealmente Francine com identity `email` ou login senha comprovado.
+O SQL é somente leitura e passa a mostrar `has_password` (booleano). Não imprime o hash.  
+Identity `email` sozinha não prova senha, e senha existente não muda a identity Google.  
+Mesmo com `google_only = 0`, o disable continua **PENDING_OWNER**.
 
 ## Disable Google (só com SIM + Francine PASS)
 
