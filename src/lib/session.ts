@@ -2,6 +2,7 @@ import * as Linking from 'expo-linking';
 
 import { supabase } from '../../utils/supabase';
 import { applySessionOwner } from '@/lib/accounts';
+import { stripAuthSecretsFromSearch, urlHasAuthSecret } from '@/lib/auth-recovery';
 
 const RECOVERY_URL_KEY = 'utime.recovery-url';
 
@@ -104,18 +105,22 @@ async function captureSessionFromUrl() {
     return initialUrl ? establishSessionFromUrl(initialUrl) : false;
   }
 
-  const established = await establishSessionFromUrl(stashed ?? window.location.href);
-  if (!established) {
-    return false;
+  const source = stashed ?? window.location.href;
+  let established = false;
+  try {
+    established = await establishSessionFromUrl(source);
+  } finally {
+    if (stashed || urlHasAuthSecret(source) || urlHasAuthSecret(window.location.href)) {
+      const nextSearch = stripAuthSecretsFromSearch(window.location.search);
+      const path = window.location.pathname || '/';
+      const next = `${path}${nextSearch}`;
+      const current = `${path}${window.location.search}${window.location.hash}`;
+      if (current !== next) {
+        window.history.replaceState(null, '', next);
+      }
+    }
   }
-  const query = new URLSearchParams(window.location.search);
-  query.delete('code');
-  query.delete('type');
-  query.delete('token_hash');
-  const nextQuery = query.toString();
-  const path = window.location.pathname === '/redefinir-senha' ? '/redefinir-senha' : window.location.pathname;
-  window.history.replaceState(null, '', `${path}${nextQuery ? `?${nextQuery}` : ''}`);
-  return true;
+  return established;
 }
 
 export async function prepareAuth() {

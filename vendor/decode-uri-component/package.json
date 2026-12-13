@@ -1,0 +1,8 @@
+{
+  "name": "decode-uri-component",
+  "version": "0.5.1",
+  "private": true,
+  "description": "CJS build of the 0.5.1 linear decoder, keeping the 0.2.2 plus-to-space behavior query-string 7 relies on.",
+  "main": "index.js",
+  "license": "MIT"
+}

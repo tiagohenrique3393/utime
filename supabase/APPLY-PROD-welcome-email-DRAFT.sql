@@ -20,4 +20,5 @@ alter table public.welcome_emails enable row level security;
 
 -- Sem policies para authenticated/anon: só service_role (Edge Function) lê/escreve.
 revoke all on table public.welcome_emails from anon, authenticated;
-grant select, insert on table public.welcome_emails to service_role;
+-- service_role: reserva a linha (insert), marca o envio (update) e libera retry se o Resend falhar (delete).
+grant select, insert, update, delete on table public.welcome_emails to service_role;

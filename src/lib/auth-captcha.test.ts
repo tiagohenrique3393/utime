@@ -1,7 +1,9 @@
 import {
   canSubmitWithCaptcha,
   captchaFailedMessage,
+  captchaHintForPhase,
   captchaRequiredMessage,
+  dismissCaptchaWaitNotice,
   isTurnstileConfigured,
 } from '@/lib/auth-captcha';
 
@@ -17,5 +19,19 @@ assertEqual(canSubmitWithCaptcha(null, false), true, 'sem enforce ok');
 assertEqual(canSubmitWithCaptcha('', true), false, 'enforce sem token');
 assertEqual(canSubmitWithCaptcha('tok', true), true, 'enforce com token');
 assertEqual(typeof isTurnstileConfigured(), 'boolean', 'configured flag');
+assertEqual(captchaHintForPhase('checking'), null, 'checagem invisível sem aviso');
+assertEqual(captchaHintForPhase('passed'), null, 'sucesso não mantém o aviso');
+assertEqual(captchaHintForPhase('interactive'), captchaRequiredMessage(), 'interação pede espera');
+assertEqual(captchaHintForPhase('error'), captchaFailedMessage(), 'falha não usa o texto de espera');
+assertEqual(
+  dismissCaptchaWaitNotice({ message: captchaRequiredMessage(), positive: false }, 'token-ok'),
+  null,
+  'aviso some quando o token chega',
+);
+assertEqual(
+  dismissCaptchaWaitNotice({ message: 'E-mail ou senha incorretos.', positive: false }, 'token-ok')?.message,
+  'E-mail ou senha incorretos.',
+  'outro erro permanece',
+);
 
 console.log('auth-captcha-ok');

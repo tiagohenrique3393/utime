@@ -49,7 +49,7 @@ select * from (
   union all
   select
     'W03_grants_hint',
-    'anon/authenticated devem estar sem SELECT/INSERT; service_role com SELECT+INSERT (conferir manualmente se W02≠PASS)',
+    'anon/authenticated sem privilégios; service_role com SELECT+INSERT+UPDATE+DELETE (retry do welcome). Conferir se W02≠PASS',
     'INFO'
   union all
   select

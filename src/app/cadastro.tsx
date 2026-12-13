@@ -6,7 +6,7 @@ import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthPasswordToggle, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts, ui } from '@/constants/theme';
 import { signUpWithEmail } from '@/lib/accounts';
-import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
+import { captchaRequiredMessage, dismissCaptchaWaitNotice, isTurnstileConfigured } from '@/lib/auth-captcha';
 import {
   MIN_PASSWORD_LENGTH,
   passwordMismatchMessage,
@@ -205,7 +205,12 @@ export default function SignUpScreen() {
 
       <Text style={styles.sensitiveNote}>{SENSITIVE_DATA_CONSENT_NOTE}</Text>
 
-      <AuthCaptcha ref={captchaRef} />
+      <AuthCaptcha
+        ref={captchaRef}
+        onTokenChange={(token) => {
+          setNotice((current) => dismissCaptchaWaitNotice(current, token));
+        }}
+      />
 
       <Pressable
         accessibilityRole="button"

@@ -6,7 +6,7 @@ import { AuthCaptcha, type AuthCaptchaHandle } from '@/components/auth-captcha';
 import { AuthNotice, AuthScreen } from '@/components/auth-screen';
 import { colors, fonts } from '@/constants/theme';
 import { requestPasswordReset } from '@/lib/accounts';
-import { captchaRequiredMessage, isTurnstileConfigured } from '@/lib/auth-captcha';
+import { captchaRequiredMessage, dismissCaptchaWaitNotice, isTurnstileConfigured } from '@/lib/auth-captcha';
 import {
   authCooldownMessage,
   authCooldownRemainingMs,
@@ -61,7 +61,12 @@ export default function PasswordRecoveryScreen() {
         style={styles.input}
       />
 
-      <AuthCaptcha ref={captchaRef} />
+      <AuthCaptcha
+        ref={captchaRef}
+        onTokenChange={(token) => {
+          setNotice((current) => dismissCaptchaWaitNotice(current, token));
+        }}
+      />
 
       <Pressable
         accessibilityRole="button"

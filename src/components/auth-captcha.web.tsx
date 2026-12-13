@@ -4,7 +4,8 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts } from '@/constants/theme';
 import {
-  captchaRequiredMessage,
+  captchaHintForPhase,
+  type CaptchaPhase,
   isTurnstileConfigured,
   TURNSTILE_SITE_KEY,
 } from '@/lib/auth-captcha';
@@ -28,18 +29,24 @@ export const AuthCaptcha = forwardRef<AuthCaptchaHandle, Props>(function AuthCap
   { onTokenChange },
   ref,
 ) {
-  const [token, setToken] = useState<string | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  const [phase, setPhase] = useState<CaptchaPhase>('checking');
   const widgetRef = useRef<TurnstileInstance | null>(null);
   const configured = isTurnstileConfigured();
 
+  function publish(value: string | null, next: CaptchaPhase) {
+    tokenRef.current = value;
+    setPhase(next);
+    onTokenChange?.(value);
+  }
+
   useImperativeHandle(ref, () => ({
-    getToken: () => token,
+    getToken: () => tokenRef.current,
     reset: () => {
-      setToken(null);
-      onTokenChange?.(null);
+      publish(null, 'checking');
       widgetRef.current?.reset();
     },
-    isReady: () => (configured ? Boolean(token) : true),
+    isReady: () => (configured ? Boolean(tokenRef.current) : true),
   }));
 
   if (!configured) {
@@ -55,21 +62,32 @@ export const AuthCaptcha = forwardRef<AuthCaptchaHandle, Props>(function AuthCap
           theme: 'dark',
           size: 'flexible',
           appearance: 'interaction-only',
+          refreshExpired: 'auto',
+          retry: 'auto',
+          responseField: false,
+        }}
+        onBeforeInteractive={() => {
+          if (!tokenRef.current) {
+            setPhase('interactive');
+          }
         }}
         onSuccess={(value) => {
-          setToken(value);
-          onTokenChange?.(value);
+          publish(value, 'passed');
         }}
         onExpire={() => {
-          setToken(null);
-          onTokenChange?.(null);
+          publish(null, 'expired');
+        }}
+        onTimeout={() => {
+          publish(null, 'error');
         }}
         onError={() => {
-          setToken(null);
-          onTokenChange?.(null);
+          publish(null, 'error');
+        }}
+        onUnsupported={() => {
+          publish(null, 'error');
         }}
       />
-      {!token ? <Text style={styles.hint}>{captchaRequiredMessage()}</Text> : null}
+      {captchaHintForPhase(phase) ? <Text style={styles.hint}>{captchaHintForPhase(phase)}</Text> : null}
     </View>
   );
 });
