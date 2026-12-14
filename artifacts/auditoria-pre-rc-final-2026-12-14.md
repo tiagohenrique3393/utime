@@ -3,6 +3,8 @@
 **Data:** 2026-12-14  
 **Tip `origin/main` verificado:** `5715aff` (PR #72)  
 **Branch:** `cursor/auditoria-pre-rc-finalizacao-7c64`  
+**Commit:** `d31443d`  
+**Compare:** https://github.com/tiagohenrique3393/utime/compare/main...cursor/auditoria-pre-rc-finalizacao-7c64?expand=1  
 **Prod:** `https://utime.app.br` HTTP **200** · CF Workers Builds tip **SUCCESS**  
 **Modo:** sem RevenueCat · sem store submit · sem APPLY SQL · sem rotate secrets · sem alteração visual/regras de hábitos
 
