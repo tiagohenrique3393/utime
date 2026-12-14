@@ -35,3 +35,12 @@ Rollback: `docs/auth-config-rollback.md`.
 ## 4) Confirm Email
 
 **Permanece LIGADO** até greenlight separado. Este pacote **não** autoriza Confirm Email OFF.
+
+## 5) Native iOS / Android
+
+**NOT APPROVED** para CAPTCHA obrigatório. Turnstile roda no web (`auth-captcha.web.tsx`). O stub nativo **não** emite token; com site key no build o soft-gate bloqueia submit e orienta usar `utime.app.br`. Não declarar apps nativos prontos sem teste em device (WebView / build de desenvolvimento).
+
+## 6) Enforcement — estado 2026-12-14
+
+Probes sem `captchaToken`: login → `invalid_credentials`; recover → `200`.  
+→ Secret Key + Enable CAPTCHA no Dashboard ainda **PENDING_OWNER** (código + site key em prod OK).

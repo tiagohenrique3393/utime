@@ -2,7 +2,9 @@ import {
   canSubmitWithCaptcha,
   captchaFailedMessage,
   captchaHintForPhase,
+  captchaNativeNotApprovedNote,
   captchaRequiredMessage,
+  captchaSoftGateBlocksSubmit,
   dismissCaptchaWaitNotice,
   isTurnstileConfigured,
 } from '@/lib/auth-captcha';
@@ -33,5 +35,9 @@ assertEqual(
   'E-mail ou senha incorretos.',
   'outro erro permanece',
 );
+
+// Sem site key no ambiente de teste: soft-gate não bloqueia (merge seguro).
+assertEqual(captchaSoftGateBlocksSubmit(null), isTurnstileConfigured(), 'soft-gate espelha site key');
+assertEqual(typeof captchaNativeNotApprovedNote(), 'string', 'nota native');
 
 console.log('auth-captcha-ok');
