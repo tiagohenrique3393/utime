@@ -19,7 +19,7 @@ import { setProfileOwner } from '@/lib/profile';
 import { resetNextHabitEntry } from '@/lib/next-habit-entry';
 import { setSessionUserId } from '@/lib/session-user';
 import { hydrateAccount } from '@/lib/sync';
-import { captchaFailedMessage } from '@/lib/auth-captcha';
+import { captchaFailedMessage, captchaSoftGateBlocksSubmit, captchaRequiredMessage } from '@/lib/auth-captcha';
 import { authRateLimitUserMessage, isAuthRateLimitError } from '@/lib/auth-rate-limit';
 import { MIN_PASSWORD_LENGTH, passwordShortMessage, passwordTooShort } from '@/lib/auth-password';
 import { PASSWORD_RESET_GENERIC_OK, PASSWORD_RESET_REDIRECT } from '@/lib/auth-recovery';
@@ -87,6 +87,14 @@ function authErrorMessage(message: string) {
 function captchaOptions(token?: string | null) {
   const value = token?.trim();
   return value ? { captchaToken: value } : {};
+}
+
+/** Bloqueia submit local quando a site key está no build e o token falta (antes do Auth). */
+function captchaSoftGateResult(token?: string | null): AuthResult | null {
+  if (captchaSoftGateBlocksSubmit(token)) {
+    return { ok: false, message: captchaRequiredMessage() };
+  }
+  return null;
 }
 
 export function appRedirect(path: string) {
@@ -193,6 +201,11 @@ export async function signUpWithEmail(
     return { ok: false, message: passwordShortMessage() };
   }
 
+  const captchaGate = captchaSoftGateResult(captcha?.captchaToken);
+  if (captchaGate) {
+    return captchaGate;
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email: normalized,
     password,
@@ -237,6 +250,11 @@ export async function signInWithEmail(
     return { ok: false, message: passwordShortMessage() };
   }
 
+  const captchaGate = captchaSoftGateResult(captcha?.captchaToken);
+  if (captchaGate) {
+    return captchaGate;
+  }
+
   const { data, error } = await supabase.auth.signInWithPassword({
     email: normalized,
     password,
@@ -269,6 +287,11 @@ export async function requestPasswordReset(
 
   if (!validateEmail(normalized)) {
     return { ok: false, message: 'Informe um e-mail válido.' };
+  }
+
+  const captchaGate = captchaSoftGateResult(captcha?.captchaToken);
+  if (captchaGate) {
+    return captchaGate;
   }
 
   const { error } = await supabase.auth.resetPasswordForEmail(normalized, {

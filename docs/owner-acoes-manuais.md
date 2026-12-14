@@ -1,62 +1,54 @@
 # UTime — Ações manuais do proprietário (lista ÚNICA)
 
-Atualizado **2026-12-11** pós-merge **#67**. Tip `main` **`b7ee41c`**.  
-Security-review **encerrado**. Agente: **0 APPLY** / **0 ROLLBACK**. Não inventar CPF/CNPJ/endereço.
+Atualizado **2026-12-14** pós re-auditoria pré-RC. Tip `main` base `5715aff` (+ PR desta finalização).  
+**Fonte canônica ordenada:** `docs/owner-runbook-pre-rc.md`.
 
 ## Parecer rápido
 
 | Fase | Veredito | Notas |
 |---|---|---|
-| **1 — Iniciar RC sandbox** | **GO** | #66+#67 em main; Advisor 34; A–D tip intacto |
-| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox — §14 |
+| **0 — Auth/mailer/CAPTCHA/welcome** | **NO-GO** até runbook 1–7 | SMTP/SPF/DMARC, CAPTCHA Dashboard, welcome |
+| **1 — Iniciar RC sandbox** | **NO-GO** nesta data | Depende da Fase 0 |
+| **2 — Validar RC** | Em aberto | Compra/restore/webhook sandbox |
 | **3 — Publicar lojas** | **NO-GO** | O1/O8/O9/M11 + FASE 2 |
 
-## Testes manuais — **não aprovados**
+## Já fechado (não refazer)
 
-| # | Teste | Status |
-|---|---|---|
-| Advisor export | **FEITO** 0/34/9 | — |
-| E2E Free `UTIME_E2E_*` | **PENDING_MANUAL** | não PASS |
-| Smoke Premium board/amigos/desafios | **PENDING_MANUAL** | não aprovado |
-| Cron Dashboard verify | **PENDING_MANUAL** | não aprovado |
-| Lifetime login opcional | **PENDING_MANUAL** | não aprovado |
+| Item | Status |
+|---|---|
+| PR #72 vulns + Turnstile sticky | **MERGED** · CF SUCCESS |
+| Turnstile widget + site key prod | **FEITO** (não recriar/rotacionar) |
+| M3 A–D / Advisor 0/34/9 | **PASS** |
+| Lifetime Tiago/Francine (prévio) | **PASS** · RO opcional |
+| Google botão UI | **Removido** · provider Dashboard PENDING |
+| Confirm Email | **ON** (não desligar sem SIM) |
 
-## Ações
+## Pendências (ver runbook)
 
-| # | Ordem | Ação | Status | Fase |
-|---|---|---|---|---|
-| M1 | — | Inventário R01–R10 | **PASS** | — |
-| M3 A–D | — | Harden prod | **PASS** | 1 ✓ |
-| **#66** | — | Tip sync merge | **MERGED** `3567d1a` | 1 ✓ |
-| **#67** | — | Advisor 34 relatório | **MERGED** `b7ee41c` | 1 ✓ |
-| Advisor | — | Security Advisor | **FEITO** 0/34/9 | — |
-| M5-E2E | **1** | Free + `UTIME_E2E_*` → `e2e:auth` | **PENDING_MANUAL** | opcional |
-| Smoke | **2** | Premium board/amigos/desafios | **PENDING_MANUAL** | opcional |
-| Cron | **3** | Dashboard cron jobs | **PENDING_MANUAL** | opcional |
-| Lifetime | **4** | Login vitalício opcional | **PENDING_MANUAL** | opcional |
-| M6 | **5** | Inbox `utimesuporte@gmail.com` | **PENDING_INTERNAL** | — |
-| M10 | **6** | Integração RC sandbox | **Trabalho FASE 1→2** | 1–2 |
-| M7 | — | O1 dados legais | **BLOCKED_EXTERNAL** | 3 |
-| M8 | — | O9 versões | **BLOCKED_EXTERNAL** | 3 |
-| M9 | — | O8 PF/Data Safety | **BLOCKED_EXTERNAL** | 3 |
-| M11 | — | Contas lojas | **BLOCKED_EXTERNAL** | 3 |
-| M4 | — | Vitalícios | **PASS** | — |
-| M12 | — | Backfill legal | **N/A** | — |
-| Leaked | — | Free: residual INFO; Pro opcional | **Não bloqueia FASE 1** | — |
+1. Templates Auth paste  
+2. URL Configuration  
+3. SMTP Resend Auth  
+4. DNS SPF + DMARC  
+5. CAPTCHA Enable + Secret  
+6–7. Welcome VERIFY→APPLY→deploy  
+8. Google Disable pós Francine  
+9. Confirm Email OFF (opcional, residual)  
+10. E2E `UTIME_E2E_*`  
+11. Lifetime RO paste  
+12. Inbox suporte  
 
 ## E2E setup (sem colar senhas)
 
 ```bash
-# Conta Free isolada no Supabase Auth (não vitalícias)
 export UTIME_E2E_FREE_EMAIL='…'
 export UTIME_E2E_FREE_PASSWORD='…'
-# opcional: EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY
 npm run e2e:auth
 ```
 
 ## Não fazer
 
-- Re-APPLY/ROLLBACK A–D sem regressão VERIFY  
-- Merge sem `SIM` explícito  
-- Ativar webhook/cobrança **prod** antes dos critérios FASE 2  
+- Re-APPLY M3 A–D sem regressão  
+- `npm audit fix --force`  
+- Webhook/cobrança prod  
 - Desligar RLS deny-all  
+- Rotacionar Turnstile sem necessidade  

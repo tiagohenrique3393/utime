@@ -58,3 +58,17 @@ export function canSubmitWithCaptcha(token: string | null | undefined, enforcedB
   }
   return Boolean(token && token.trim().length > 0);
 }
+
+/**
+ * Soft-gate alinhado ao enforcement futuro do Dashboard:
+ * com site key no build, o cliente exige token antes do Auth.
+ * Sem site key, não bloqueia (merge seguro até o owner publicar a key).
+ */
+export function captchaSoftGateBlocksSubmit(token: string | null | undefined) {
+  return !canSubmitWithCaptcha(token, isTurnstileConfigured());
+}
+
+/** Native + web: iOS/Android sem Turnstile real = NOT APPROVED para CAPTCHA ON. */
+export function captchaNativeNotApprovedNote() {
+  return 'CAPTCHA Turnstile aprovado apenas no web (utime.app.br). iOS/Android: NOT APPROVED sem teste em device com WebView/Turnstile.';
+}

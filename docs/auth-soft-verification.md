@@ -1,5 +1,7 @@
 # Soft e-mail verification (Confirm Email permanece ON)
 
+**Estado 2026-12-14:** implementação PR #71 reutilizada e mantida. Não há token server-side extra de “soft-verify” neste ciclo — com Confirm Email **ON**, a posse Auth continua no fluxo oficial de confirmation. Soft-verify no código = modelo de confiança (`email_confirmed_at` ≠ posse para ops sensíveis).
+
 ## Estado atual
 
 - Prod: `mailer_autoconfirm=false` → **Confirm Email LIGADO**.  
