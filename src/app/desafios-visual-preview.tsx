@@ -2,18 +2,25 @@ import { Redirect } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { DesafiosExperience } from '@/components/desafios-experience';
+import { DesafiosExperience, type DesafiosScreenView } from '@/components/desafios-experience';
 import { fonts } from '@/constants/theme';
-import type { ChallengeSnapshot } from '@/lib/desafios-api';
-import { emptyCommitments } from '@/lib/desafios';
+import type { ActiveChallenge, ChallengeSnapshot } from '@/lib/desafios-api';
+import {
+  addDays,
+  buildObligations,
+  contractSpan,
+  emptyCommitments,
+  type ChallengeCommitment,
+  type ChallengePillar,
+} from '@/lib/desafios';
 import { areDevPreviewsAllowed } from '@/lib/dev-preview';
 import { todayKey } from '@/lib/habit-day';
 import type { JourneyId } from '@/lib/profile';
 
 /**
- * Harness visual (QA) — home de DESAFIOS Premium sem auth.
+ * Harness visual (QA) — DESAFIOS Premium (home setup + contrato ativo) sem auth.
  * Disponível apenas em desenvolvimento. Em produção redireciona para `/`.
- * Query local: ?journey=metime|womantime
+ * Query: ?journey=metime|womantime&view=home|track&days=7|14|21|28
  */
 function queryJourney(): JourneyId {
   if (typeof window === 'undefined') {
@@ -23,22 +30,96 @@ function queryJourney(): JourneyId {
   return value === 'womantime' ? 'womantime' : 'metime';
 }
 
-const blank: ChallengeSnapshot = {
-  plan: 'premium',
-  today: todayKey(),
-  firstName: 'Preview',
-  draft: { durationDays: 7, commitments: emptyCommitments() },
-  active: null,
-  notice: null,
-  counts: { concluded: 0, rescinded: 0 },
-  history: [],
-  message: '',
-};
+function queryView(): DesafiosScreenView {
+  if (typeof window === 'undefined') {
+    return 'track';
+  }
+  return new URLSearchParams(window.location.search).get('view') === 'home' ? 'home' : 'track';
+}
+
+function queryDays(): 7 | 14 | 21 | 28 {
+  if (typeof window === 'undefined') {
+    return 28;
+  }
+  const value = Number(new URLSearchParams(window.location.search).get('days'));
+  return value === 7 || value === 14 || value === 21 || value === 28 ? value : 28;
+}
+
+const commitments: ChallengeCommitment[] = [
+  { pillar: 'corpo', text: 'Treino todo dia', frequency: { kind: 'daily' } },
+  { pillar: 'mente', text: 'Ler 10 páginas', frequency: { kind: 'daily' } },
+  { pillar: 'espirito', text: 'Meditar 10 min', frequency: { kind: 'daily' } },
+];
+
+function previewActive(today: string, durationDays: 7 | 14 | 21 | 28): ActiveChallenge {
+  const dayIndex = Math.min(15, durationDays - 1);
+  const startsOn = addDays(today, -dayIndex);
+  const span = contractSpan(startsOn, durationDays);
+  const built = buildObligations(commitments, startsOn, durationDays);
+  const obligations = built.ok ? built.obligations : [];
+  const checkins = [] as { pillar: ChallengePillar; date: string }[];
+  for (let offset = 0; offset < dayIndex; offset += 1) {
+    const date = addDays(startsOn, offset);
+    for (const pillar of ['corpo', 'mente', 'espirito'] as const) {
+      checkins.push({ pillar, date });
+    }
+  }
+  return {
+    id: 'preview-active',
+    status: 'active',
+    durationDays,
+    startsOn: span.startsOn,
+    endsOn: span.endsOn,
+    signedAt: `${startsOn}T12:00:00.000Z`,
+    clauseVersion: 'desafios-1',
+    signatureMode: 'typed',
+    signatureText: 'Preview',
+    signatureStrokes: [],
+    commitments,
+    obligations,
+    checkins,
+    failureOn: null,
+    failurePillar: null,
+    failureReason: null,
+    concludedAt: null,
+    rescindedAt: null,
+  };
+}
 
 function DesafiosVisualPreviewDev() {
-  const initial = useMemo(() => queryJourney(), []);
-  const [journey, setJourney] = useState<JourneyId>(initial);
-  const [draft, setDraft] = useState(blank.draft);
+  const initialJourney = useMemo(() => queryJourney(), []);
+  const initialView = useMemo(() => queryView(), []);
+  const initialDays = useMemo(() => queryDays(), []);
+  const today = todayKey();
+  const [journey, setJourney] = useState<JourneyId>(initialJourney);
+  const [view, setView] = useState<DesafiosScreenView>(initialView);
+  const [durationDays, setDurationDays] = useState<7 | 14 | 21 | 28>(initialDays);
+  const [checkinsExtra, setCheckinsExtra] = useState<ChallengePillar[]>([]);
+  const active = useMemo(() => {
+    const base = previewActive(today, durationDays);
+    if (checkinsExtra.length === 0) {
+      return base;
+    }
+    return {
+      ...base,
+      checkins: [
+        ...base.checkins,
+        ...checkinsExtra.map((pillar) => ({ pillar, date: today })),
+      ],
+    };
+  }, [today, durationDays, checkinsExtra]);
+
+  const snapshot: ChallengeSnapshot = {
+    plan: 'premium',
+    today,
+    firstName: 'Preview',
+    draft: { durationDays, commitments: emptyCommitments() },
+    active: view === 'home' && durationDays ? null : active,
+    notice: null,
+    counts: { concluded: 2, rescinded: 1 },
+    history: [],
+    message: '',
+  };
 
   return (
     <View style={styles.wrap}>
@@ -56,24 +137,49 @@ function DesafiosVisualPreviewDev() {
           <Text style={[styles.switchLabel, journey === 'womantime' && styles.switchLabelOn]}>WOMAN TIME</Text>
         </Pressable>
       </View>
+      <View style={styles.switchRow}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => { setView('track'); setCheckinsExtra([]); }}
+          style={[styles.switchChip, view === 'track' && styles.switchOn]}>
+          <Text style={[styles.switchLabel, view === 'track' && styles.switchLabelOn]}>CONTRATO</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setView('home')}
+          style={[styles.switchChip, view === 'home' && styles.switchOn]}>
+          <Text style={[styles.switchLabel, view === 'home' && styles.switchLabelOn]}>SETUP</Text>
+        </Pressable>
+        {([7, 14, 21, 28] as const).map((days) => (
+          <Pressable
+            key={days}
+            accessibilityRole="button"
+            onPress={() => { setDurationDays(days); setCheckinsExtra([]); }}
+            style={[styles.miniChip, durationDays === days && styles.switchOn]}>
+            <Text style={[styles.switchLabel, durationDays === days && styles.switchLabelOn]}>{days}</Text>
+          </Pressable>
+        ))}
+      </View>
       <DesafiosExperience
-        snapshot={{ ...blank, draft }}
+        snapshot={view === 'home' ? { ...snapshot, active: null, draft: { durationDays, commitments } } : { ...snapshot, active }}
         access="premium"
         journey={journey}
-        view="home"
+        view={view === 'home' ? 'home' : 'track'}
         document={null}
         noticeVisible={false}
         message=""
         pending={false}
         onBack={() => undefined}
-        onView={() => undefined}
-        onDraft={setDraft}
+        onView={(next) => setView(next)}
+        onDraft={() => undefined}
         onSign={() => undefined}
-        onCheckIn={() => undefined}
+        onCheckIn={(pillar) => {
+          setCheckinsExtra((current) => (current.includes(pillar) ? current : [...current, pillar]));
+        }}
         onAcknowledge={() => undefined}
         onHideNotice={() => undefined}
         onReplace={() => undefined}
-        onOpenDocument={() => undefined}
+        onOpenDocument={() => setView('document')}
       />
     </View>
   );
@@ -94,10 +200,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 10,
     zIndex: 2,
+    flexWrap: 'wrap',
   },
   switchChip: {
     flex: 1,
     minHeight: 32,
+    minWidth: 96,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(8,7,6,0.9)',
+  },
+  miniChip: {
+    minHeight: 32,
+    minWidth: 40,
+    paddingHorizontal: 10,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(230,210,174,0.45)',

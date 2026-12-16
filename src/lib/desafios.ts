@@ -306,6 +306,68 @@ export function dayMarks(startsOn: string, durationDays: StoredChallengeDuration
   return datesBetween(startsOn, addDays(startsOn, durationDays - 1)).map((date) => checkins.some((item) => item.pillar === pillar && item.date === date));
 }
 
+/** Marcos semanais visuais (7/14/21/28) só quando cabem na duração do contrato. */
+export function isChallengeMilestoneDay(dayNumber: number, durationDays: StoredChallengeDuration) {
+  return (dayNumber === 7 || dayNumber === 14 || dayNumber === 21 || dayNumber === 28) && dayNumber <= durationDays;
+}
+
+/** Dias passados do contrato em que nenhuma obrigação encerrada naquela data ficou em aberto. */
+export function daysKeepingWord(input: {
+  startsOn: string;
+  endsOn: string;
+  obligations: readonly ChallengeObligation[];
+  checkins: readonly ChallengeCheckin[];
+  today: string;
+}) {
+  let count = 0;
+  for (const date of datesBetween(input.startsOn, input.endsOn)) {
+    if (date >= input.today) {
+      break;
+    }
+    const failed = PILLARS.some((pillar) =>
+      input.obligations.some(
+        (item) =>
+          item.pillar === pillar &&
+          item.windowEnd === date &&
+          checkinsInWindow(input.checkins, pillar, item.windowStart, item.windowEnd) < item.requiredCount,
+      ),
+    );
+    if (!failed) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+/** Quantos dos 3 pilares já cumpriram o exigível de hoje (não pendentes). */
+export function todayCommitmentsDone(input: {
+  status: ChallengeStatus;
+  obligations: readonly ChallengeObligation[];
+  checkins: readonly ChallengeCheckin[];
+  today: string;
+}) {
+  return PILLARS.length - dueReminders(input).length;
+}
+
+export function pillarTodayStatus(input: {
+  status: ChallengeStatus;
+  obligations: readonly ChallengeObligation[];
+  checkins: readonly ChallengeCheckin[];
+  pillar: ChallengePillar;
+  today: string;
+}): 'done' | 'pending' | 'free' {
+  if (input.checkins.some((item) => item.pillar === input.pillar && item.date === input.today)) {
+    return 'done';
+  }
+  if (dueReminders(input).includes(input.pillar)) {
+    return 'pending';
+  }
+  const open = input.obligations.some(
+    (item) => item.pillar === input.pillar && item.windowStart <= input.today && item.windowEnd >= input.today,
+  );
+  return open ? 'done' : 'free';
+}
+
 export function formatChallengeDate(dateKey: string) {
   const [year, month, day] = dateKey.split('-');
   if (!year || !month || !day) {
