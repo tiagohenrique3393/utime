@@ -19,7 +19,6 @@ import {
   contractSpan,
   datesBetween,
   dayMarks,
-  daysKeepingWord,
   durationChoices,
   formatChallengeDate,
   isChallengeMilestoneDay,
@@ -549,13 +548,6 @@ export function DesafiosExperience({
     }
     if ((view === 'track' || view === 'home') && active) {
       const day = contractDayNumber(active.startsOn, active.endsOn, today);
-      const kept = daysKeepingWord({
-        startsOn: active.startsOn,
-        endsOn: active.endsOn,
-        obligations: active.obligations,
-        checkins: active.checkins,
-        today,
-      });
       const doneToday = todayCommitmentsDone({
         status: active.status,
         obligations: active.obligations,
@@ -568,7 +560,6 @@ export function DesafiosExperience({
             journey={journey}
             day={day}
             durationDays={active.durationDays}
-            keptDays={kept}
           />
           <Text style={styles.dailySummary} accessibilityRole="text">
             {`HOJE | ${doneToday} de 3 compromissos cumpridos`}
@@ -852,7 +843,7 @@ function Figure({ pillar, journey, size = 'default' }: { pillar: ChallengePillar
 }
 
 /** Contorno preto discreto letra a letra — sem caixa atrás do texto. */
-const HERO_LETTER_STROKE = [
+const HERO_TITLE_STROKE = [
   [-0.7, 0],
   [0.7, 0],
   [0, -0.7],
@@ -863,21 +854,50 @@ const HERO_LETTER_STROKE = [
   [0.55, 0.55],
 ] as const;
 
-const heroWebLetterOutline = Platform.OS === 'web'
+/** Contorno uniforme levemente reforçado para “DIA X DE X” sobre áreas claras. */
+const HERO_DAY_STROKE = [
+  [-0.95, 0],
+  [0.95, 0],
+  [0, -0.95],
+  [0, 0.95],
+  [-0.7, -0.7],
+  [0.7, -0.7],
+  [-0.7, 0.7],
+  [0.7, 0.7],
+] as const;
+
+const heroWebTitleOutline = Platform.OS === 'web'
   ? ({
       textShadow:
         '-0.7px 0 0 rgba(0,0,0,0.9), 0.7px 0 0 rgba(0,0,0,0.9), 0 -0.7px 0 rgba(0,0,0,0.9), 0 0.7px 0 rgba(0,0,0,0.9), -0.55px -0.55px 0 rgba(0,0,0,0.78), 0.55px -0.55px 0 rgba(0,0,0,0.78), -0.55px 0.55px 0 rgba(0,0,0,0.78), 0.55px 0.55px 0 rgba(0,0,0,0.78)',
     } as TextStyle)
   : null;
 
-function HeroOutlinedText({ children, style }: { children: string; style: TextStyle }) {
-  if (heroWebLetterOutline) {
-    return <Text style={[style, heroWebLetterOutline]}>{children}</Text>;
+const heroWebDayOutline = Platform.OS === 'web'
+  ? ({
+      textShadow:
+        '-0.95px 0 0 rgba(0,0,0,0.92), 0.95px 0 0 rgba(0,0,0,0.92), 0 -0.95px 0 rgba(0,0,0,0.92), 0 0.95px 0 rgba(0,0,0,0.92), -0.7px -0.7px 0 rgba(0,0,0,0.82), 0.7px -0.7px 0 rgba(0,0,0,0.82), -0.7px 0.7px 0 rgba(0,0,0,0.82), 0.7px 0.7px 0 rgba(0,0,0,0.82)',
+    } as TextStyle)
+  : null;
+
+function HeroOutlinedText({
+  children,
+  style,
+  strength = 'title',
+}: {
+  children: string;
+  style: TextStyle;
+  strength?: 'title' | 'day';
+}) {
+  const webOutline = strength === 'day' ? heroWebDayOutline : heroWebTitleOutline;
+  if (webOutline) {
+    return <Text style={[style, webOutline]}>{children}</Text>;
   }
 
+  const stroke = strength === 'day' ? HERO_DAY_STROKE : HERO_TITLE_STROKE;
   return (
     <View>
-      {HERO_LETTER_STROKE.map(([dx, dy], index) => (
+      {stroke.map(([dx, dy], index) => (
         <Text
           key={index}
           accessibilityElementsHidden
@@ -895,15 +915,11 @@ function ContractHeroCard({
   journey,
   day,
   durationDays,
-  keptDays,
 }: {
   journey: JourneyId | null;
   day: number;
   durationDays: StoredChallengeDuration;
-  keptDays: number;
 }) {
-  const keptLabel = keptDays === 1 ? '1 dia cumprindo sua palavra' : `${keptDays} dias cumprindo sua palavra`;
-
   return (
     <View style={styles.heroCard} accessibilityLabel={`Contrato comigo mesmo, dia ${day} de ${durationDays}`}>
       {journey ? (
@@ -920,8 +936,7 @@ function ContractHeroCard({
       <View style={styles.heroVeil} />
       <View style={styles.heroCopy}>
         <HeroOutlinedText style={styles.heroEyebrow}>CONTRATO COMIGO MESMO</HeroOutlinedText>
-        <Text style={styles.heroDay}>{`DIA ${day} DE ${durationDays}`}</Text>
-        <HeroOutlinedText style={styles.heroKept}>{keptLabel}</HeroOutlinedText>
+        <HeroOutlinedText strength="day" style={styles.heroDay}>{`DIA ${day} DE ${durationDays}`}</HeroOutlinedText>
       </View>
     </View>
   );
@@ -1342,10 +1357,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     experimental_backgroundImage: 'linear-gradient(90deg, rgba(5,5,5,0.88) 0%, rgba(5,5,5,0.55) 42%, rgba(5,5,5,0.18) 100%)',
   },
-  heroCopy: { paddingHorizontal: 14, paddingVertical: 14, gap: 2, maxWidth: '78%' },
-  heroEyebrow: { color: gold, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.8 },
-  heroDay: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 22, letterSpacing: 0.4 },
-  heroKept: { color: '#E7E1D8', fontFamily: fonts.textMedium, fontSize: 13, lineHeight: 17 },
+  heroCopy: { paddingHorizontal: 14, paddingVertical: 14, gap: 1, maxWidth: '78%' },
+  heroEyebrow: {
+    color: gold,
+    fontFamily: fonts.displayBold,
+    fontSize: 14,
+    letterSpacing: 0.75,
+    textAlign: 'left',
+  },
+  heroDay: {
+    color: '#F7F4EF',
+    fontFamily: fonts.displayBold,
+    fontSize: 22,
+    letterSpacing: 0.4,
+    textAlign: 'left',
+  },
   heroLetterStroke: { color: 'rgba(0,0,0,0.9)' },
   dailySummary: {
     marginTop: 10,
