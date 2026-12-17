@@ -5,8 +5,10 @@ import {
   cumulativeBucketX,
   endLabelPlacement,
   formatHabitEndPercent,
+  HABIT_END_LABEL_GOAL,
   habitEndLabelTone,
   metaLabelOffsetY,
+  percentToChartY,
   visualOriginX,
 } from '@/lib/wellbeing-chart-visual';
 
@@ -127,31 +129,91 @@ assertEqual(
   'META padrão acima da linha',
 );
 
-// Etiqueta × META: ponta ~70% à direita não sobrepõe o texto META.
-const tipY70 = goalY;
-const placedNearMeta = endLabelPlacement({
-  tipX: width - padX,
-  tipY: tipY70,
-  goalY,
-  width,
-  height,
-});
-assert(
-  placedNearMeta.top + 18 < goalY - 4 || placedNearMeta.top > goalY + 6,
-  'badge não cruza a linha META',
-);
-assert(placedNearMeta.left + 56 <= width - 2, 'badge dentro da largura');
+// Escala Y proporcional 0–100% (mesma fórmula das curvas / META).
+assertClose(percentToChartY(0, height, padY), height - padY, 'Y 0% = base');
+assertClose(percentToChartY(100, height, padY), padY, 'Y 100% = topo');
+assertClose(percentToChartY(70, height, padY), goalY, 'Y 70% = META');
+assertClose(percentToChartY(HABIT_END_LABEL_GOAL, height, padY), goalY, 'Y meta const');
+assert(percentToChartY(69.22, height, padY) > goalY, '69,22% abaixo da META no Y');
+assert(percentToChartY(75, height, padY) < goalY, '75% acima da META no Y');
 
-const tipMid = goalY - 30;
-const placedAbove = endLabelPlacement({
-  tipX: width - padX,
-  tipY: tipMid,
+const tipX = width - padX;
+const labelH = 18;
+
+function place(percent: number) {
+  return endLabelPlacement({
+    tipX,
+    valueY: percentToChartY(percent, height, padY),
+    percent,
+    goalY,
+    width,
+    height,
+  });
+}
+
+function assertBelowMeta(percent: number, label: string) {
+  const placed = place(percent);
+  assert(placed.top >= goalY + 2, `${label}: top abaixo da META`);
+  assert(habitEndLabelTone(percent) === 'down', `${label}: tom vermelho`);
+  assert(placed.left + 56 <= width - 2, `${label}: dentro da largura`);
+}
+
+function assertAboveMeta(percent: number, label: string) {
+  const placed = place(percent);
+  assert(placed.top + labelH <= goalY - 2, `${label}: bottom acima da META`);
+  assert(habitEndLabelTone(percent) === 'up', `${label}: tom verde`);
+}
+
+// Casos canônicos de posicionamento vs META 70%.
+assertBelowMeta(0, '0%');
+assertBelowMeta(50, '50%');
+assertBelowMeta(69, '69%');
+assertBelowMeta(69.22, '69,22% (bug ANO)');
+assertBelowMeta(69.99, '69,99%');
+
+const atGoal = place(70);
+assertClose(atGoal.top, goalY - labelH / 2, '70% alinhado ao centro da META');
+assertEqual(habitEndLabelTone(70), 'up', '70% tom verde');
+
+assertAboveMeta(70.01, '70,01%');
+assertAboveMeta(75, '75%');
+assertAboveMeta(90, '90%');
+assertAboveMeta(100, '100%');
+
+// Independência: ponta da curva no lado oposto da META não move a etiqueta.
+const overallBelow = 69.22;
+const tipAboveY = percentToChartY(75, height, padY);
+assert(tipAboveY < goalY, 'DEZ 75% acima da META');
+const labelBelow = place(overallBelow);
+assert(labelBelow.top > goalY, 'etiqueta 69,22% abaixo da META apesar da ponta 75%');
+assert(
+  Math.abs(labelBelow.top - (tipAboveY - labelH - 3)) > 8,
+  'Y da etiqueta ≠ Y colado na ponta 75%',
+);
+
+const overallAbove = 75;
+const tipBelowY = percentToChartY(50, height, padY);
+assert(tipBelowY > goalY, 'ponta 50% abaixo da META');
+const labelAbove = endLabelPlacement({
+  tipX,
+  valueY: percentToChartY(overallAbove, height, padY),
+  percent: overallAbove,
   goalY,
   width,
   height,
 });
-assertClose(placedAbove.top, tipMid - 18 - 3, 'acima da ponta longe da META');
-assert(placedAbove.top + 18 < goalY - 2, 'badge acima fica longe da META');
+assert(labelAbove.top + labelH < goalY, 'etiqueta 75% acima da META apesar da ponta 50%');
+assertClose(
+  labelAbove.top,
+  percentToChartY(75, height, padY) - labelH - 3,
+  '75% longe da META: badge logo acima da referência consolidada',
+);
+
+// Exato na META: não cruza de forma ambígua; 70% ≈ goal.
+assert(
+  Math.abs(atGoal.top + labelH / 2 - goalY) < 0.01,
+  'badge 70% centrada na linha META',
+);
 
 // Cenários de calendário: 28 / 29 / 30 / 31 dias + bissexto.
 const feb28 = monthCalendarWeeks('2026-02-28');

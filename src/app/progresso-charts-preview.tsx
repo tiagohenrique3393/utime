@@ -68,6 +68,19 @@ const year: Fixture = {
   compareTone: 'neutral',
 };
 
+/** Regressão: consolidado 69,22% < META; ponta DEZ 75% > META — Y da etiqueta ≠ ponta. */
+const yearLabelVsTip: Fixture = {
+  title: 'ANO · etiqueta ≠ ponta',
+  labels: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
+  habits: [null, null, null, null, null, null, null, null, 45, 55, 62, 75],
+  sleep: [null, null, null, null, null, null, null, null, 50, 60, 70, 74],
+  mood: [null, null, null, null, null, null, null, null, 48, 58, 65, 68],
+  endPercent: 69.22,
+  tone: 'down',
+  compare: 'SEM COMPARAÇÃO',
+  compareTone: 'neutral',
+};
+
 function ChartCard({ fixture }: { fixture: Fixture }) {
   return (
     <View style={styles.card}>
@@ -110,6 +123,7 @@ export default function ProgressoChartsPreviewScreen() {
         <ChartCard fixture={week} />
         <ChartCard fixture={month} />
         <ChartCard fixture={year} />
+        <ChartCard fixture={yearLabelVsTip} />
       </View>
     </AppScreen>
   );
