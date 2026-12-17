@@ -10,6 +10,7 @@ import {
   formatHabitEndPercent,
   habitEndLabelTone,
   metaLabelOffsetY,
+  percentToChartY,
   visualOriginX,
   type HabitEndLabelTone,
 } from '@/lib/wellbeing-chart-visual';
@@ -540,14 +541,16 @@ export function WellbeingChart({
   const showEndLabel =
     showHabits && habitLast != null && endPercent != null && Number.isFinite(endPercent) && timed == null;
 
-  // Etiqueta = % consolidado; Y ancora na ponta individual; evita overlap com META 70%.
+  // Etiqueta = % consolidado; Y = escala 0–100% desse consolidado (≠ Y da ponta).
   let endLeftPct = habitLast ? (habitLast.x / width) * 100 : 0;
   let endTopPct = habitLast ? (habitLast.y / height) * 100 : 0;
   let endLabelTopPx: number | null = null;
-  if (showEndLabel && habitLast) {
+  if (showEndLabel && habitLast && endPercent != null) {
+    const valueY = percentToChartY(endPercent, height, padY);
     const placed = endLabelPlacement({
       tipX: habitLast.x,
-      tipY: habitLast.y,
+      valueY,
+      percent: endPercent,
       goalY,
       width,
       height,

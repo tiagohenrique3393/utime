@@ -113,56 +113,75 @@ export function metaLabelOffsetY(options: {
 }
 
 /**
- * Posição da etiqueta final: colada à ponta, sem cruzar a linha META 70% à direita.
- * Preferência: acima da ponta → abaixo → acima com empurrão extra se ainda colidir.
+ * Y no gráfico para um percentual 0–100 (mesma escala da META e das curvas).
+ * Proporcional — sem offset arbitrário.
+ */
+export function percentToChartY(percent: number, height: number, padY: number) {
+  const clamped = Math.max(0, Math.min(100, percent));
+  return height - padY - (clamped / 100) * (height - padY * 2);
+}
+
+/**
+ * Posição da etiqueta final: Y = % consolidado do período (não a ponta da curva).
+ * X permanece na ponta (direita). Lado vs META segue o valor real:
+ * - <70%: referência abaixo da META (badge vermelha)
+ * - =70%: alinhada à META (verde)
+ * - >70%: referência acima da META (verde)
+ * Preferência visual: badge logo acima da referência; se isso cruzar a META
+ * do lado errado, cede para o lado correto. Evita overlap com o texto META.
  */
 export function endLabelPlacement(options: {
   tipX: number;
-  tipY: number;
+  /** Y do % consolidado do período (via percentToChartY). */
+  valueY: number;
+  /** Percentual consolidado — decide o lado da META (não o Y da ponta). */
+  percent: number;
   goalY: number;
   width: number;
   height: number;
   labelW?: number;
   labelH?: number;
+  goalPercent?: number;
 }): { left: number; top: number } {
   const labelW = options.labelW ?? 56;
   const labelH = options.labelH ?? 18;
-  const { tipX, tipY, goalY, width, height } = options;
+  const goalPercent = options.goalPercent ?? HABIT_END_LABEL_GOAL;
+  const { tipX, valueY, percent, goalY, width, height } = options;
   let left = tipX - labelW / 2 + 4;
   left = Math.max(2, Math.min(width - labelW - 2, left));
 
-  const overlapsMeta = (top: number) => {
-    const mid = top + labelH / 2;
-    const bottom = top + labelH;
-    return Math.abs(mid - goalY) < 10 || (top < goalY + 6 && bottom > goalY - 8);
-  };
+  const clampTop = (top: number) => Math.max(2, Math.min(height - labelH - 2, top));
+  const metaGap = 4;
+  const preferAbove = valueY - labelH - 3;
+  const preferBelow = valueY + 4;
 
-  // Preferência 1: logo acima da ponta (gap mínimo).
-  let top = tipY - labelH - 3;
-  if (!overlapsMeta(top) && top >= 2) {
-    return { left, top: Math.max(2, Math.min(height - labelH - 2, top)) };
-  }
-
-  // Preferência 2: logo abaixo da ponta (quando a ponta está acima/colada na META).
-  top = tipY + 4;
-  if (!overlapsMeta(top) && top + labelH <= height - 2) {
-    return { left, top: Math.max(2, Math.min(height - labelH - 2, top)) };
-  }
-
-  // Preferência 3: acima com gap maior, empurrando para longe da META.
-  if (tipY <= goalY) {
-    top = Math.min(tipY - labelH - 8, goalY - labelH - 10);
+  let top: number;
+  if (percent < goalPercent) {
+    // Abaixo da META: badge inteira deve ficar abaixo da linha.
+    if (preferAbove + labelH <= goalY - metaGap && preferAbove >= 2) {
+      top = preferAbove;
+    } else {
+      top = Math.max(preferBelow, goalY + metaGap);
+    }
+  } else if (percent > goalPercent) {
+    // Acima da META: badge inteira deve ficar acima da linha.
+    if (preferAbove + labelH <= goalY - metaGap && preferAbove >= 2) {
+      top = preferAbove;
+    } else {
+      top = Math.min(preferAbove, goalY - labelH - metaGap);
+    }
   } else {
-    top = Math.max(tipY + 6, goalY + 10);
+    // Exato 70%: centro da badge na linha META.
+    top = goalY - labelH / 2;
   }
-  // Se ainda colide horizontalmente com o texto META à direita, desloca a badge para a esquerda.
-  if (left + labelW > width - 72) {
+
+  // Colisão horizontal com o texto META à direita → desloca a badge.
+  const mid = top + labelH / 2;
+  if (left + labelW > width - 72 && Math.abs(mid - goalY) < 22) {
     left = Math.max(2, width - labelW - 72);
   }
-  return {
-    left,
-    top: Math.max(2, Math.min(height - labelH - 2, top)),
-  };
+
+  return { left, top: clampTop(top) };
 }
 
 /** Etiqueta final permanente: sempre 2 casas com vírgula (refs SEMANA/MÊS/ANO). */
