@@ -1,20 +1,21 @@
-# SMTP Auth / Resend / DNS — evidência pública (2026-12-14)
+# SMTP Auth / Resend / DNS — evidência pública (re-probe 2026-12-14 noite)
 
-## Evidência dig (esta sessão)
+## Evidência dig (re-probe)
 
 | Registro | Resultado |
 |---|---|
-| `TXT utime.app.br` (SPF) | **AUSENTE** (1.1.1.1 e 8.8.8.8) |
-| `TXT resend._domainkey.utime.app.br` (DKIM Resend) | **PRESENTE** (p=MIGf… RSA) |
-| `TXT _dmarc.utime.app.br` | **AUSENTE** |
-| `CNAME/TXT send.utime.app.br` | **AUSENTE** |
+| `TXT utime.app.br` (SPF apex) | **vazio** (SPF via subdomínio `send` — padrão Resend) |
+| `TXT resend._domainkey.utime.app.br` (DKIM) | **PRESENTE** |
+| `TXT _dmarc.utime.app.br` | **PRESENTE** `v=DMARC1; p=none;` |
+| `CNAME send.utime.app.br` | → `send.forge.rmta.net.` (+ SPF no target) |
+| `CNAME rsend.utime.app.br` | → `rsend-sae1.forge.rmta.net.` |
 | NS | Cloudflare (`arvind` / `monika`) |
 
-**Conclusão:** DKIM Resend no apex existe; **SPF e DMARC no apex ainda não**. Não declarar SMTP Auth “feito”. Um e-mail que chegou uma vez ≠ mailer estável.
+**Conclusão DNS:** DKIM + DMARC + CNAME send/rsend **OK**. Owner: domínio Resend verificado + SMTP Auth custom **ON** (não refazer). Entrega inbox = confirmação **1×** do owner (agente sem mailbox).
 
-## SMTP Auth (Dashboard) — PENDING_OWNER
+## SMTP Auth (Dashboard) — feito pelo owner (não rotacionar)
 
-Supabase → **Project Settings** → **Authentication** → **SMTP Settings** (ou Authentication → SMTP):
+Supabase → Authentication → SMTP:
 
 | Campo | Valor esperado |
 |---|---|
@@ -24,26 +25,24 @@ Supabase → **Project Settings** → **Authentication** → **SMTP Settings** (
 | Username | `resend` |
 | Password | API key Resend (**nunca no chat / nunca no app**) |
 | Sender name | `UTime` |
-| Sender email | `no-reply@utime.app.br` (**domínio verificado**) |
+| Sender email | domínio verificado Resend |
 | Reply-To (se houver) | `utimesuporte@gmail.com` |
 
-**Proibido:** usar Gmail como `from` no Resend sem domínio autorizado.
-
-Resend → Domains → domínio verificado → desligar **click tracking** em e-mails Auth se configurável.
-
-## Auth probes (esta sessão)
+## Auth probes (re-probe CAPTCHA ON)
 
 | Chamada | Resultado |
 |---|---|
 | `GET /auth/v1/settings` | `mailer_autoconfirm=false` · `email=true` · `google=true` |
-| `POST /token` sem captcha | `400 invalid_credentials` |
-| `POST /recover` sem captcha | `200` (CAPTCHA Auth **ainda OFF**) |
-| `welcome_emails` REST | `PGRST205` tabela **ausente** |
+| `POST /token` sem captcha | `400 captcha_failed` |
+| `POST /recover` sem captcha | `400 captcha_failed` |
+| `POST /signup` sem captcha | `400 captcha_failed` |
+| `welcome_emails` REST | `PGRST205` tabela **ainda ausente** |
 
 ## Diferenciação de erros (app)
 
 | Sintoma | Causa provável |
 |---|---|
-| `invalid_credentials` / 400 login | senha/e-mail errados (não mailer) |
+| `invalid_credentials` / 400 login | senha/e-mail errados (não mailer) — **após** passar captcha |
+| `captcha_failed` / 400 | token ausente/inválido (Turnstile) |
 | `Error sending confirmation email` / 500 signup | mailer Auth (SMTP) com Confirm ON |
-| mensagem Turnstile | captcha inválido/ausente após enforcement |
+| mensagem Turnstile na UI | soft-gate / widget |
