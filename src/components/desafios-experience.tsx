@@ -4,23 +4,29 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, us
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
+import { useReducedMotion } from '@/components/motion';
 import { fonts, goldFill } from '@/constants/theme';
 import type { ActiveChallenge, ChallengeHistoryItem, ChallengeSnapshot } from '@/lib/desafios-api';
 import {
   CHALLENGE_DURATIONS,
   COMMITMENT_LIMIT,
   PILLARS,
+  addDays,
   appendSignaturePoint,
   buildObligations,
   canCheckIn,
   contractDayNumber,
   contractSpan,
+  datesBetween,
   dayMarks,
+  daysKeepingWord,
   durationChoices,
-  dueReminders,
   formatChallengeDate,
+  isChallengeMilestoneDay,
   obligationSummary,
+  pillarTodayStatus,
   signatureIsValid,
+  todayCommitmentsDone,
   type ChallengeCommitment,
   type ChallengeDraft,
   type ChallengeDuration,
@@ -124,6 +130,19 @@ function Mark({ name, size = 18, color = gold }: { name: string; size?: number; 
   }
   if (name === 'star') {
     return svg(size, createElement('path', { d: 'M12 3.5 13.2 9.2 19 10.2 14.6 14l1.4 5.6L12 16.8 8 19.6 9.4 14 5 10.2l5.8-1L12 3.5Z', fill: color, stroke: 'none' }));
+  }
+  if (name === 'spark') {
+    return svg(
+      size,
+      createElement('path', {
+        d: 'M12 2.2 13.15 10.2 21.2 12 13.15 13.8 12 21.8 10.85 13.8 2.8 12 10.85 10.2Z',
+        fill: color,
+        stroke: 'none',
+      }),
+    );
+  }
+  if (name === 'check') {
+    return svg(size, createElement('path', { d: 'M5 12.5 9.2 17 19 7', ...stroke(color) }));
   }
   if (name === 'briefcase') {
     return svg(
@@ -263,18 +282,26 @@ function Header({ journey, premium, onBack }: { journey: JourneyId | null; premi
       <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={styles.back}>
         <Mark name="back" size={18} />
       </Pressable>
-      <Text style={styles.modality}>{modality}</Text>
-      <View style={styles.headerSpace} />
-      {premium ? <View accessibilityLabel="Plano Premium" style={styles.premium}><Text style={styles.premiumText}>PREMIUM</Text></View> : null}
+      <Text style={styles.modality} accessibilityRole="header">{modality}</Text>
+      {premium ? (
+        <View accessibilityLabel="Plano Premium" style={styles.premiumOutline}>
+          <Text style={styles.premiumOutlineText}>PREMIUM</Text>
+        </View>
+      ) : (
+        <View style={styles.headerSpace} />
+      )}
     </View>
   );
 }
 
-function TitleBlock() {
+function TitleBlock({ subtitle }: { subtitle?: string }) {
   return (
-    <View style={styles.titleRow}>
-      <Mark name="target" size={28} />
-      <Text accessibilityRole="header" style={styles.title}>DESAFIOS</Text>
+    <View style={styles.titleBlock}>
+      <View style={styles.titleRow}>
+        <Mark name="target" size={28} />
+        <Text accessibilityRole="header" style={styles.title}>DESAFIOS</Text>
+      </View>
+      {subtitle ? <Text style={styles.titleSubtitle}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -520,31 +547,59 @@ export function DesafiosExperience({
         </>
       );
     }
-    if (view === 'track' && active) {
+    if ((view === 'track' || view === 'home') && active) {
       const day = contractDayNumber(active.startsOn, active.endsOn, today);
-      const pendingToday = dueReminders({ status: active.status, obligations: active.obligations, checkins: active.checkins, today });
+      const kept = daysKeepingWord({
+        startsOn: active.startsOn,
+        endsOn: active.endsOn,
+        obligations: active.obligations,
+        checkins: active.checkins,
+        today,
+      });
+      const doneToday = todayCommitmentsDone({
+        status: active.status,
+        obligations: active.obligations,
+        checkins: active.checkins,
+        today,
+      });
       return (
         <>
-          <Text style={styles.trackLead}>Meus desafios em andamento</Text>
-          <Banner journey={journey} badge={`Dia ${day} de ${active.durationDays} dias`} />
+          <ContractHeroCard
+            journey={journey}
+            day={day}
+            durationDays={active.durationDays}
+            keptDays={kept}
+          />
+          <Text style={styles.dailySummary} accessibilityRole="text">
+            {`HOJE | ${doneToday} de 3 compromissos cumpridos`}
+          </Text>
           {active.commitments.map((item) => (
-            <Pressable key={item.pillar} accessibilityRole="button" accessibilityLabel={`Registrar ${pillarName[item.pillar]}`} onPress={() => setDetail(item.pillar)} style={styles.trackCard}>
-              <Figure pillar={item.pillar} journey={journey} />
-              <View style={styles.trackCopy}>
-                <Text style={styles.trackPillar}>{pillarName[item.pillar].toUpperCase()}</Text>
-                <Text style={styles.trackText}>{item.text}</Text>
-                <View style={styles.dots}>
-                  {dayMarks(active.startsOn, active.durationDays, item.pillar, active.checkins).map((done, index) => <View key={`${item.pillar}-${index}`} style={[styles.dot, done && styles.dotOn]} />)}
-                </View>
-              </View>
-            </Pressable>
+            <PillarTrackCard
+              key={item.pillar}
+              item={item}
+              journey={journey}
+              active={active}
+              today={today}
+              pending={pending}
+              onTodayPress={() => setDetail(item.pillar)}
+            />
           ))}
-          <View style={styles.actionRow}>
-            <Square icon="pencil" label={'Editar\ndesafios'} onPress={() => setReplaceOpen(true)} />
-            <Square icon="trophy" label={'Conquistas'} onPress={() => onView('history')} />
+          <View style={styles.outlineRow}>
+            <OutlineAction
+              icon="pencil"
+              label="VER CONTRATO"
+              onPress={() => onOpenDocument(active.id)}
+            />
+            <OutlineAction
+              icon="trophy"
+              label="HISTÓRICO"
+              onPress={() => onView('history')}
+            />
           </View>
-          <Text style={styles.warning}>{`* ${active.durationDays} dias, nas condições assinadas. Uma obrigação não cumprida rescinde o contrato.`}</Text>
-          {pendingToday.length > 0 ? <Text style={styles.note}>{`Pendente hoje: ${pendingToday.map((pillar) => pillarName[pillar]).join(', ')}.`}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => setReplaceOpen(true)} style={styles.replaceLink}>
+            <Text style={styles.replaceLinkLabel}>Encerrar e criar outro</Text>
+          </Pressable>
+          <Text style={styles.trackFootnote}>{`* ${active.durationDays} dias, nas condições assinadas. Uma obrigação não cumprida rescinde o contrato.`}</Text>
         </>
       );
     }
@@ -702,7 +757,9 @@ export function DesafiosExperience({
   return (
     <AppScreen tight backgroundColor="#050505" backdrop={<DayPlanet />}>
       <Header journey={journey} premium={access === 'premium'} onBack={onBack} />
-      {view === 'home' || view === 'track' ? <TitleBlock /> : null}
+      {view === 'home' || view === 'track' ? (
+        <TitleBlock subtitle={active ? 'Meu contrato em andamento' : undefined} />
+      ) : null}
       {body}
       {message ? <Text style={styles.note}>{message}</Text> : null}
       {editor && editing ? (
@@ -785,12 +842,304 @@ export function DesafiosExperience({
   );
 }
 
-function Figure({ pillar, journey }: { pillar: ChallengePillar; journey: JourneyId | null }) {
+function Figure({ pillar, journey, size = 'default' }: { pillar: ChallengePillar; journey: JourneyId | null; size?: 'default' | 'track' }) {
   const source = figureFor(pillar, journey);
+  const box = size === 'track' ? styles.figureTrack : styles.figure;
   if (!source) {
-    return <View style={styles.figure} />;
+    return <View style={box} />;
   }
-  return <Image source={source} contentFit="contain" style={styles.figure as ImageStyle} accessibilityLabel={pillarName[pillar]} />;
+  return <Image source={source} contentFit="contain" style={box as ImageStyle} accessibilityLabel={pillarName[pillar]} />;
+}
+
+function ContractHeroCard({
+  journey,
+  day,
+  durationDays,
+  keptDays,
+}: {
+  journey: JourneyId | null;
+  day: number;
+  durationDays: StoredChallengeDuration;
+  keptDays: number;
+}) {
+  return (
+    <View style={styles.heroCard} accessibilityLabel={`Contrato comigo mesmo, dia ${day} de ${durationDays}`}>
+      {journey ? (
+        <Image
+          source={banners[journey]}
+          contentFit="cover"
+          contentPosition="center"
+          style={styles.heroImage as ImageStyle}
+          accessibilityLabel={journey === 'womantime' ? 'Woman Time' : 'Man Time'}
+        />
+      ) : (
+        <View style={styles.heroFallback} />
+      )}
+      <View style={styles.heroVeil} />
+      <View style={styles.heroCopy}>
+        <Text style={styles.heroEyebrow}>CONTRATO COMIGO MESMO</Text>
+        <Text style={styles.heroDay}>{`DIA ${day} DE ${durationDays}`}</Text>
+        <Text style={styles.heroKept}>
+          {keptDays === 1 ? '1 dia cumprindo sua palavra' : `${keptDays} dias cumprindo sua palavra`}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function OutlineAction({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.outlineButton, pressed && styles.pressed]}>
+      <Mark name={icon} size={16} />
+      <Text style={styles.outlineLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function PillarTrackCard({
+  item,
+  journey,
+  active,
+  today,
+  pending,
+  onTodayPress,
+}: {
+  item: ChallengeCommitment;
+  journey: JourneyId | null;
+  active: ActiveChallenge;
+  today: string;
+  pending: boolean;
+  onTodayPress: () => void;
+}) {
+  const status = pillarTodayStatus({
+    status: active.status,
+    obligations: active.obligations,
+    checkins: active.checkins,
+    pillar: item.pillar,
+    today,
+  });
+  const marks = dayMarks(active.startsOn, active.durationDays, item.pillar, active.checkins);
+  const doneCount = marks.filter(Boolean).length;
+  const checkMessage = canCheckIn({
+    status: active.status,
+    startsOn: active.startsOn,
+    endsOn: active.endsOn,
+    pillar: item.pillar,
+    obligations: active.obligations,
+    checkins: active.checkins,
+    today,
+  });
+  const canTapToday = !pending && checkMessage === '';
+
+  return (
+    <View style={styles.pillarCard}>
+      <View style={styles.pillarBody}>
+        <View style={styles.pillarFigureRing}>
+          <Figure pillar={item.pillar} journey={journey} size="track" />
+        </View>
+        <View style={styles.pillarDivider} />
+        <View style={styles.pillarCopy}>
+          <View style={styles.pillarTitleRow}>
+            <View style={styles.pillarTitleBlock}>
+              <Text style={styles.pillarName}>{pillarName[item.pillar].toUpperCase()}</Text>
+              <Text style={styles.pillarCommitment} numberOfLines={2}>{item.text}</Text>
+            </View>
+            <PillarStatusBadge status={status} />
+          </View>
+          <DaySquareGrid
+            startsOn={active.startsOn}
+            durationDays={active.durationDays}
+            today={today}
+            marks={marks}
+            canTapToday={canTapToday}
+            onTodayPress={onTodayPress}
+            pillarLabel={pillarName[item.pillar]}
+          />
+          <Text style={styles.pillarCounter}>{`${doneCount} / ${active.durationDays} dias`}</Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function PillarStatusBadge({ status }: { status: 'done' | 'pending' | 'free' }) {
+  if (status === 'done') {
+    return (
+      <View style={styles.statusBadge} accessibilityLabel="Feito hoje">
+        <View style={styles.statusDotDone}>
+          <Mark name="check" size={10} color={ink} />
+        </View>
+        <Text style={styles.statusDoneLabel}>Feito hoje</Text>
+      </View>
+    );
+  }
+  if (status === 'pending') {
+    return (
+      <View style={styles.statusBadge} accessibilityLabel="Pendente hoje">
+        <View style={styles.statusDotPending} />
+        <Text style={styles.statusPendingLabel}>Pendente hoje</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.statusBadge} accessibilityLabel="Sem obrigação hoje">
+      <View style={styles.statusDotFree} />
+      <Text style={styles.statusPendingLabel}>Sem obrigação hoje</Text>
+    </View>
+  );
+}
+
+function DaySquareGrid({
+  startsOn,
+  durationDays,
+  today,
+  marks,
+  canTapToday,
+  onTodayPress,
+  pillarLabel,
+}: {
+  startsOn: string;
+  durationDays: StoredChallengeDuration;
+  today: string;
+  marks: boolean[];
+  canTapToday: boolean;
+  onTodayPress: () => void;
+  pillarLabel: string;
+}) {
+  const reduced = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const dates = datesBetween(startsOn, addDays(startsOn, durationDays - 1));
+  const gap = 3;
+  const columns = 7;
+  /** Cap so tablets/wide cards never inflate squares into button-like tiles. */
+  const maxSize = 20;
+  const minSize = 14;
+  const raw = width > 0 ? Math.floor((width - gap * (columns - 1)) / columns) : 18;
+  const size = Math.max(minSize, Math.min(maxSize, raw));
+
+  return (
+    <View
+      style={[styles.dayGrid, { gap }]}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      accessibilityLabel={`Grade de ${durationDays} dias de ${pillarLabel}`}>
+      {dates.map((date, index) => {
+        const dayNumber = index + 1;
+        const done = Boolean(marks[index]);
+        const isToday = date === today;
+        const isFuture = date > today;
+        const milestone = isChallengeMilestoneDay(dayNumber, durationDays);
+        const showStar = milestone && (!isToday || done);
+        const square = (
+          <DaySquare
+            size={size}
+            dayNumber={dayNumber}
+            done={done}
+            isToday={isToday}
+            isFuture={isFuture}
+            showStar={showStar}
+            milestone={milestone}
+            reducedMotion={reduced}
+          />
+        );
+        if (isToday) {
+          return (
+            <Pressable
+              key={date}
+              accessibilityRole="button"
+              accessibilityLabel={
+                done
+                  ? `${pillarLabel}, dia ${dayNumber}, feito hoje`
+                  : canTapToday
+                    ? `${pillarLabel}, dia ${dayNumber}, registrar check-in`
+                    : `${pillarLabel}, dia ${dayNumber}, pendente`
+              }
+              disabled={!canTapToday}
+              onPress={onTodayPress}
+              hitSlop={6}
+              style={{ width: size, height: size }}>
+              {square}
+            </Pressable>
+          );
+        }
+        return (
+          <View key={date} style={{ width: size, height: size }} importantForAccessibility="no-hide-descendants">
+            {square}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function DaySquare({
+  size,
+  dayNumber,
+  done,
+  isToday,
+  isFuture,
+  showStar,
+  milestone,
+  reducedMotion,
+}: {
+  size: number;
+  dayNumber: number;
+  done: boolean;
+  isToday: boolean;
+  isFuture: boolean;
+  showStar: boolean;
+  milestone: boolean;
+  reducedMotion: boolean;
+}) {
+  const radius = Math.max(3, Math.round(size * 0.2));
+  const completed = done;
+  const todayPending = isToday && !done;
+  const markSize = Math.max(8, Math.round(size * 0.48));
+  const numberSize = Math.max(8, Math.round(size * 0.48));
+  const webMotion =
+    Platform.OS === 'web' && !reducedMotion
+      ? ({ transition: 'box-shadow 220ms ease, background-color 180ms ease' } as ViewStyle)
+      : null;
+
+  return (
+    <View
+      style={[
+        styles.daySquare,
+        webMotion,
+        {
+          width: size,
+          height: size,
+          borderRadius: radius,
+        },
+        completed && styles.daySquareDone,
+        completed && milestone && styles.daySquareMilestoneDone,
+        todayPending && styles.daySquareToday,
+        !completed && !todayPending && styles.daySquareIdle,
+        isFuture && styles.daySquareFuture,
+      ]}>
+      {completed && !showStar ? <Mark name="check" size={markSize} color={ink} /> : null}
+      {showStar ? <Mark name="spark" size={markSize} color={completed ? ink : 'rgba(230,210,174,0.55)'} /> : null}
+      {!completed && !showStar ? (
+        <Text
+          style={[
+            styles.dayNumber,
+            { fontSize: numberSize, lineHeight: numberSize + 1 },
+            todayPending && styles.dayNumberToday,
+            isFuture && styles.dayNumberFuture,
+          ]}>
+          {dayNumber}
+        </Text>
+      ) : null}
+      {todayPending && milestone ? (
+        <View style={styles.dayStarHint}>
+          <Mark name="spark" size={Math.max(6, Math.round(size * 0.3))} color="rgba(230,210,174,0.45)" />
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 function FrequencyEditor({ commitment, onChange }: { commitment: ChallengeCommitment; onChange: (frequency: ChallengeCommitment['frequency']) => void }) {
@@ -836,15 +1185,6 @@ function FrequencyEditor({ commitment, onChange }: { commitment: ChallengeCommit
         <TextInput accessibilityLabel="Data do prazo" value={commitment.frequency.date} onChangeText={(value) => onChange({ kind: 'deadline', date: value })} placeholder="AAAA-MM-DD" placeholderTextColor="#8C8882" style={styles.input} />
       ) : null}
     </View>
-  );
-}
-
-function Square({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label.replace('\n', ' ')} onPress={onPress} style={styles.square}>
-      <Mark name={icon} size={18} />
-      <Text style={styles.squareLabel}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -917,14 +1257,181 @@ function HistoryListRow({
 const padWebStyle = { touchAction: 'none' } as ViewStyle;
 
 const styles = StyleSheet.create({
-  header: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  back: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  modality: { color: '#F3EFE8', fontFamily: fonts.display, fontSize: 13, letterSpacing: 1 },
+  header: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  back: { width: 72, height: 32, alignItems: 'flex-start', justifyContent: 'center' },
+  modality: {
+    flex: 1,
+    color: '#F3EFE8',
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 1,
+    textAlign: 'center',
+  },
   premium: { borderRadius: 999, backgroundColor: gold, paddingHorizontal: 8, paddingVertical: 3 },
   premiumText: { color: ink, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.6 },
-  headerSpace: { flex: 1 },
-  titleRow: { marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 34, letterSpacing: 0.5 },
+  premiumOutline: {
+    minWidth: 72,
+    alignItems: 'center',
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: gold,
+    backgroundColor: 'rgba(8,7,6,0.55)',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  premiumOutlineText: { color: gold, fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.8 },
+  headerSpace: { width: 72 },
+  titleBlock: { marginTop: 8, gap: 2 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  title: { color: gold, fontFamily: fonts.display, fontSize: 34, letterSpacing: 0.5 },
+  titleSubtitle: { marginLeft: 36, color: '#F3EFE8', fontFamily: fonts.text, fontSize: 14, lineHeight: 18 },
+  heroCard: {
+    marginTop: 12,
+    minHeight: 118,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.72)',
+    overflow: 'hidden',
+    backgroundColor: '#100E0C',
+    justifyContent: 'flex-end',
+  },
+  heroImage: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  heroFallback: { ...StyleSheet.absoluteFill, backgroundColor: '#14110E' },
+  heroVeil: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'transparent',
+    experimental_backgroundImage: 'linear-gradient(90deg, rgba(5,5,5,0.88) 0%, rgba(5,5,5,0.55) 42%, rgba(5,5,5,0.18) 100%)',
+  },
+  heroCopy: { paddingHorizontal: 14, paddingVertical: 14, gap: 2, maxWidth: '78%' },
+  heroEyebrow: { color: gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  heroDay: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 22, letterSpacing: 0.4 },
+  heroKept: { color: '#E7E1D8', fontFamily: fonts.text, fontSize: 13, lineHeight: 17 },
+  dailySummary: {
+    marginTop: 10,
+    color: gold,
+    fontFamily: fonts.display,
+    fontSize: 12,
+    letterSpacing: 0.6,
+  },
+  pillarCard: {
+    marginTop: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.55)',
+    backgroundColor: 'rgba(10,9,8,0.94)',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+  },
+  pillarBody: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  pillarFigureRing: {
+    width: 58,
+    height: 58,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(120,170,220,0.35)',
+    backgroundColor: 'rgba(8,12,18,0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+    marginTop: 2,
+  },
+  figureTrack: { width: 48, height: 48 },
+  pillarDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(230,210,174,0.32)', marginVertical: 2 },
+  pillarCopy: { flex: 1, gap: 6, minWidth: 0 },
+  pillarTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
+  pillarTitleBlock: { flex: 1, gap: 2, minWidth: 0 },
+  pillarName: { color: gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.7 },
+  pillarCommitment: { color: '#F3EFE8', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0, marginTop: 1 },
+  statusDotPending: {
+    width: 9,
+    height: 9,
+    borderRadius: 999,
+    borderWidth: 1.3,
+    borderColor: 'rgba(200,194,184,0.75)',
+    backgroundColor: 'transparent',
+  },
+  statusDotFree: {
+    width: 9,
+    height: 9,
+    borderRadius: 999,
+    borderWidth: 1.1,
+    borderColor: 'rgba(200,194,184,0.4)',
+    backgroundColor: 'transparent',
+  },
+  statusDotDone: {
+    width: 11,
+    height: 11,
+    borderRadius: 999,
+    backgroundColor: gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  statusPendingLabel: { color: '#B7B1A8', fontFamily: fonts.text, fontSize: 10 },
+  statusDoneLabel: { color: gold, fontFamily: fonts.text, fontSize: 10 },
+  dayGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    width: '100%',
+    maxWidth: 7 * 20 + 6 * 3,
+    alignSelf: 'flex-start',
+  },
+  daySquare: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  daySquareDone: {
+    backgroundColor: gold,
+    borderColor: gold,
+  },
+  daySquareMilestoneDone: {
+    boxShadow: '0 0 8px rgba(230,210,174,0.5)',
+  },
+  daySquareToday: {
+    backgroundColor: '#0A0908',
+    borderColor: gold,
+    borderWidth: 1.6,
+    boxShadow: '0 0 8px rgba(230,210,174,0.42)',
+  },
+  daySquareIdle: {
+    backgroundColor: '#0A0908',
+    borderColor: 'rgba(230,210,174,0.38)',
+  },
+  daySquareFuture: {
+    backgroundColor: '#080706',
+    borderColor: 'rgba(230,210,174,0.28)',
+  },
+  dayNumber: { color: '#C8C2B8', fontFamily: fonts.display, letterSpacing: 0.1, textAlign: 'center' },
+  dayNumberToday: { color: gold },
+  dayNumberFuture: { color: 'rgba(200,194,184,0.65)' },
+  dayStarHint: { position: 'absolute', right: 0, bottom: 0, opacity: 0.85 },
+  pillarCounter: {
+    alignSelf: 'flex-end',
+    color: '#C8C2B8',
+    fontFamily: fonts.text,
+    fontSize: 10,
+    marginTop: 2,
+  },
+  outlineRow: { marginTop: 14, flexDirection: 'row', gap: 10 },
+  outlineButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(230,210,174,0.75)',
+    backgroundColor: 'rgba(8,7,6,0.92)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+  },
+  outlineLabel: { color: gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.6 },
+  replaceLink: { marginTop: 10, alignSelf: 'center', minHeight: 36, justifyContent: 'center', paddingHorizontal: 8 },
+  replaceLinkLabel: { color: '#9A958C', fontFamily: fonts.text, fontSize: 12, textDecorationLine: 'underline' },
+  trackFootnote: { marginTop: 8, color: '#8C8882', fontFamily: fonts.text, fontSize: 11, lineHeight: 15 },
   bannerShell: {
     marginTop: 12,
     borderRadius: 16,

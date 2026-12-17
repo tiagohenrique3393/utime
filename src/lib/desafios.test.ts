@@ -7,14 +7,18 @@ import {
   contractDayNumber,
   contractSpan,
   dayMarks,
+  daysKeepingWord,
   durationChoices,
   dueReminders,
   emptyCommitments,
   isChallengeDuration,
+  isChallengeMilestoneDay,
   isStoredChallengeDuration,
+  pillarTodayStatus,
   settleContract,
   appendSignaturePoint,
   signatureIsValid,
+  todayCommitmentsDone,
   type ChallengeCommitment,
   type ChallengeObligation,
 } from '@/lib/desafios';
@@ -207,4 +211,75 @@ assertEqual(
   settleContract({ status: 'active', endsOn: span28.endsOn, obligations: obligationsOf(daily28), checkins: all28, today: '2026-12-02' }).action,
   'conclude',
   'encerramento automático após o 28º dia',
+);
+
+assertEqual(isChallengeMilestoneDay(7, 28), true, 'marco D7');
+assertEqual(isChallengeMilestoneDay(14, 7), false, 'marco além da duração');
+assertEqual(isChallengeMilestoneDay(30, 30), false, 'D30 legado não é marco visual');
+assertEqual(isChallengeMilestoneDay(21, 21), true, 'marco final 21');
+
+const keepCheckins = datesOf(15).flatMap((date) => (['corpo', 'mente', 'espirito'] as const).map((pillar) => ({ pillar, date })));
+assertEqual(
+  daysKeepingWord({
+    startsOn: span28.startsOn,
+    endsOn: span28.endsOn,
+    obligations: obligationsOf(daily28),
+    checkins: keepCheckins,
+    today: '2026-11-19',
+  }),
+  15,
+  'quinze dias cumprindo a palavra',
+);
+assertEqual(
+  todayCommitmentsDone({
+    status: 'active',
+    today: '2026-11-19',
+    obligations: obligationsOf(daily28),
+    checkins: keepCheckins,
+  }),
+  0,
+  'hoje ainda sem check-in = 0 de 3',
+);
+assertEqual(
+  todayCommitmentsDone({
+    status: 'active',
+    today: '2026-11-19',
+    obligations: obligationsOf(daily28),
+    checkins: [...keepCheckins, { pillar: 'corpo', date: '2026-11-19' }],
+  }),
+  1,
+  'um pilar cumprido hoje',
+);
+assertEqual(
+  pillarTodayStatus({
+    status: 'active',
+    today: '2026-11-19',
+    obligations: obligationsOf(daily28),
+    checkins: [...keepCheckins, { pillar: 'mente', date: '2026-11-19' }],
+    pillar: 'mente',
+  }),
+  'done',
+  'feito hoje',
+);
+assertEqual(
+  pillarTodayStatus({
+    status: 'active',
+    today: '2026-11-19',
+    obligations: obligationsOf(daily28),
+    checkins: keepCheckins,
+    pillar: 'espirito',
+  }),
+  'pending',
+  'pendente hoje',
+);
+assertEqual(
+  pillarTodayStatus({
+    status: 'active',
+    today: '2026-11-05',
+    obligations: weekdayObligations,
+    checkins: [],
+    pillar: 'corpo',
+  }),
+  'free',
+  'dia sem obrigação exigível',
 );
