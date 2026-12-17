@@ -937,29 +937,31 @@ function PillarTrackCard({
 
   return (
     <View style={styles.pillarCard}>
-      <View style={styles.pillarHeader}>
+      <View style={styles.pillarBody}>
         <View style={styles.pillarFigureRing}>
           <Figure pillar={item.pillar} journey={journey} size="track" />
         </View>
         <View style={styles.pillarDivider} />
         <View style={styles.pillarCopy}>
           <View style={styles.pillarTitleRow}>
-            <Text style={styles.pillarName}>{pillarName[item.pillar].toUpperCase()}</Text>
+            <View style={styles.pillarTitleBlock}>
+              <Text style={styles.pillarName}>{pillarName[item.pillar].toUpperCase()}</Text>
+              <Text style={styles.pillarCommitment} numberOfLines={2}>{item.text}</Text>
+            </View>
             <PillarStatusBadge status={status} />
           </View>
-          <Text style={styles.pillarCommitment} numberOfLines={2}>{item.text}</Text>
+          <DaySquareGrid
+            startsOn={active.startsOn}
+            durationDays={active.durationDays}
+            today={today}
+            marks={marks}
+            canTapToday={canTapToday}
+            onTodayPress={onTodayPress}
+            pillarLabel={pillarName[item.pillar]}
+          />
+          <Text style={styles.pillarCounter}>{`${doneCount} / ${active.durationDays} dias`}</Text>
         </View>
       </View>
-      <DaySquareGrid
-        startsOn={active.startsOn}
-        durationDays={active.durationDays}
-        today={today}
-        marks={marks}
-        canTapToday={canTapToday}
-        onTodayPress={onTodayPress}
-        pillarLabel={pillarName[item.pillar]}
-      />
-      <Text style={styles.pillarCounter}>{`${doneCount} / ${active.durationDays} dias`}</Text>
     </View>
   );
 }
@@ -1011,13 +1013,17 @@ function DaySquareGrid({
   const reduced = useReducedMotion();
   const [width, setWidth] = useState(0);
   const dates = datesBetween(startsOn, addDays(startsOn, durationDays - 1));
-  const gap = 5;
+  const gap = 3;
   const columns = 7;
-  const size = width > 0 ? Math.floor((width - gap * (columns - 1)) / columns) : 28;
+  /** Cap so tablets/wide cards never inflate squares into button-like tiles. */
+  const maxSize = 20;
+  const minSize = 14;
+  const raw = width > 0 ? Math.floor((width - gap * (columns - 1)) / columns) : 18;
+  const size = Math.max(minSize, Math.min(maxSize, raw));
 
   return (
     <View
-      style={styles.dayGrid}
+      style={[styles.dayGrid, { gap }]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       accessibilityLabel={`Grade de ${durationDays} dias de ${pillarLabel}`}>
       {dates.map((date, index) => {
@@ -1053,7 +1059,7 @@ function DaySquareGrid({
               }
               disabled={!canTapToday}
               onPress={onTodayPress}
-              hitSlop={4}
+              hitSlop={6}
               style={{ width: size, height: size }}>
               {square}
             </Pressable>
@@ -1088,13 +1094,14 @@ function DaySquare({
   milestone: boolean;
   reducedMotion: boolean;
 }) {
-  const radius = Math.max(5, Math.round(size * 0.22));
+  const radius = Math.max(3, Math.round(size * 0.2));
   const completed = done;
   const todayPending = isToday && !done;
-  const emphasize = !reducedMotion && (todayPending || (completed && milestone));
+  const markSize = Math.max(8, Math.round(size * 0.48));
+  const numberSize = Math.max(8, Math.round(size * 0.48));
   const webMotion =
     Platform.OS === 'web' && !reducedMotion
-      ? ({ transition: 'transform 220ms ease, box-shadow 280ms ease, background-color 220ms ease' } as ViewStyle)
+      ? ({ transition: 'box-shadow 220ms ease, background-color 180ms ease' } as ViewStyle)
       : null;
 
   return (
@@ -1106,7 +1113,6 @@ function DaySquare({
           width: size,
           height: size,
           borderRadius: radius,
-          transform: [{ scale: emphasize ? 1.04 : 1 }],
         },
         completed && styles.daySquareDone,
         completed && milestone && styles.daySquareMilestoneDone,
@@ -1114,16 +1120,22 @@ function DaySquare({
         !completed && !todayPending && styles.daySquareIdle,
         isFuture && styles.daySquareFuture,
       ]}>
-      {completed && !showStar ? <Mark name="check" size={Math.max(10, size * 0.42)} color={ink} /> : null}
-      {showStar ? <Mark name="spark" size={Math.max(10, size * 0.42)} color={completed ? ink : 'rgba(230,210,174,0.55)'} /> : null}
+      {completed && !showStar ? <Mark name="check" size={markSize} color={ink} /> : null}
+      {showStar ? <Mark name="spark" size={markSize} color={completed ? ink : 'rgba(230,210,174,0.55)'} /> : null}
       {!completed && !showStar ? (
-        <Text style={[styles.dayNumber, todayPending && styles.dayNumberToday, isFuture && styles.dayNumberFuture]}>
+        <Text
+          style={[
+            styles.dayNumber,
+            { fontSize: numberSize, lineHeight: numberSize + 1 },
+            todayPending && styles.dayNumberToday,
+            isFuture && styles.dayNumberFuture,
+          ]}>
           {dayNumber}
         </Text>
       ) : null}
       {todayPending && milestone ? (
         <View style={styles.dayStarHint}>
-          <Mark name="spark" size={Math.max(8, size * 0.28)} color="rgba(230,210,174,0.45)" />
+          <Mark name="spark" size={Math.max(6, Math.round(size * 0.3))} color="rgba(230,210,174,0.45)" />
         </View>
       ) : null}
     </View>
@@ -1303,17 +1315,17 @@ const styles = StyleSheet.create({
   },
   pillarCard: {
     marginTop: 10,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: 'rgba(230,210,174,0.55)',
     backgroundColor: 'rgba(10,9,8,0.94)',
-    padding: 12,
-    gap: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 10,
   },
-  pillarHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pillarBody: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   pillarFigureRing: {
-    width: 64,
-    height: 64,
+    width: 58,
+    height: 58,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: 'rgba(120,170,220,0.35)',
@@ -1321,45 +1333,48 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+    marginTop: 2,
   },
-  figureTrack: { width: 54, height: 54 },
-  pillarDivider: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(230,210,174,0.28)' },
-  pillarCopy: { flex: 1, gap: 4, minWidth: 0 },
-  pillarTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  pillarName: { color: gold, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.7, flexShrink: 1 },
-  pillarCommitment: { color: '#F3EFE8', fontFamily: fonts.text, fontSize: 13, lineHeight: 17 },
-  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 0 },
+  figureTrack: { width: 48, height: 48 },
+  pillarDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(230,210,174,0.32)', marginVertical: 2 },
+  pillarCopy: { flex: 1, gap: 6, minWidth: 0 },
+  pillarTitleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6 },
+  pillarTitleBlock: { flex: 1, gap: 2, minWidth: 0 },
+  pillarName: { color: gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.7 },
+  pillarCommitment: { color: '#F3EFE8', fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0, marginTop: 1 },
   statusDotPending: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 999,
-    borderWidth: 1.4,
+    borderWidth: 1.3,
     borderColor: 'rgba(200,194,184,0.75)',
     backgroundColor: 'transparent',
   },
   statusDotFree: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: 999,
-    borderWidth: 1.2,
+    borderWidth: 1.1,
     borderColor: 'rgba(200,194,184,0.4)',
     backgroundColor: 'transparent',
   },
   statusDotDone: {
-    width: 12,
-    height: 12,
+    width: 11,
+    height: 11,
     borderRadius: 999,
     backgroundColor: gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  statusPendingLabel: { color: '#B7B1A8', fontFamily: fonts.text, fontSize: 11 },
-  statusDoneLabel: { color: gold, fontFamily: fonts.text, fontSize: 11 },
+  statusPendingLabel: { color: '#B7B1A8', fontFamily: fonts.text, fontSize: 10 },
+  statusDoneLabel: { color: gold, fontFamily: fonts.text, fontSize: 10 },
   dayGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 5,
     width: '100%',
+    maxWidth: 7 * 20 + 6 * 3,
+    alignSelf: 'flex-start',
   },
   daySquare: {
     alignItems: 'center',
@@ -1372,13 +1387,13 @@ const styles = StyleSheet.create({
     borderColor: gold,
   },
   daySquareMilestoneDone: {
-    boxShadow: '0 0 12px rgba(230,210,174,0.55)',
+    boxShadow: '0 0 8px rgba(230,210,174,0.5)',
   },
   daySquareToday: {
     backgroundColor: '#0A0908',
     borderColor: gold,
-    borderWidth: 1.8,
-    boxShadow: '0 0 10px rgba(230,210,174,0.45)',
+    borderWidth: 1.6,
+    boxShadow: '0 0 8px rgba(230,210,174,0.42)',
   },
   daySquareIdle: {
     backgroundColor: '#0A0908',
@@ -1388,15 +1403,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#080706',
     borderColor: 'rgba(230,210,174,0.28)',
   },
-  dayNumber: { color: '#C8C2B8', fontFamily: fonts.display, fontSize: 10, letterSpacing: 0.2 },
+  dayNumber: { color: '#C8C2B8', fontFamily: fonts.display, letterSpacing: 0.1, textAlign: 'center' },
   dayNumberToday: { color: gold },
-  dayNumberFuture: { color: 'rgba(200,194,184,0.7)' },
-  dayStarHint: { position: 'absolute', right: 1, bottom: 1, opacity: 0.9 },
+  dayNumberFuture: { color: 'rgba(200,194,184,0.65)' },
+  dayStarHint: { position: 'absolute', right: 0, bottom: 0, opacity: 0.85 },
   pillarCounter: {
     alignSelf: 'flex-end',
     color: '#C8C2B8',
     fontFamily: fonts.text,
-    fontSize: 11,
+    fontSize: 10,
+    marginTop: 2,
   },
   outlineRow: { marginTop: 14, flexDirection: 'row', gap: 10 },
   outlineButton: {
