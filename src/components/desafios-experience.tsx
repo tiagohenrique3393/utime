@@ -1,6 +1,6 @@
 import { Image, type ImageStyle } from 'expo-image';
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type TextStyle, type ViewStyle } from 'react-native';
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
@@ -851,6 +851,46 @@ function Figure({ pillar, journey, size = 'default' }: { pillar: ChallengePillar
   return <Image source={source} contentFit="contain" style={box as ImageStyle} accessibilityLabel={pillarName[pillar]} />;
 }
 
+/** Contorno preto discreto letra a letra — sem caixa atrás do texto. */
+const HERO_LETTER_STROKE = [
+  [-0.7, 0],
+  [0.7, 0],
+  [0, -0.7],
+  [0, 0.7],
+  [-0.55, -0.55],
+  [0.55, -0.55],
+  [-0.55, 0.55],
+  [0.55, 0.55],
+] as const;
+
+const heroWebLetterOutline = Platform.OS === 'web'
+  ? ({
+      textShadow:
+        '-0.7px 0 0 rgba(0,0,0,0.9), 0.7px 0 0 rgba(0,0,0,0.9), 0 -0.7px 0 rgba(0,0,0,0.9), 0 0.7px 0 rgba(0,0,0,0.9), -0.55px -0.55px 0 rgba(0,0,0,0.78), 0.55px -0.55px 0 rgba(0,0,0,0.78), -0.55px 0.55px 0 rgba(0,0,0,0.78), 0.55px 0.55px 0 rgba(0,0,0,0.78)',
+    } as TextStyle)
+  : null;
+
+function HeroOutlinedText({ children, style }: { children: string; style: TextStyle }) {
+  if (heroWebLetterOutline) {
+    return <Text style={[style, heroWebLetterOutline]}>{children}</Text>;
+  }
+
+  return (
+    <View>
+      {HERO_LETTER_STROKE.map(([dx, dy], index) => (
+        <Text
+          key={index}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[style, styles.heroLetterStroke, { position: 'absolute', left: dx, top: dy }]}>
+          {children}
+        </Text>
+      ))}
+      <Text style={style}>{children}</Text>
+    </View>
+  );
+}
+
 function ContractHeroCard({
   journey,
   day,
@@ -862,6 +902,8 @@ function ContractHeroCard({
   durationDays: StoredChallengeDuration;
   keptDays: number;
 }) {
+  const keptLabel = keptDays === 1 ? '1 dia cumprindo sua palavra' : `${keptDays} dias cumprindo sua palavra`;
+
   return (
     <View style={styles.heroCard} accessibilityLabel={`Contrato comigo mesmo, dia ${day} de ${durationDays}`}>
       {journey ? (
@@ -877,11 +919,9 @@ function ContractHeroCard({
       )}
       <View style={styles.heroVeil} />
       <View style={styles.heroCopy}>
-        <Text style={styles.heroEyebrow}>CONTRATO COMIGO MESMO</Text>
+        <HeroOutlinedText style={styles.heroEyebrow}>CONTRATO COMIGO MESMO</HeroOutlinedText>
         <Text style={styles.heroDay}>{`DIA ${day} DE ${durationDays}`}</Text>
-        <Text style={styles.heroKept}>
-          {keptDays === 1 ? '1 dia cumprindo sua palavra' : `${keptDays} dias cumprindo sua palavra`}
-        </Text>
+        <HeroOutlinedText style={styles.heroKept}>{keptLabel}</HeroOutlinedText>
       </View>
     </View>
   );
@@ -1303,9 +1343,10 @@ const styles = StyleSheet.create({
     experimental_backgroundImage: 'linear-gradient(90deg, rgba(5,5,5,0.88) 0%, rgba(5,5,5,0.55) 42%, rgba(5,5,5,0.18) 100%)',
   },
   heroCopy: { paddingHorizontal: 14, paddingVertical: 14, gap: 2, maxWidth: '78%' },
-  heroEyebrow: { color: gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
+  heroEyebrow: { color: gold, fontFamily: fonts.displayBold, fontSize: 12, letterSpacing: 0.8 },
   heroDay: { color: '#F7F4EF', fontFamily: fonts.display, fontSize: 22, letterSpacing: 0.4 },
-  heroKept: { color: '#E7E1D8', fontFamily: fonts.text, fontSize: 13, lineHeight: 17 },
+  heroKept: { color: '#E7E1D8', fontFamily: fonts.textMedium, fontSize: 13, lineHeight: 17 },
+  heroLetterStroke: { color: 'rgba(0,0,0,0.9)' },
   dailySummary: {
     marginTop: 10,
     color: gold,
