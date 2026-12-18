@@ -859,12 +859,13 @@ function heroCapsuleScale(width: number) {
 function ContractHeroOverlays({ day, durationDays }: { day: number; durationDays: StoredChallengeDuration }) {
   const { width } = useWindowDimensions();
   const scale = heroCapsuleScale(width);
-  const titleSize = Math.round(10.5 * scale * 10) / 10;
-  const daySize = Math.round(14.5 * scale * 10) / 10;
-  const titlePadV = Math.max(4, Math.round(5 * scale));
-  const titlePadH = Math.max(9, Math.round(11 * scale));
-  const dayPadV = Math.max(5, Math.round(6.5 * scale));
-  const dayPadH = Math.max(11, Math.round(13 * scale));
+  /** Título discreto; dia bem mais alto/pesado — contraste da referência. */
+  const titleSize = Math.round(9.5 * scale * 10) / 10;
+  const daySize = Math.round(17.5 * scale * 10) / 10;
+  const titlePadV = Math.max(4, Math.round(4.5 * scale));
+  const titlePadH = Math.max(9, Math.round(10 * scale));
+  const dayPadV = Math.max(6, Math.round(7.5 * scale));
+  const dayPadH = Math.max(12, Math.round(14 * scale));
 
   return (
     <View style={[styles.heroCopy, styles.heroCopyPassive]}>
@@ -874,10 +875,10 @@ function ContractHeroOverlays({ day, durationDays }: { day: number; durationDays
           { paddingHorizontal: titlePadH, paddingVertical: titlePadV },
         ]}>
         <Text
-          style={[styles.heroTitleText, { fontSize: titleSize, letterSpacing: 0.7 * scale }]}
+          style={[styles.heroTitleText, { fontSize: titleSize, letterSpacing: 0.65 * scale }]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.78}>
+          minimumFontScale={0.76}>
           CONTRATO COMIGO MESMO
         </Text>
       </View>
@@ -887,10 +888,10 @@ function ContractHeroOverlays({ day, durationDays }: { day: number; durationDays
           { paddingHorizontal: dayPadH, paddingVertical: dayPadV },
         ]}>
         <Text
-          style={[styles.heroDayText, { fontSize: daySize, letterSpacing: 0.45 * scale }]}
+          style={[styles.heroDayText, { fontSize: daySize, letterSpacing: 0.35 * scale }]}
           numberOfLines={1}
           adjustsFontSizeToFit
-          minimumFontScale={0.78}>
+          minimumFontScale={0.76}>
           {`DIA ${day} DE ${durationDays}`}
         </Text>
       </View>
@@ -1347,9 +1348,9 @@ const styles = StyleSheet.create({
     maxWidth: '78%',
     paddingLeft: 12,
     paddingRight: 10,
-    paddingBottom: 12,
+    paddingBottom: 11,
     paddingTop: 10,
-    gap: 6,
+    gap: 7,
   },
   heroCopyPassive: {
     pointerEvents: 'none',
@@ -1357,9 +1358,9 @@ const styles = StyleSheet.create({
   heroTitleCapsule: {
     alignSelf: 'flex-start',
     borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: 'rgba(230, 210, 174, 0.92)',
-    backgroundColor: 'rgba(8, 7, 6, 0.52)',
+    borderWidth: 1,
+    borderColor: 'rgba(236, 214, 170, 0.95)',
+    backgroundColor: 'rgba(10, 8, 7, 0.44)',
   },
   heroTitleText: {
     color: '#FFFFFF',
@@ -1370,9 +1371,9 @@ const styles = StyleSheet.create({
   heroDayCapsule: {
     alignSelf: 'flex-start',
     borderRadius: 999,
-    backgroundColor: '#E08A28',
-    experimental_backgroundImage: 'linear-gradient(100deg, #F7D07A 0%, #E9A83A 46%, #D07A1E 100%)',
-    boxShadow: '0 0 14px rgba(240, 190, 90, 0.55)',
+    backgroundColor: '#E28F2A',
+    experimental_backgroundImage: 'linear-gradient(98deg, #FFE39A 0%, #F6C45A 28%, #E99832 62%, #D47818 100%)',
+    boxShadow: '0 0 10px rgba(255, 196, 90, 0.72), 0 0 22px rgba(232, 150, 40, 0.55)',
   },
   heroDayText: {
     color: '#FFFFFF',
