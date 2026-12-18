@@ -45,14 +45,26 @@ function queryDays(): 7 | 14 | 21 | 28 {
   return value === 7 || value === 14 || value === 21 || value === 28 ? value : 28;
 }
 
+/** Dia corrente do contrato no harness (1..duration). Default: meio do contrato (legado). */
+function queryDay(durationDays: 7 | 14 | 21 | 28): number {
+  if (typeof window === 'undefined') {
+    return Math.min(16, durationDays);
+  }
+  const raw = Number(new URLSearchParams(window.location.search).get('day'));
+  if (Number.isFinite(raw) && raw >= 1 && raw <= durationDays) {
+    return Math.floor(raw);
+  }
+  return Math.min(16, durationDays);
+}
+
 const commitments: ChallengeCommitment[] = [
   { pillar: 'corpo', text: 'Treino todo dia', frequency: { kind: 'daily' } },
   { pillar: 'mente', text: 'Ler 10 páginas', frequency: { kind: 'daily' } },
   { pillar: 'espirito', text: 'Meditar 10 min', frequency: { kind: 'daily' } },
 ];
 
-function previewActive(today: string, durationDays: 7 | 14 | 21 | 28): ActiveChallenge {
-  const dayIndex = Math.min(15, durationDays - 1);
+function previewActive(today: string, durationDays: 7 | 14 | 21 | 28, currentDay: number): ActiveChallenge {
+  const dayIndex = Math.max(0, Math.min(durationDays, currentDay) - 1);
   const startsOn = addDays(today, -dayIndex);
   const span = contractSpan(startsOn, durationDays);
   const built = buildObligations(commitments, startsOn, durationDays);
@@ -90,13 +102,15 @@ function DesafiosVisualPreviewDev() {
   const initialJourney = useMemo(() => queryJourney(), []);
   const initialView = useMemo(() => queryView(), []);
   const initialDays = useMemo(() => queryDays(), []);
+  const initialDay = useMemo(() => queryDay(initialDays), [initialDays]);
   const today = todayKey();
   const [journey, setJourney] = useState<JourneyId>(initialJourney);
   const [view, setView] = useState<DesafiosScreenView>(initialView);
   const [durationDays, setDurationDays] = useState<7 | 14 | 21 | 28>(initialDays);
+  const [currentDay, setCurrentDay] = useState(initialDay);
   const [checkinsExtra, setCheckinsExtra] = useState<ChallengePillar[]>([]);
   const active = useMemo(() => {
-    const base = previewActive(today, durationDays);
+    const base = previewActive(today, durationDays, currentDay);
     if (checkinsExtra.length === 0) {
       return base;
     }
@@ -107,7 +121,7 @@ function DesafiosVisualPreviewDev() {
         ...checkinsExtra.map((pillar) => ({ pillar, date: today })),
       ],
     };
-  }, [today, durationDays, checkinsExtra]);
+  }, [today, durationDays, currentDay, checkinsExtra]);
 
   const snapshot: ChallengeSnapshot = {
     plan: 'premium',
@@ -154,9 +168,22 @@ function DesafiosVisualPreviewDev() {
           <Pressable
             key={days}
             accessibilityRole="button"
-            onPress={() => { setDurationDays(days); setCheckinsExtra([]); }}
+            onPress={() => {
+              setDurationDays(days);
+              setCurrentDay((day) => Math.min(day, days));
+              setCheckinsExtra([]);
+            }}
             style={[styles.miniChip, durationDays === days && styles.switchOn]}>
             <Text style={[styles.switchLabel, durationDays === days && styles.switchLabelOn]}>{days}</Text>
+          </Pressable>
+        ))}
+        {([1, 2, durationDays] as const).filter((value, index, all) => all.indexOf(value) === index).map((day) => (
+          <Pressable
+            key={`day-${day}`}
+            accessibilityRole="button"
+            onPress={() => { setCurrentDay(day); setCheckinsExtra([]); }}
+            style={[styles.miniChip, currentDay === day && styles.switchOn]}>
+            <Text style={[styles.switchLabel, currentDay === day && styles.switchLabelOn]}>{`D${day}`}</Text>
           </Pressable>
         ))}
       </View>

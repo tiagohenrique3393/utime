@@ -20,6 +20,9 @@ export const fonts = {
   text: 'Manrope_400Regular',
   textLight: 'Manrope_300Light',
   textMedium: 'Manrope_500Medium',
+  /** Overlay do banner de contrato ativo (DESAFIOS) — não usar fora disso. */
+  montserratSemiBold: 'Montserrat_600SemiBold',
+  montserratExtraBold: 'Montserrat_800ExtraBold',
 } as const;
 
 export const textChampagne = '#B8A078';
