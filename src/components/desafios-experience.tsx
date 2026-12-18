@@ -1,6 +1,6 @@
 import { Image, type ImageStyle } from 'expo-image';
 import { createElement, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type TextStyle, type ViewStyle } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
@@ -842,71 +842,59 @@ function Figure({ pillar, journey, size = 'default' }: { pillar: ChallengePillar
   return <Image source={source} contentFit="contain" style={box as ImageStyle} accessibilityLabel={pillarName[pillar]} />;
 }
 
-/** Contorno preto discreto letra a letra — sem caixa atrás do texto. */
-const HERO_TITLE_STROKE = [
-  [-0.7, 0],
-  [0.7, 0],
-  [0, -0.7],
-  [0, 0.7],
-  [-0.55, -0.55],
-  [0.55, -0.55],
-  [-0.55, 0.55],
-  [0.55, 0.55],
-] as const;
-
-/** Contorno uniforme levemente reforçado para “DIA X DE X” sobre áreas claras. */
-const HERO_DAY_STROKE = [
-  [-0.95, 0],
-  [0.95, 0],
-  [0, -0.95],
-  [0, 0.95],
-  [-0.7, -0.7],
-  [0.7, -0.7],
-  [-0.7, 0.7],
-  [0.7, 0.7],
-] as const;
-
-const heroWebTitleOutline = Platform.OS === 'web'
-  ? ({
-      textShadow:
-        '-0.7px 0 0 rgba(0,0,0,0.9), 0.7px 0 0 rgba(0,0,0,0.9), 0 -0.7px 0 rgba(0,0,0,0.9), 0 0.7px 0 rgba(0,0,0,0.9), -0.55px -0.55px 0 rgba(0,0,0,0.78), 0.55px -0.55px 0 rgba(0,0,0,0.78), -0.55px 0.55px 0 rgba(0,0,0,0.78), 0.55px 0.55px 0 rgba(0,0,0,0.78)',
-    } as TextStyle)
-  : null;
-
-const heroWebDayOutline = Platform.OS === 'web'
-  ? ({
-      textShadow:
-        '-0.95px 0 0 rgba(0,0,0,0.92), 0.95px 0 0 rgba(0,0,0,0.92), 0 -0.95px 0 rgba(0,0,0,0.92), 0 0.95px 0 rgba(0,0,0,0.92), -0.7px -0.7px 0 rgba(0,0,0,0.82), 0.7px -0.7px 0 rgba(0,0,0,0.82), -0.7px 0.7px 0 rgba(0,0,0,0.82), 0.7px 0.7px 0 rgba(0,0,0,0.82)',
-    } as TextStyle)
-  : null;
-
-function HeroOutlinedText({
-  children,
-  style,
-  strength = 'title',
-}: {
-  children: string;
-  style: TextStyle;
-  strength?: 'title' | 'day';
-}) {
-  const webOutline = strength === 'day' ? heroWebDayOutline : heroWebTitleOutline;
-  if (webOutline) {
-    return <Text style={[style, webOutline]}>{children}</Text>;
+/** Escala leve das cápsulas do banner sem alterar altura do cartão. */
+function heroCapsuleScale(width: number) {
+  if (width >= 900) {
+    return 1.06;
   }
+  if (width >= 420) {
+    return 1;
+  }
+  if (width >= 360) {
+    return 0.94;
+  }
+  return 0.88;
+}
 
-  const stroke = strength === 'day' ? HERO_DAY_STROKE : HERO_TITLE_STROKE;
+function ContractHeroOverlays({ day, durationDays }: { day: number; durationDays: StoredChallengeDuration }) {
+  const { width } = useWindowDimensions();
+  const scale = heroCapsuleScale(width);
+  /** Título discreto; dia bem mais alto/pesado — contraste da referência. */
+  const titleSize = Math.round(9.5 * scale * 10) / 10;
+  const daySize = Math.round(17.5 * scale * 10) / 10;
+  const titlePadV = Math.max(4, Math.round(4.5 * scale));
+  const titlePadH = Math.max(9, Math.round(10 * scale));
+  const dayPadV = Math.max(6, Math.round(7.5 * scale));
+  const dayPadH = Math.max(12, Math.round(14 * scale));
+
   return (
-    <View>
-      {stroke.map(([dx, dy], index) => (
+    <View style={[styles.heroCopy, styles.heroCopyPassive]}>
+      <View
+        style={[
+          styles.heroTitleCapsule,
+          { paddingHorizontal: titlePadH, paddingVertical: titlePadV },
+        ]}>
         <Text
-          key={index}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={[style, styles.heroLetterStroke, { position: 'absolute', left: dx, top: dy }]}>
-          {children}
+          style={[styles.heroTitleText, { fontSize: titleSize, letterSpacing: 0.65 * scale }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.76}>
+          CONTRATO COMIGO MESMO
         </Text>
-      ))}
-      <Text style={style}>{children}</Text>
+      </View>
+      <View
+        style={[
+          styles.heroDayCapsule,
+          { paddingHorizontal: dayPadH, paddingVertical: dayPadV },
+        ]}>
+        <Text
+          style={[styles.heroDayText, { fontSize: daySize, letterSpacing: 0.35 * scale }]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.76}>
+          {`DIA ${day} DE ${durationDays}`}
+        </Text>
+      </View>
     </View>
   );
 }
@@ -934,10 +922,7 @@ function ContractHeroCard({
         <View style={styles.heroFallback} />
       )}
       <View style={styles.heroVeil} />
-      <View style={styles.heroCopy}>
-        <HeroOutlinedText style={styles.heroEyebrow}>CONTRATO COMIGO MESMO</HeroOutlinedText>
-        <HeroOutlinedText strength="day" style={styles.heroDay}>{`DIA ${day} DE ${durationDays}`}</HeroOutlinedText>
-      </View>
+      <ContractHeroOverlays day={day} durationDays={durationDays} />
     </View>
   );
 }
@@ -1357,22 +1342,46 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     experimental_backgroundImage: 'linear-gradient(90deg, rgba(5,5,5,0.88) 0%, rgba(5,5,5,0.55) 42%, rgba(5,5,5,0.18) 100%)',
   },
-  heroCopy: { paddingHorizontal: 14, paddingVertical: 14, gap: 1, maxWidth: '78%' },
-  heroEyebrow: {
-    color: gold,
-    fontFamily: fonts.displayBold,
-    fontSize: 14,
-    letterSpacing: 0.75,
+  heroCopy: {
+    alignSelf: 'flex-start',
+    alignItems: 'flex-start',
+    maxWidth: '78%',
+    marginTop: 'auto',
+    paddingLeft: 12,
+    paddingRight: 10,
+    paddingBottom: 12,
+    paddingTop: 0,
+    gap: 7,
+  },
+  heroCopyPassive: {
+    pointerEvents: 'none',
+  },
+  heroTitleCapsule: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(236, 214, 170, 0.95)',
+    backgroundColor: 'rgba(10, 8, 7, 0.44)',
+  },
+  heroTitleText: {
+    color: '#FFFFFF',
+    fontFamily: fonts.montserratSemiBold,
+    textTransform: 'uppercase',
     textAlign: 'left',
   },
-  heroDay: {
-    color: '#F7F4EF',
-    fontFamily: fonts.displayBold,
-    fontSize: 22,
-    letterSpacing: 0.4,
+  heroDayCapsule: {
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    backgroundColor: '#E28F2A',
+    experimental_backgroundImage: 'linear-gradient(98deg, #FFE39A 0%, #F6C45A 28%, #E99832 62%, #D47818 100%)',
+    boxShadow: '0 0 10px rgba(255, 196, 90, 0.72), 0 0 22px rgba(232, 150, 40, 0.55)',
+  },
+  heroDayText: {
+    color: '#FFFFFF',
+    fontFamily: fonts.montserratExtraBold,
+    textTransform: 'uppercase',
     textAlign: 'left',
   },
-  heroLetterStroke: { color: 'rgba(0,0,0,0.9)' },
   dailySummary: {
     marginTop: 10,
     color: gold,

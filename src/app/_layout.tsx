@@ -4,6 +4,10 @@ import {
   BarlowSemiCondensed_700Bold,
 } from '@expo-google-fonts/barlow-semi-condensed';
 import { Manrope_300Light, Manrope_400Regular, Manrope_500Medium } from '@expo-google-fonts/manrope';
+import {
+  Montserrat_600SemiBold,
+  Montserrat_800ExtraBold,
+} from '@expo-google-fonts/montserrat';
 import { DefaultTheme, Stack, ThemeProvider, router, usePathname } from 'expo-router';
 import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -43,6 +47,8 @@ export default function RootLayout() {
     Manrope_300Light,
     Manrope_400Regular,
     Manrope_500Medium,
+    Montserrat_600SemiBold,
+    Montserrat_800ExtraBold,
   });
   const [authReady, setAuthReady] = useState(false);
   const pathname = usePathname();
