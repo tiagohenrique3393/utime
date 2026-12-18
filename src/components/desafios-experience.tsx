@@ -1346,10 +1346,11 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     alignItems: 'flex-start',
     maxWidth: '78%',
+    marginTop: 'auto',
     paddingLeft: 12,
     paddingRight: 10,
-    paddingBottom: 11,
-    paddingTop: 10,
+    paddingBottom: 12,
+    paddingTop: 0,
     gap: 7,
   },
   heroCopyPassive: {
