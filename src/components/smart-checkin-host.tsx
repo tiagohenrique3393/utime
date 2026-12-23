@@ -108,6 +108,7 @@ export function SmartCheckinHost() {
   const [moodPeriod, setMoodPeriod] = useState<MoodPeriod>('manha');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [sleepSaved, setSleepSaved] = useState(false);
   const [sleepGoalHours, setSleepGoalHours] = useState(DEFAULT_SLEEP_GOAL_HOURS);
   const [recentSleepHistory, setRecentSleepHistory] = useState<
     { localDate: string; hours: number; quality: number; descriptors: readonly string[]; wakeFeeling: string | null; circadian: SleepExtras['circadian'] }[]
@@ -289,6 +290,7 @@ export function SmartCheckinHost() {
   }, [userId]);
 
   function clearStep() {
+    setSleepSaved(false);
     stepRef.current = null;
     setStep(null);
     setNotice('');
@@ -355,18 +357,41 @@ export function SmartCheckinHost() {
       return;
     }
     setBusy(true);
+    setSleepSaved(false);
     const result = await saveSleepCheckin(userId, { hours, quality, note, goalHours: sleepGoalHours, extras });
     if (!result.ok) {
       setBusy(false);
       setNotice(result.message);
       return;
     }
+    const loaded = await loadSleepUntil(userId, todayKey());
+    if (loaded.ok) {
+      setRecentSleepHistory(
+        loaded.rows.slice(-7).map((row) => ({
+          localDate: row.localDate,
+          hours: row.hours,
+          quality: row.quality,
+          descriptors: row.extras?.descriptors ?? [],
+          wakeFeeling: row.extras?.wakeFeeling ?? null,
+          circadian: row.extras?.circadian ?? emptySleepExtras().circadian,
+        })),
+      );
+    }
     await rememberPromptState(userId, 'sleep', todayKey(), 'answered');
+    setBusy(false);
+    setNotice('');
+    setSleepSaved(true);
+    await new Promise((resolve) => setTimeout(resolve, 1600));
     clearStep();
     queueMicrotask(() => void resolveNext());
   }
 
   async function dismissSleep() {
+    if (sleepSaved) {
+      clearStep();
+      queueMicrotask(() => void resolveNext());
+      return;
+    }
     if (!userId) {
       clearStep();
       return;
@@ -475,6 +500,7 @@ export function SmartCheckinHost() {
         visible={step?.kind === 'sleep'}
         busy={busy}
         notice={notice}
+        saved={sleepSaved}
         goalHours={sleepGoalHours}
         initialHours={userId ? sleepSnapshot(userId, todayKey())?.hours ?? 7.5 : 7.5}
         initialQuality={userId ? sleepSnapshot(userId, todayKey())?.quality ?? 8 : 8}
