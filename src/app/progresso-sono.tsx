@@ -69,6 +69,7 @@ export default function ProgressoSonoScreen() {
   const [notice, setNotice] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [sleepSaved, setSleepSaved] = useState(false);
   const [goalHours, setGoalHours] = useState(DEFAULT_SLEEP_GOAL_HOURS);
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -244,6 +245,7 @@ export default function ProgressoSonoScreen() {
         visible={modalOpen}
         busy={busy}
         notice={notice}
+        saved={sleepSaved}
         goalHours={goalHours}
         initialHours={todaySleep?.hours ?? 7.5}
         initialQuality={todaySleep?.quality ?? 8}
@@ -278,18 +280,25 @@ export default function ProgressoSonoScreen() {
             return;
           }
           setBusy(true);
-          void saveSleepCheckin(userId, { hours, quality, note, goalHours, extras }).then((result) => {
+          setSleepSaved(false);
+          void saveSleepCheckin(userId, { hours, quality, note, goalHours, extras }).then(async (result) => {
             setBusy(false);
             if (!result.ok) {
               setNotice(result.message);
               return;
             }
-            setModalOpen(false);
             setNotice('');
+            setSleepSaved(true);
             setReloadKey((key) => key + 1);
+            await new Promise((resolve) => setTimeout(resolve, 1600));
+            setModalOpen(false);
+            setSleepSaved(false);
           });
         }}
-        onDismiss={() => setModalOpen(false)}
+        onDismiss={() => {
+          setModalOpen(false);
+          setSleepSaved(false);
+        }}
       />
     </AppScreen>
   );
