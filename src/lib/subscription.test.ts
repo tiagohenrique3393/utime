@@ -25,7 +25,7 @@ assertEqual(storeLabelForPlatform('web'), 'App Store ou Google Play', 'web');
 
 const snapshot = buildSubscriptionSnapshot('web');
 assertEqual(snapshot.availability, 'coming_soon', 'disponibilidade');
-assertEqual(snapshot.product.priceLabel, 'R$ 139,90', 'preço de referência');
+assertEqual(snapshot.product.priceLabel, 'R$ 149,90', 'preço de referência');
 assertEqual(snapshot.product.id, PREMIUM_ANNUAL_REFERENCE.id, 'id do produto');
 assertEqual(snapshot.product.entitlement, 'premium', 'entitlement');
 assertEqual(snapshot.product.offering, 'default', 'offering');

@@ -1,103 +1,40 @@
-import { Image } from 'expo-image';
 import { router, type Href } from 'expo-router';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
+import { useReducedMotion } from '@/components/motion';
+import { PremiumSky } from '@/components/premium-sky';
 import {
-  PremiumBackIcon,
-  PremiumBarsIcon,
-  PremiumCrownIcon,
-  PremiumLockIcon,
-  PremiumPeopleIcon,
-  PremiumTargetIcon,
-} from '@/components/premium-icons';
+  PremiumBackMark,
+  PremiumCrownMark,
+  PremiumPillarsArt,
+  PremiumPodiumArt,
+  PremiumProgressArt,
+} from '@/components/premium-visuals';
 import { fonts, goldFill, ui } from '@/constants/theme';
 import type { JourneyId } from '@/lib/profile';
 import { getSubscriptionSnapshot, restorePremiumPurchases, startPremiumPurchase } from '@/lib/subscription';
 
 const page = '#050505';
-const card = '#121212';
-const cardLine = 'rgba(232, 201, 155, 0.16)';
+const card = 'rgba(10, 10, 10, 0.88)';
+const goldLine = 'rgba(232, 201, 155, 0.72)';
+const titleGold = '#F3E4C4';
 
 type Props = {
   journey: JourneyId | null;
   onBack: () => void;
 };
 
-function ProgressMini() {
-  const bars = [10, 16, 13, 22, 28];
-  return (
-    <View style={styles.miniChart} accessibilityElementsHidden>
-      {bars.map((height, index) => (
-        <View key={index} style={[styles.miniBar, { height, opacity: 0.45 + index * 0.12 }]} />
-      ))}
-    </View>
-  );
-}
-
-function RankingMini() {
-  const rows = [
-    { place: '1', width: 42, gold: true },
-    { place: '2', width: 30, gold: false },
-    { place: '3', width: 22, gold: false },
-  ];
-  return (
-    <View style={styles.rankMini} accessibilityElementsHidden>
-      {rows.map((row) => (
-        <View key={row.place} style={styles.rankRow}>
-          <Text style={[styles.rankPlace, row.gold && styles.rankPlaceGold]}>{row.place}</Text>
-          {row.gold ? <PremiumCrownIcon size={9} /> : <View style={styles.rankGap} />}
-          <View style={[styles.rankBar, { width: row.width }, row.gold ? styles.rankBarGold : styles.rankBarMute]} />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function ChallengesMini({ journey }: { journey: JourneyId | null }) {
-  const body =
-    journey === 'womantime'
-      ? require('@/assets/pillars/corpo-womantime.png')
-      : journey === 'metime'
-        ? require('@/assets/pillars/corpo-mantime.png')
-        : require('@/assets/pillars/mente.png');
-  const mind = require('@/assets/pillars/mente.png');
-  const spirit = require('@/assets/pillars/espirito.png');
-  return (
-    <View style={styles.pillarsMini} accessibilityElementsHidden>
-      {[body, mind, spirit].map((source, index) => (
-        <View key={index} style={styles.pillarCell}>
-          <Image source={source} style={styles.pillarImage} contentFit="contain" />
-        </View>
-      ))}
-    </View>
-  );
-}
-
-function BenefitCard({
-  title,
-  description,
-  icon,
-  visual,
-}: {
-  title: string;
-  description: string;
-  icon: ReactNode;
-  visual: ReactNode;
-}) {
-  return (
-    <View style={styles.card}>
-      <View style={styles.iconWell}>{icon}</View>
-      <View style={styles.cardRule} />
-      <View style={styles.cardCopy}>
-        <Text style={styles.cardTitle}>{title}</Text>
-        <Text style={styles.cardText}>{description}</Text>
-      </View>
-      <View style={styles.cardVisual}>{visual}</View>
-    </View>
-  );
+function journeyTitle(journey: JourneyId | null) {
+  if (journey === 'womantime') {
+    return 'WOMAN TIME';
+  }
+  if (journey === 'metime') {
+    return 'MAN TIME';
+  }
+  return 'UTIME';
 }
 
 export function PremiumExperience({ journey, onBack }: Props) {
@@ -106,7 +43,9 @@ export function PremiumExperience({ journey, onBack }: Props) {
   const snapshot = useMemo(() => getSubscriptionSnapshot(), []);
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
-  const frameWidth = Math.min(width, width >= 840 ? 430 : width);
+  const reduced = useReducedMotion();
+  const frameWidth = Math.min(width, width >= 760 ? 430 : width);
+  const modality = journeyTitle(journey);
 
   async function onPurchase() {
     if (pending) {
@@ -121,50 +60,60 @@ export function PremiumExperience({ journey, onBack }: Props) {
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
-      <View pointerEvents="none" style={styles.glow} />
+      <PremiumSky />
       <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safe}>
         <ScrollView
-          contentContainerStyle={[styles.frame, { maxWidth: frameWidth, paddingHorizontal: compact ? 18 : 22 }]}
+          contentContainerStyle={[
+            styles.frame,
+            { maxWidth: frameWidth, paddingHorizontal: compact ? 16 : 20 },
+          ]}
           showsVerticalScrollIndicator={false}
           bounces={false}>
           <View style={styles.topBar}>
             <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={onBack} style={styles.backHit}>
-              <PremiumBackIcon size={22} />
+              <PremiumBackMark size={22} />
             </Pressable>
-            <View style={styles.badge}>
-              <PremiumCrownIcon size={12} />
-              <Text style={styles.badgeText}>PREMIUM</Text>
-            </View>
+            <Text style={styles.modality}>{modality}</Text>
             <View style={styles.backHit} />
           </View>
 
+          <View style={styles.badgeWrap}>
+            <View style={styles.badge}>
+              <PremiumCrownMark size={12} />
+              <Text style={styles.badgeText}>PREMIUM</Text>
+            </View>
+          </View>
+
           <Text accessibilityRole="header" style={[styles.title, compact && styles.titleCompact]}>
-            EVOLUA SEUS <Text style={styles.titleGold}>HÁBITOS</Text>
+            EVOLUA SEUS HÁBITOS
             {'\n'}TODOS OS DIAS
           </Text>
           <Text style={[styles.lead, compact && styles.leadCompact]}>
-            Desbloqueie recursos para acompanhar hábitos, manter constância e evoluir com mais foco.
+            Acompanhe seus hábitos e evolua com mais foco.
           </Text>
 
           <View style={[styles.cards, compact && styles.cardsCompact]}>
-            <BenefitCard
-              title="PROGRESSO COMPLETO"
-              description="Acompanhe seus hábitos na semana, no mês e no ano."
-              icon={<PremiumBarsIcon size={compact ? 16 : 18} />}
-              visual={<ProgressMini />}
-            />
-            <BenefitCard
-              title="CÍRCULO"
-              description="Veja seu ranking geral e entre amigos."
-              icon={<PremiumPeopleIcon size={compact ? 16 : 18} />}
-              visual={<RankingMini />}
-            />
-            <BenefitCard
-              title="DESAFIOS"
-              description="Crie desafios pessoais nos 3 pilares: Corpo, Mente e Espírito."
-              icon={<PremiumTargetIcon size={compact ? 16 : 18} />}
-              visual={<ChallengesMini journey={journey} />}
-            />
+            <View style={styles.card}>
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardTitle}>PROGRESSO COMPLETO</Text>
+                <Text style={styles.cardText}>Acompanhe seus hábitos na semana, no mês e no ano.</Text>
+              </View>
+              <PremiumProgressArt />
+            </View>
+
+            <View style={styles.card}>
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardTitle}>CÍRCULO</Text>
+                <Text style={styles.cardText}>Veja seu ranking geral e entre amigos.</Text>
+              </View>
+              <PremiumPodiumArt />
+            </View>
+
+            <View style={[styles.card, styles.challengesCard]}>
+              <Text style={styles.cardTitle}>DESAFIOS</Text>
+              <Text style={styles.cardText}>Crie desafios nos 3 pilares.</Text>
+              <PremiumPillarsArt journey={journey} />
+            </View>
           </View>
 
           <View style={[styles.priceCard, compact && styles.priceCardCompact]}>
@@ -182,18 +131,14 @@ export function PremiumExperience({ journey, onBack }: Props) {
             onPress={() => {
               void onPurchase();
             }}
-            style={({ pressed }) => [styles.cta, (pressed || pending) && styles.ctaPressed]}>
-            <Text style={styles.ctaLabel}>TORNAR-ME PREMIUM</Text>
+            style={({ pressed }) => [
+              styles.cta,
+              !reduced && styles.ctaGlow,
+              (pressed || pending) && styles.ctaPressed,
+            ]}>
+            <Text style={styles.ctaLabel}>{pending ? 'AGUARDE…' : 'TORNAR-ME PREMIUM'}</Text>
           </Pressable>
 
-          <View style={styles.secureRow}>
-            <PremiumLockIcon size={11} />
-            <Text style={styles.secureText}>
-              {snapshot.availability === 'coming_soon'
-                ? 'Pagamento pela App Store ou Google Play.\nAs assinaturas do UTime Premium estarão disponíveis em breve.\nRenovação anual. Cancele quando quiser. Sem teste gratuito anunciado.'
-                : `Pagamento pela ${snapshot.storeLabel}.\nRenovação anual automática. Cancele a renovação quando quiser.`}
-            </Text>
-          </View>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -203,6 +148,7 @@ export function PremiumExperience({ journey, onBack }: Props) {
             <Text style={styles.restoreLabel}>Restaurar compras</Text>
           </Pressable>
           {message ? <Text style={styles.message}>{message}</Text> : null}
+          <Text style={styles.renewal}>Renovação anual. Cancele quando quiser.</Text>
 
           <View style={styles.footerSpacer} />
           <View style={styles.footer}>
@@ -210,12 +156,11 @@ export function PremiumExperience({ journey, onBack }: Props) {
               [
                 ['Termos de uso', '/termos'],
                 ['Política de privacidade', '/privacidade'],
-                ['Assinatura', '/assinatura'],
                 ['Suporte', '/suporte'],
               ] as const
             ).map(([label, href], index) => (
               <View key={href} style={styles.footerItem}>
-                {index > 0 ? <Text style={styles.footerSep}>|</Text> : null}
+                {index > 0 ? <Text style={styles.footerSep}>·</Text> : null}
                 <Pressable accessibilityRole="link" onPress={() => router.push(href as Href)}>
                   <Text style={styles.footerLink}>{label}</Text>
                 </Pressable>
@@ -230,28 +175,25 @@ export function PremiumExperience({ journey, onBack }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: page },
-  glow: {
-    position: 'absolute',
-    top: -40,
-    right: -30,
-    width: 220,
-    height: 180,
-    borderRadius: 120,
-    backgroundColor: 'rgba(232, 201, 155, 0.12)',
-    transform: [{ rotate: '18deg' }],
-  },
   safe: { flex: 1 },
-  frame: { flexGrow: 1, alignSelf: 'center', width: '100%', paddingBottom: 10 },
+  frame: { flexGrow: 1, alignSelf: 'center', width: '100%', paddingBottom: 8 },
   topBar: {
     marginTop: 2,
-    minHeight: 34,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  backHit: { width: 36, height: 36, alignItems: 'flex-start', justifyContent: 'center' },
+  backHit: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  modality: {
+    color: '#F7F1E6',
+    fontFamily: fonts.display,
+    fontSize: 15,
+    letterSpacing: 1.6,
+  },
+  badgeWrap: { alignItems: 'center', marginTop: 2 },
   badge: {
-    minHeight: 28,
+    minHeight: 26,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: ui.champagne,
@@ -259,203 +201,172 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: 'rgba(0,0,0,0.28)',
   },
   badgeText: {
     color: ui.champagne,
     fontFamily: fonts.display,
-    fontSize: 12,
-    letterSpacing: 1.4,
+    fontSize: 11,
+    letterSpacing: 1.5,
   },
   title: {
-    marginTop: 18,
+    marginTop: 12,
     textAlign: 'center',
-    color: ui.text,
-    fontFamily: fonts.display,
-    fontSize: 34,
-    lineHeight: 38,
-    letterSpacing: 0.6,
+    color: titleGold,
+    fontFamily: fonts.displayBold,
+    fontSize: 28,
+    lineHeight: 32,
+    letterSpacing: 0.5,
   },
-  titleCompact: { marginTop: 12, fontSize: 30, lineHeight: 34 },
-  titleGold: { color: ui.champagne },
+  titleCompact: { marginTop: 10, fontSize: 25, lineHeight: 29 },
   lead: {
-    marginTop: 10,
+    marginTop: 8,
     textAlign: 'center',
-    color: ui.muted,
-    fontFamily: fonts.textLight,
+    color: '#D8D2C8',
+    fontFamily: fonts.text,
     fontSize: 14,
-    lineHeight: 21,
-    paddingHorizontal: 8,
+    lineHeight: 20,
+    paddingHorizontal: 12,
   },
-  leadCompact: { marginTop: 8, fontSize: 13, lineHeight: 19 },
-  cards: { marginTop: 18, gap: 10 },
-  cardsCompact: { marginTop: 12, gap: 8 },
+  leadCompact: { marginTop: 6, fontSize: 13, lineHeight: 18 },
+  cards: { marginTop: 12, gap: 8 },
+  cardsCompact: { marginTop: 10, gap: 8 },
   card: {
-    minHeight: 78,
+    minHeight: 80,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: cardLine,
+    borderColor: goldLine,
     backgroundColor: card,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
-  iconWell: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: cardLine,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#0B0B0B',
+  challengesCard: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    paddingBottom: 12,
   },
-  cardRule: { width: 1, alignSelf: 'stretch', backgroundColor: 'rgba(243,239,232,0.08)' },
   cardCopy: { flex: 1, paddingRight: 4 },
   cardTitle: {
-    color: ui.text,
-    fontFamily: fonts.display,
-    fontSize: 13,
-    letterSpacing: 0.8,
+    color: ui.champagne,
+    fontFamily: fonts.displayBold,
+    fontSize: 15,
+    letterSpacing: 0.7,
   },
   cardText: {
-    marginTop: 3,
-    color: ui.muted,
+    marginTop: 4,
+    color: '#E8E2D8',
     fontFamily: fonts.text,
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
   },
-  cardVisual: { width: 72, alignItems: 'flex-end', justifyContent: 'center' },
-  miniChart: { height: 32, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
-  miniBar: { width: 6, borderRadius: 3, backgroundColor: ui.champagne },
-  rankMini: { gap: 3, width: 68 },
-  rankRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  rankPlace: { width: 10, color: ui.muted, fontFamily: fonts.display, fontSize: 10 },
-  rankPlaceGold: { color: ui.champagne },
-  rankGap: { width: 9 },
-  rankBar: { height: 5, borderRadius: 999 },
-  rankBarGold: { backgroundColor: ui.champagne },
-  rankBarMute: { backgroundColor: 'rgba(243,239,232,0.22)' },
-  pillarsMini: { flexDirection: 'row', gap: 4 },
-  pillarCell: {
-    width: 22,
-    height: 22,
-    borderRadius: 6,
-    borderWidth: 1,
-    borderColor: cardLine,
-    backgroundColor: '#0B0B0B',
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
-  pillarImage: { width: 16, height: 16 },
   priceCard: {
-    marginTop: 16,
-    minHeight: 56,
+    marginTop: 10,
+    minHeight: 54,
     borderRadius: 14,
-    borderWidth: 1.5,
+    borderWidth: 1.4,
     borderColor: ui.champagne,
     paddingHorizontal: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#0A0A0A',
+    backgroundColor: 'rgba(8,8,8,0.9)',
   },
-  priceCardCompact: { marginTop: 12, minHeight: 52 },
+  priceCardCompact: { marginTop: 12, minHeight: 54 },
   priceLeft: {
-    width: 72,
-    color: ui.text,
+    width: 78,
+    color: '#F3EFE8',
     fontFamily: fonts.display,
     fontSize: 11,
-    letterSpacing: 0.6,
+    letterSpacing: 0.7,
   },
-  priceRule: { width: 1, height: 28, backgroundColor: 'rgba(232,201,155,0.35)' },
+  priceRule: { width: 1, height: 30, backgroundColor: 'rgba(232,201,155,0.45)' },
   priceValue: {
     flex: 1,
     textAlign: 'center',
     color: ui.champagne,
-    fontFamily: fonts.display,
+    fontFamily: fonts.displayBold,
     fontSize: 24,
-    letterSpacing: 0.4,
+    letterSpacing: 0.3,
   },
   priceValueCompact: { fontSize: 22 },
   priceRight: {
     width: 78,
-    textAlign: 'right',
-    color: ui.text,
+    textAlign: 'center',
+    color: '#F3EFE8',
     fontFamily: fonts.text,
     fontSize: 9,
     lineHeight: 12,
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   cta: {
-    marginTop: 12,
-    minHeight: 52,
+    marginTop: 10,
+    minHeight: 50,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
     ...goldFill,
   },
+  ctaGlow: {
+    shadowColor: '#E8A33A',
+    shadowOpacity: 0.45,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
   ctaPressed: { opacity: 0.88 },
   ctaLabel: {
-    color: ui.ink,
-    fontFamily: fonts.display,
+    color: '#141210',
+    fontFamily: fonts.displayBold,
     fontSize: 16,
-    letterSpacing: 1,
-  },
-  secureRow: {
-    marginTop: 12,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-  },
-  secureText: {
-    flexShrink: 1,
-    textAlign: 'center',
-    color: ui.muted,
-    fontFamily: fonts.text,
-    fontSize: 11,
-    lineHeight: 15,
+    letterSpacing: 1.1,
   },
   restoreHit: {
-    marginTop: 10,
+    marginTop: 8,
     alignSelf: 'center',
     paddingVertical: 6,
     paddingHorizontal: 8,
   },
   restoreLabel: {
-    color: ui.champagne,
+    color: '#F3EFE8',
     fontFamily: fonts.text,
-    fontSize: 12,
+    fontSize: 13,
     textDecorationLine: 'underline',
   },
   message: {
-    marginTop: 8,
+    marginTop: 6,
     textAlign: 'center',
     color: ui.champagne,
     fontFamily: fonts.text,
     fontSize: 12,
     lineHeight: 17,
+    paddingHorizontal: 10,
   },
-  footerSpacer: { flexGrow: 1, minHeight: 16 },
+  renewal: {
+    marginTop: 6,
+    textAlign: 'center',
+    color: '#D8D2C8',
+    fontFamily: fonts.text,
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  footerSpacer: { flexGrow: 1, minHeight: 8 },
   footer: {
-    paddingTop: 8,
-    paddingBottom: 4,
+    paddingTop: 10,
+    paddingBottom: 6,
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'center',
     alignItems: 'center',
   },
   footerItem: { flexDirection: 'row', alignItems: 'center' },
-  footerSep: { marginHorizontal: 6, color: ui.faint, fontSize: 11 },
+  footerSep: { marginHorizontal: 8, color: '#C8C2B8', fontFamily: fonts.text, fontSize: 12 },
   footerLink: {
-    color: ui.text,
+    color: '#E8E2D8',
     fontFamily: fonts.text,
-    fontSize: 11,
+    fontSize: 12,
     textDecorationLine: 'underline',
   },
 });

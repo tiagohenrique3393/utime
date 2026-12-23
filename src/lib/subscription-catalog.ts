@@ -10,7 +10,7 @@ import {
 export const PREMIUM_ANNUAL_REFERENCE = {
   id: REVENUECAT_PRODUCT_ANNUAL,
   title: 'Plano anual',
-  priceLabel: 'R$ 139,90',
+  priceLabel: 'R$ 149,90',
   cadenceLabel: 'UMA COBRANÇA POR ANO',
   currencyHint: 'BRL',
   entitlement: REVENUECAT_ENTITLEMENT,
