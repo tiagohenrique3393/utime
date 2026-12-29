@@ -21,6 +21,9 @@
 --   * ranking: só vale semana geral já gravada em circle_results/circle_closures.
 
 begin;
+-- Se o aplicativo estiver usando as tabelas de base, desiste em 8 s sem gravar nada, em vez de travar os acessos.
+set local lock_timeout = '8s';
+set local statement_timeout = '120s';
 
 do $preflight$
 begin
@@ -222,6 +225,7 @@ create table if not exists public.experience_settings (
   updated_at timestamptz not null default now(),
   constraint experience_settings_single check (singleton)
 );
+alter table public.experience_settings enable row level security;
 insert into public.experience_settings (singleton) values (true) on conflict (singleton) do nothing;
 
 create table if not exists public.user_experience (
@@ -241,6 +245,7 @@ create table if not exists public.user_experience (
     or (streak_days > 0 and streak_started_on is not null)
   )
 );
+alter table public.user_experience enable row level security;
 
 create table if not exists public.experience_events (
   id bigint generated always as identity primary key,
@@ -263,6 +268,7 @@ create table if not exists public.experience_events (
   constraint experience_events_xp check (xp > 0),
   constraint experience_events_once unique (user_id, idempotency_key)
 );
+alter table public.experience_events enable row level security;
 create index if not exists experience_events_user_date_idx
   on public.experience_events (user_id, reference_date);
 create index if not exists experience_events_user_id_idx
@@ -278,6 +284,7 @@ create table if not exists public.user_level_history (
   primary key (user_id, level),
   constraint user_level_history_level check (level between 1 and 10)
 );
+alter table public.user_level_history enable row level security;
 
 create table if not exists public.user_contract_seals (
   id bigint generated always as identity primary key,
@@ -298,6 +305,7 @@ create table if not exists public.user_contract_seals (
     or (origin = 'historical' and xp = 0 and event_id is null)
   )
 );
+alter table public.user_contract_seals enable row level security;
 create index if not exists user_contract_seals_user_idx
   on public.user_contract_seals (user_id, duration_days, ends_on desc);
 
@@ -311,6 +319,7 @@ create table if not exists public.experience_days (
   closed_at timestamptz not null,
   primary key (user_id, day)
 );
+alter table public.experience_days enable row level security;
 
 create table if not exists public.experience_presentations (
   id bigint generated always as identity primary key,
@@ -322,6 +331,7 @@ create table if not exists public.experience_presentations (
   constraint experience_presentations_kind check (kind in ('seal', 'level')),
   constraint experience_presentations_once unique (user_id, kind, ref)
 );
+alter table public.experience_presentations enable row level security;
 create index if not exists experience_presentations_pending_idx
   on public.experience_presentations (user_id) where seen_at is null;
 
@@ -333,7 +343,6 @@ begin
     'experience_settings', 'user_experience', 'experience_events', 'user_level_history',
     'user_contract_seals', 'experience_days', 'experience_presentations'
   ] loop
-    execute format('alter table public.%I enable row level security', item);
     execute format('revoke all on table public.%I from public, anon, authenticated', item);
   end loop;
 end;

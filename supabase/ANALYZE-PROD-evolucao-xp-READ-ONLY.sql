@@ -25,14 +25,13 @@ logged as (
 eligible as (
   select user_id, day, pillar, completed from logged where personalized
   union all
-  select touched.user_id, touched.day, suggestion.pillar,
-         exists (
-           select 1 from logged l
-           where l.user_id = touched.user_id and l.day = touched.day
-             and l.catalog_habit_id = suggestion.id and l.completed
-         )
+  select touched.user_id, touched.day, suggestion.pillar, finished.catalog_habit_id is not null
   from (select distinct user_id, day from logged where not personalized) touched
   cross join suggestion
+  left join (
+    select distinct user_id, day, catalog_habit_id from logged where completed and catalog_habit_id is not null
+  ) finished
+    on finished.user_id = touched.user_id and finished.day = touched.day and finished.catalog_habit_id = suggestion.id
 ),
 pillars as (
   select user_id, day, pillar, count(*) as planned, count(*) filter (where completed) as done

@@ -9,6 +9,8 @@
 -- Este arquivo não apaga tabelas de propósito.
 
 begin;
+set local lock_timeout = '8s';
+set local statement_timeout = '120s';
 
 update public.experience_settings set paused = true, updated_at = now();
 
