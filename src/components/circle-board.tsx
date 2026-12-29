@@ -173,6 +173,8 @@ function metalTone(position: number): 'gold' | 'silver' | 'bronze' {
 }
 
 // Área de toque de 44 px deslocada para fora do rosto: o centro da foto e o nome continuam abrindo o perfil.
+/** Sem `flex`, o botão encolhe até o conteúdo e deixa uma faixa vazia à direita. */
+const cardHost = { display: 'flex', flexDirection: 'column', borderRadius: 16, position: 'relative', overflow: 'hidden' } as const;
 const firstLevelHit = { left: 38, top: 31, width: 44, height: 44 };
 const sideLevelHit = { left: 28, top: 12, width: 44, height: 44 };
 
@@ -714,7 +716,7 @@ export function CircleBoard({
           {Platform.OS === 'web' ? (
             createElement(
               'div',
-              { className: 'utime-action-card', style: { borderRadius: 16, marginTop: 18, position: 'relative', overflow: 'hidden' } },
+              { className: 'utime-action-card', style: { ...cardHost, marginTop: 18 } },
               <Pressable accessibilityRole="button" accessibilityLabel="Abrir meus amigos no ranking" onPress={() => router.push('/circulo-amigos' as Href)} style={styles.friendsCardInner}>
                 <FriendsPlanetDetail />
                 <View style={styles.actionIcon}>
@@ -749,7 +751,7 @@ export function CircleBoard({
           {Platform.OS === 'web' ? (
             createElement(
               'div',
-              { className: 'utime-action-card', style: { borderRadius: 16, marginTop: 12, position: 'relative', overflow: 'hidden' } },
+              { className: 'utime-action-card', style: { ...cardHost, marginTop: 12 } },
               <Pressable accessibilityRole="button" onPress={() => router.push('/circulo-conquistas' as Href)} style={styles.historyCardInner}>
                 <View style={styles.actionIcon}>
                   <CircleMark name="trophy" size={26} color={metal.goldHot} />
