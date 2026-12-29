@@ -147,7 +147,7 @@ export function BottomNav({ variant = 'default', backgroundColor }: { variant?: 
             <NavIcon label={tab.label} selected={selected} />
             <Text
               numberOfLines={2}
-              style={[styles.label, compact && styles.labelCompact, hoje && styles.labelHoje, selected && styles.labelSelected]}>
+              style={[styles.label, compact && styles.labelCompact, hoje && width >= 380 && styles.labelHoje, selected && styles.labelSelected]}>
               {tab.label}
             </Text>
           </Pressable>

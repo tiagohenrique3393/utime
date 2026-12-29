@@ -32,14 +32,13 @@ export function DayProgress({ percent, marked = false }: { percent: number; mark
     <View>
       {marked ? (
         <View style={styles.labels}>
-          <View style={styles.meta}>
-            <Text style={styles.markTitle}>Meta do dia</Text>
-            <Text style={styles.markValue}>70%</Text>
+          <View style={styles.titles}>
+            <View style={styles.titleSpacer} />
+            <Text numberOfLines={1} style={[styles.markTitle, styles.metaTitle]}>Meta do dia</Text>
+            <Text numberOfLines={1} style={[styles.markTitle, styles.excellenceTitle]}>Excelência</Text>
           </View>
-          <View style={styles.excellence}>
-            <Text style={styles.markTitle}>Excelência</Text>
-            <Text style={styles.markValue}>100%</Text>
-          </View>
+          <Text style={[styles.markValue, styles.metaValue]}>70%</Text>
+          <Text style={[styles.markValue, styles.excellenceValue]}>100%</Text>
         </View>
       ) : null}
       <View
@@ -73,24 +72,21 @@ export function DayProgress({ percent, marked = false }: { percent: number; mark
   );
 }
 
+/** Largura do título "Meta do dia"; mantém o 70% centralizado sob ele. */
+const META_TITLE = 46;
+
 const styles = StyleSheet.create({
   labels: {
     height: 34,
     marginBottom: 8,
   },
-  meta: {
-    position: 'absolute',
-    left: '70%',
-    bottom: 0,
-    transform: [{ translateX: -28 }],
-    alignItems: 'center',
-  },
-  excellence: {
-    position: 'absolute',
-    right: 0,
-    bottom: 0,
-    alignItems: 'flex-end',
-  },
+  // O espaçador começa em 70% e só encolhe quando os dois títulos não cabem lado a lado.
+  titles: { position: 'absolute', left: 0, right: 0, bottom: 14, flexDirection: 'row' },
+  titleSpacer: { flexBasis: '70%', flexGrow: 0, flexShrink: 1, minWidth: 0 },
+  metaTitle: { flexShrink: 0, marginLeft: -28 },
+  excellenceTitle: { flexShrink: 0, marginLeft: 'auto', paddingLeft: 8 },
+  metaValue: { position: 'absolute', left: '70%', bottom: 0, width: META_TITLE, marginLeft: -28, textAlign: 'center' },
+  excellenceValue: { position: 'absolute', right: 0, bottom: 0 },
   markTitle: {
     color: ui.textChampagne,
     fontFamily: fonts.displayLight,

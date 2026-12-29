@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { HydrationDrop } from '@/components/hydration-drop';
 import { fonts, ui } from '@/constants/theme';
@@ -40,6 +40,7 @@ export function HomeActionBlock({
   completed: boolean;
   onOpenHabit?: () => void;
 }) {
+  const small = useWindowDimensions().width < 350;
   const consumed = hydration?.consumedMl ?? 0;
   const goal = hydration?.goalMl ?? null;
   const percent = goal != null ? hydrationPercent(consumed, goal) : 0;
@@ -82,12 +83,12 @@ export function HomeActionBlock({
         <Text style={styles.habitKicker}>Próximo hábito</Text>
         <View style={styles.habitBody}>
           {art ? (
-            <View style={styles.thumb}>
+            <View style={[styles.thumb, small && styles.thumbSmall]}>
               <Image source={pillarArt[art]} contentFit="cover" style={styles.thumbImage} />
               <View style={styles.thumbGlow} />
             </View>
           ) : (
-            <View style={[styles.thumb, styles.thumbEmpty]} />
+            <View style={[styles.thumb, small && styles.thumbSmall, styles.thumbEmpty]} />
           )}
           <View style={styles.habitCopy}>
             {habitPillar ? <Text style={styles.pillarName}>{pillarLabel[habitPillar]}</Text> : null}
@@ -222,6 +223,10 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(232, 201, 155, 0.55)',
     backgroundColor: '#0A0A0A',
+  },
+  thumbSmall: {
+    width: 28,
+    height: 28,
   },
   thumbEmpty: {
     backgroundColor: 'rgba(232, 201, 155, 0.08)',
