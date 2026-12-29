@@ -46,7 +46,13 @@ const tabs: { label: string; href: Href; match: (path: string) => boolean }[] = 
   {
     label: 'Perfil',
     href: '/perfil',
-    match: (path) => path === '/perfil' || path === '/nome-usuario' || path === '/configuracoes',
+    match: (path) =>
+      path === '/perfil' ||
+      path === '/nome-usuario' ||
+      path === '/configuracoes' ||
+      path === '/minha-trajetoria' ||
+      path === '/niveis' ||
+      path === '/como-ganhar-xp',
   },
 ];
 

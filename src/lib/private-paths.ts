@@ -26,6 +26,9 @@ const privatePaths = new Set([
   '/alterar-senha',
   '/perfil-publico',
   '/premium',
+  '/minha-trajetoria',
+  '/niveis',
+  '/como-ganhar-xp',
 ]);
 
 export function isPrivatePath(pathname: string) {
