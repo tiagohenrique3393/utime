@@ -1061,7 +1061,7 @@ const styles = StyleSheet.create({
   honor: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 3 },
   honorValue: { color: palette.text, fontFamily: fonts.text, fontSize: 12 },
   trophyRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  trophyRowCompact: { gap: 4, flexWrap: 'wrap', justifyContent: 'center' },
+  trophyRowCompact: { columnGap: 4, rowGap: 1, maxWidth: 52, flexWrap: 'wrap', justifyContent: 'center' },
   trophyChip: { flexDirection: 'row', alignItems: 'center', gap: 2 },
   trophyValue: { fontFamily: fonts.textMedium, fontSize: 11 },
   friendsCard: {

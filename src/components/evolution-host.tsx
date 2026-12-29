@@ -252,7 +252,7 @@ function LevelCelebration({ level, onClose, onTrajectory }: { level: PendingLeve
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: evo.page },
-  shield: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000 },
+  shield: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000, userSelect: 'none' },
   shieldDark: { backgroundColor: evo.page },
   halo: {
     position: 'absolute',
