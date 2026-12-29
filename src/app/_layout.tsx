@@ -15,6 +15,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { BootNotice } from '@/components/boot-notice';
 import { EvolutionHost } from '@/components/evolution-host';
 import { SmartCheckinHost } from '@/components/smart-checkin-host';
 import { colors } from '@/constants/theme';
@@ -104,8 +105,11 @@ export default function RootLayout() {
     }
   }, [authReady, pathname]);
 
-  if ((!loaded && !error) || !authReady) {
+  if (!loaded && !error) {
     return null;
+  }
+  if (!authReady) {
+    return <BootNotice />;
   }
 
   return (
