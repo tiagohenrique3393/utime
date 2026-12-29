@@ -4,6 +4,7 @@
  * Rodar por scripts/evolucao-xp/run-sql-tests.sh. Nunca aponta para produção.
  */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import test from 'node:test';
 
@@ -586,4 +587,54 @@ test('pacote do owner: verificar, analisar, selos históricos e reverter sem per
   JSON.parse(as(uid, 'select public.challenge_state()'));
   file('APPLY-PROD-evolucao-xp.sql');
   assert.equal(state(uid).balance, balance);
+});
+
+const diagnosisOf = (item: string) =>
+  psql(['-f', resolve(root, 'supabase/DIAGNOSE-PROD-assinatura-e-perfil-READ-ONLY.sql')])
+    .split('\n').map((line) => line.split('|')).find(([name]) => name.startsWith(item))?.[1];
+
+test('assinar pelo aplicativo grava o contrato, e o diagnóstico reconhece a versão com erro', () => {
+  const diagnosis = () => diagnosisOf('Assinar');
+  const uid = user();
+  const pillars = ['corpo', 'mente', 'espirito'];
+  const commitments = JSON.stringify(pillars.map((pillar) => ({ pillar, text: `Meta de ${pillar}`, frequency: { kind: 'daily' } })));
+  const key = randomUUID();
+  const sign = (client = key) => as(uid, `select public.challenge_sign('${client}', 7, '${commitments}', 'typed', 'Pessoa Teste', null, true)`);
+  assert.equal(diagnosis(), 'OK');
+  const id = sign();
+  assert.equal(sign(), id, 'repetir o envio não cria outro contrato');
+  denied(() => sign(randomUUID()), /Encerre o contrato ativo/);
+  assert.equal(q(`select status || duration_days || (ends_on - starts_on) from public.challenge_contracts where id = '${id}'`), 'active76');
+  assert.equal(q(`select count(*) from public.challenge_obligations where contract_id = '${id}'`), '21');
+  for (const pillar of pillars) as(uid, `select public.challenge_checkin('${id}', '${pillar}')`);
+  assert.equal(q(`select count(*) from public.challenge_checkins where contract_id = '${id}'`), '3');
+
+  psql(['-f', resolve(root, 'supabase/desafios-assinatura.sql')]);
+  assert.equal(diagnosis(), 'CORRIGIR');
+  denied(() => sign(randomUUID()), /missing FROM-clause entry for table "sign_fn"/);
+  psql(['-f', resolve(root, 'supabase/APPLY-PROD-challenge-sign-parametros-EDITOR.sql')]);
+  assert.equal(diagnosis(), 'OK');
+  assert.equal(sign(), id);
+});
+
+test('a pessoa grava o próprio perfil e não muda o plano, e o diagnóstico reconhece o gatilho fechado', () => {
+  const uid = user('free');
+  const other = user('free');
+  const photo = `${uid}/${randomUUID()}.webp`;
+  const save = (values: string, target = uid) => as(uid, `update public.profiles set ${values} where user_id = '${target}'`);
+  const profile = (target = uid) => q(`select first_name, plan, avatar_path from public.profiles where user_id = '${target}'`);
+  assert.equal(diagnosisOf('Salvar'), 'OK');
+  save(`first_name = 'Novo', plan = 'premium', avatar_path = '${photo}'`);
+  assert.equal(profile(), `Novo|free|${photo}`);
+  save("first_name = 'Invasor'", other);
+  assert.equal(profile(other), '|free|');
+  denied(() => as(uid, `select public.utime_user_has_lifetime('${uid}')`), /permission denied/);
+
+  q('alter function public.protect_profile_plan() security invoker');
+  assert.equal(diagnosisOf('Salvar'), 'CORRIGIR');
+  denied(() => save("first_name = 'Outro'"), /permission denied for function utime_user_has_lifetime/);
+  psql(['-f', resolve(root, 'supabase/APPLY-PROD-protect-profile-plan-definer-EDITOR.sql')]);
+  assert.equal(diagnosisOf('Salvar'), 'OK');
+  save("first_name = 'Outro'");
+  assert.equal(profile(), `Outro|free|${photo}`);
 });

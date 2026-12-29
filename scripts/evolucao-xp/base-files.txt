@@ -32,3 +32,5 @@ habit-completion-events
 constancy-day-lock
 delete-account
 legal-consent
+APPLY-PROD-challenge-sign-parametros-EDITOR
+APPLY-PROD-protect-profile-plan-definer-EDITOR
