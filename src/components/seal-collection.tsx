@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
@@ -7,7 +7,7 @@ import { DataRow, EvoButton, EvoCard, EvoTitle, EvolutionUnavailable, Glyph, XpG
 import { ContractSignature, FlipSeal, SealImage, pillarTitle } from '@/components/seal-view';
 import { fonts } from '@/constants/theme';
 import type { ActiveChallenge } from '@/lib/desafios-api';
-import { useEvolution, useSeals } from '@/lib/evolution';
+import { getHeldContract, subscribeEvolution, useEvolution, useSeals } from '@/lib/evolution';
 import { fullDate, sealTotals, type SealRecord } from '@/lib/evolution-data';
 import { contractXp, formatGain, formatNumber, formatXp, isSealDays, sealDays, sealName, sealTitle, type SealDays } from '@/lib/xp-rules';
 
@@ -32,6 +32,7 @@ function Trophy({ size = 24 }: { size?: number }) {
 export function ContractSealCards({ contract, onSeal, onCollection }: { contract: ActiveChallenge; onSeal: (seal: SealRecord) => void; onCollection: () => void }) {
   const { state } = useEvolution();
   const seals = useSeals();
+  const held = useSyncExternalStore(subscribeEvolution, getHeldContract, getHeldContract);
   if (!state) {
     return null;
   }
@@ -51,7 +52,7 @@ export function ContractSealCards({ contract, onSeal, onCollection }: { contract
             <Text style={styles.linkTitle}>{won ? 'CONTRATO CUMPRIDO' : 'SELO DO CONTRATO'}</Text>
             <Text style={styles.linkText}>{won ? `${sealName(days)} ×${state.sealCounts?.[days] ?? 1} · Ver meu selo` : `${sealTitle(days)} · Cumpra o contrato até o fim`}</Text>
           </View>
-          {won ? <XpGain xp={won.xp} size={17} animated /> : <Text style={styles.expected}>{`${formatXp(contractXp(days))}\nprevistos`}</Text>}
+          {won ? <XpGain xp={won.xp} size={17} animated={held === contract.id} /> : <Text style={styles.expected}>{`${formatXp(contractXp(days))}\nprevistos`}</Text>}
           <Glyph name="next" />
         </Pressable>
       ) : null}

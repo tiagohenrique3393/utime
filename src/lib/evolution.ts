@@ -40,6 +40,8 @@ let levelsTick = 0;
 const presented = new Set<number>();
 /** Exibidas e ainda não confirmadas no banco. */
 const unsent = new Set<number>();
+/** Último crédito cujo ganho já foi animado neste aparelho. `null` até a primeira leitura. */
+let animatedCredit: number | null = null;
 let holdContract: string | null = null;
 let peek: LevelId | null = null;
 
@@ -79,6 +81,7 @@ function switchOwner(userId: string | null) {
   levelsTick += 1;
   presented.clear();
   unsent.clear();
+  animatedCredit = null;
   peek = null;
   snapshot = initial;
   emit();
@@ -100,6 +103,35 @@ async function restoreSeen(userId: string) {
   } catch {
     // Sem armazenamento local, o banco continua sendo o registro do que já foi visto.
   }
+}
+
+const creditKey = (userId: string) => `utime:evolution-credit:${userId}`;
+
+/** Aparelho sem registro parte do crédito atual, para não animar um ganho antigo. */
+async function restoreAnimatedCredit(userId: string, latest: number) {
+  if (animatedCredit != null) {
+    return;
+  }
+  const stored = await AsyncStorage.getItem(creditKey(userId)).catch(() => null);
+  if (owner !== userId || animatedCredit != null) {
+    return;
+  }
+  animatedCredit = stored && Number.isFinite(Number(stored)) ? Number(stored) : latest;
+  if (stored == null) {
+    await AsyncStorage.setItem(creditKey(userId), String(latest)).catch(() => undefined);
+  }
+}
+
+export function creditIsNew(id: number) {
+  return animatedCredit != null && id > animatedCredit;
+}
+
+export function markCreditAnimated(id: number) {
+  if (!owner || !creditIsNew(id)) {
+    return;
+  }
+  animatedCredit = id;
+  void AsyncStorage.setItem(creditKey(owner), String(id)).catch(() => undefined);
 }
 
 async function flushSeen(userId: string) {
@@ -153,6 +185,7 @@ async function readRemote(userId: string, turn: number) {
     if (error ? evolutionMissing(error) : state === 'absent') {
       next = { status: 'absent', state: null };
     } else if (state && state !== 'absent') {
+      await restoreAnimatedCredit(userId, state.lastCredit?.id ?? 0);
       next = { status: 'ready', state: withoutPresented(state) };
     } else {
       next = snapshot.state ? snapshot : { status: 'error', state: null };

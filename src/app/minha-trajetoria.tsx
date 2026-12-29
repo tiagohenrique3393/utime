@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
@@ -22,7 +22,7 @@ import { LevelBadge } from '@/components/level-badge';
 import { LevelChart } from '@/components/level-chart';
 import { ProfilePlanet } from '@/components/profile-planet';
 import { fonts } from '@/constants/theme';
-import { HISTORY_PAGE, loadEvolutionHistory, refreshEvolution, useEvolution } from '@/lib/evolution';
+import { HISTORY_PAGE, creditIsNew, loadEvolutionHistory, markCreditAnimated, refreshEvolution, useEvolution } from '@/lib/evolution';
 import {
   creditDetail,
   creditTitle,
@@ -57,6 +57,12 @@ export default function TrajectoryScreen() {
   );
 }
 
+function LastGain({ id, xp }: { id: number; xp: number }) {
+  const [fresh] = useState(() => creditIsNew(id));
+  useEffect(() => markCreditAnimated(id), [id]);
+  return <XpGain xp={xp} size={18} animated={fresh} />;
+}
+
 function Trajectory({ state }: { state: EvolutionState }) {
   const [selected, setSelected] = useState<LevelRecord | null>(null);
   const progress = levelProgress(state.balance, state.level);
@@ -88,7 +94,7 @@ function Trajectory({ state }: { state: EvolutionState }) {
               <Text style={styles.lastLabel}>Último crédito confirmado</Text>
               <Text style={styles.lastOrigin}>{`${relativeDate(state.lastCredit.referenceDate, state.today)} · ${creditTitle(state.lastCredit.category, state.lastCredit.metadata.days)}`}</Text>
             </View>
-            <XpGain xp={state.lastCredit.xp} size={18} animated />
+            <LastGain key={state.lastCredit.id} id={state.lastCredit.id} xp={state.lastCredit.xp} />
           </View>
         ) : null}
       </EvoCard>
