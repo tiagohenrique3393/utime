@@ -130,7 +130,7 @@ export function SealCollection({ onType, onHistory }: { onType: (days: SealDays)
       <EvoTitle title="CONTRATOS CONCLUÍDOS" subtitle="Seu histórico de conquistas" />
       <View style={styles.total}>
         <Trophy size={24} />
-        <Text style={[styles.totalCount, styles.flex]}>{`${formatNumber(amount)} ${amount === 1 ? 'CONTRATO' : 'CONTRATOS'}`}</Text>
+        <Text style={[styles.flex, styles.totalCount]}>{`${formatNumber(amount)} ${amount === 1 ? 'CONTRATO' : 'CONTRATOS'}`}</Text>
         <Text style={styles.totalXp}>{xp > 0 ? `${formatXp(xp)} recebidos` : 'Nenhum XP recebido ainda'}</Text>
       </View>
       {totals.map((item) => (

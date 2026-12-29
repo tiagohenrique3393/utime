@@ -124,7 +124,7 @@ export function ProfilePhoto({ initial, size = 156 }: { initial: string; size?: 
           ) : (
             <Text style={[styles.initial, { fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.38) }]}>{initial}</Text>
           )}
-          <View style={[styles.camera, { bottom: Math.round(size * 0.06) }, level ? { left: Math.round(size * 0.06) } : { right: Math.round(size * 0.06) }]}>
+          <View style={[styles.camera, level ? { left: Math.round(size * 0.14), bottom: Math.round(size * 0.1) } : { right: Math.round(size * 0.06), bottom: Math.round(size * 0.06) }]}>
             <CameraMark />
           </View>
         </Pressable>

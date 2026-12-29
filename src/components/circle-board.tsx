@@ -420,7 +420,9 @@ export function CircleBoard({
   const { first, second, third } = podiumSlots(entries);
   const rows = visibleRanking(entries, limit, userId);
   const shownPodium = [second, first, third].filter(Boolean).length;
-  const frames = podiumCardWidths(useWindowDimensions().width, Math.max(1, shownPodium || 1) as 1 | 2 | 3);
+  const viewport = useWindowDimensions().width;
+  // No celular os lugares vazios também ocupam largura; sem contá-los, o 2º lugar sai da tela.
+  const frames = podiumCardWidths(viewport, viewport < 600 && shownPodium > 0 ? 3 : (Math.max(1, shownPodium) as 1 | 2 | 3));
   const levelOf = usePublicLevels(entries.map((entry) => entry.userId));
   const confirmedFriends = faces.filter((face) => face.relation === 'friend').length;
   const mine = entries.find((entry) => entry.userId === userId) ?? null;
