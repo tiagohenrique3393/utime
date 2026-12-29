@@ -37,6 +37,9 @@ function otherModalOpen() {
   return modalGateOpen() || (Platform.OS === 'web' && typeof document !== 'undefined' && document.querySelector('[aria-modal="true"]') != null);
 }
 
+/** O segundo toque de um toque duplo não pode atravessar para a tela ou para o quadro seguinte. */
+const SHIELD_MS = 320;
+
 export function EvolutionHost() {
   const userId = useSessionUserId();
   useEffect(() => startEvolution(), []);
@@ -50,6 +53,7 @@ function EvolutionStage() {
   const peek = useSyncExternalStore(subscribeEvolution, getLevelPeek, getLevelPeek);
   const [show, setShow] = useState<Show | null>(null);
   const [chained, setChained] = useState(false);
+  const [shield, setShield] = useState<'dark' | 'clear' | null>(null);
   const allowed = isPrivatePath(pathname) && pathname !== '/boas-vindas' && pathname !== '/alterar-senha';
   const seal = state?.pending.seals[0] ?? null;
   const level = state?.pending.level ?? null;
@@ -75,12 +79,21 @@ function EvolutionStage() {
         void markPresented(level.ids);
       }
     };
-    timer = setTimeout(attempt, chained ? 60 : 450);
+    timer = setTimeout(attempt, chained ? SHIELD_MS : 450);
     return () => clearTimeout(timer);
   }, [allowed, chained, level, seal, show, state, waiting]);
 
+  useEffect(() => {
+    if (!shield) {
+      return;
+    }
+    const timer = setTimeout(() => setShield(null), SHIELD_MS + 80);
+    return () => clearTimeout(timer);
+  }, [shield]);
+
   const close = () => {
     setChained(true);
+    setShield(show?.kind === 'seal' && show.next ? 'dark' : 'clear');
     setShow(null);
   };
   if (show?.kind === 'seal') {
@@ -110,6 +123,9 @@ function EvolutionStage() {
         }}
       />
     );
+  }
+  if (shield) {
+    return <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.shield, shield === 'dark' && styles.shieldDark]} />;
   }
   return peek ? (
     <EvoDialog onClose={() => openLevelPeek(null)}>
@@ -236,6 +252,8 @@ function LevelCelebration({ level, onClose, onTrajectory }: { level: PendingLeve
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: evo.page },
+  shield: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1000 },
+  shieldDark: { backgroundColor: evo.page },
   halo: {
     position: 'absolute',
     top: 0,
