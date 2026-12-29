@@ -25,8 +25,8 @@ import { useRequireSession } from '@/lib/require-session';
 import { getSessionUserId } from '@/lib/session-user';
 import type { SealDays } from '@/lib/xp-rules';
 
-/** Tempo do quadro cumprido antes da comemoração. */
-const FULFILLED_HOLD = 750;
+/** Com os 450 ms de espera do anfitrião da comemoração, o quadro cumprido fica visível por cerca de 0,8 s. */
+const FULFILLED_HOLD = 350;
 
 const blank: ChallengeSnapshot = {
   plan: 'unavailable',
@@ -102,9 +102,7 @@ export default function DesafiosScreen() {
       const board = closed.contract ?? { ...before, status: 'concluded' as const };
       const obligations = board.obligations.length > 0 ? board.obligations : before.obligations;
       setFulfilled({ ...board, obligations, checkins: fulfilledCheckins(obligations, before.checkins) });
-      setTimeout(() => {
-        void refreshEvolution().finally(() => holdContractCelebration(null));
-      }, FULFILLED_HOLD);
+      void Promise.allSettled([refreshEvolution(), new Promise((done) => setTimeout(done, FULFILLED_HOLD))]).then(() => holdContractCelebration(null));
     } else if (next.active) {
       setFulfilled(null);
     }
