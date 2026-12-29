@@ -1,5 +1,5 @@
 import type { CircleEntry } from '@/lib/circle-api';
-import { ordinalPlace, podiumCardWidths, podiumColumnWidth, podiumSlots, rankingSections, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
+import { PODIUM_OVERLAP, ordinalPlace, podiumCardWidths, podiumColumnWidth, podiumNameSize, podiumSlots, rankingSections, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
 import { periods } from '@/lib/tasks';
 import { todayKey } from '@/lib/habit-day';
 import { suggestedHabits } from '@/lib/suggested-habits';
@@ -211,7 +211,7 @@ for (const viewport of [320, 375, 390, 430, 768, 1024, 1280, 1440]) {
   }
   for (const count of [1, 2, 3] as const) {
     const widths = podiumCardWidths(viewport, count);
-    const used = widths.first + widths.side * (count - 1) + 8 * (count - 1);
+    const used = widths.first + (widths.side - PODIUM_OVERLAP) * (count - 1);
     if (used > column || widths.first > 220) {
       throw new Error(`pódio em ${viewport} com ${count}: ${used} de ${column}, primeiro ${widths.first}`);
     }
@@ -223,6 +223,10 @@ for (const viewport of [320, 375, 390, 430, 768, 1024, 1280, 1440]) {
     }
   }
 }
+
+assertEqual(podiumNameSize('Rafael Monteiro', 90, 12), 12);
+assertEqual(podiumNameSize('Maria Eduarda Vasconcelos', 77, 12) < 12, true);
+assertEqual(podiumNameSize('Bartholomeusmagnusson', 60, 12), 8.5);
 
 const secondPlace = [place(1, 'lider'), place(2, 'eu', 1), place(3, 'terceiro')];
 assertEqual(podiumSlots(secondPlace).second?.userId, 'eu');

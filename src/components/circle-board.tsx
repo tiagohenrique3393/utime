@@ -21,8 +21,8 @@ import { fonts } from '@/constants/theme';
 import { BONUS_CAP, DAY_CAP, essentialPoints, essentialSlots, formatCirclePoints, honorLabel, periodLabel, requirementMessage, type CirclePeriod } from '@/lib/circle';
 import type { CircleEntry, CirclePerson, CircleState } from '@/lib/circle-api';
 import type { LevelId } from '@/lib/xp-rules';
-import { ordinalPlace, podiumCardWidths, podiumSlots, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
-import { usePublicLevels } from '@/lib/evolution';
+import { PODIUM_OVERLAP, ordinalPlace, podiumCardWidths, podiumNameSize, podiumSlots, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
+import { useEvolution, usePublicLevels } from '@/lib/evolution';
 import {
   boardEvolution,
   evolutionRelationHint,
@@ -131,6 +131,9 @@ const motionCss = `
 }
 `;
 
+// O botão só ocupa a pílula inteira se o contêiner também for flexível.
+const segmentHost = { display: 'flex', flex: 1, minWidth: 0, boxSizing: 'border-box', borderRadius: 10 } as const;
+
 function PlaceTrophies({ firsts, seconds, thirds, compact }: { firsts: number; seconds: number; thirds: number; compact?: boolean }) {
   if (firsts <= 0 && seconds <= 0 && thirds <= 0) {
     return null;
@@ -169,6 +172,15 @@ function metalTone(position: number): 'gold' | 'silver' | 'bronze' {
   return 'bronze';
 }
 
+// Área de toque de 44 px deslocada para fora do rosto: o centro da foto e o nome continuam abrindo o perfil.
+const firstLevelHit = { left: 38, top: 31, width: 44, height: 44 };
+const sideLevelHit = { left: 28, top: 12, width: 44, height: 44 };
+
+/** Na lista, a área da insígnia ocupa o espaço entre a foto e o nome, sem entrar em nenhum dos dois. */
+function listLevelHit(viewport: number) {
+  return { left: 17, top: -8, width: viewport >= 390 ? 44 : viewport >= 375 ? 34 : 32, height: 44 };
+}
+
 function podiumClass(tone: 'gold' | 'silver' | 'bronze') {
   if (tone === 'gold') {
     return 'utime-podium-gold';
@@ -198,9 +210,10 @@ function PodiumHit({ entry, style, children }: { entry: CircleEntry; style: Styl
   );
 }
 
-function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry; featured: boolean; kind: CirclePeriod; uri: string | null; level: LevelId | null }) {
+function PodiumCard({ entry, featured, kind, uri, level, width, side }: { entry: CircleEntry; featured: boolean; kind: CirclePeriod; uri: string | null; level: LevelId | null; width: number; side?: 'left' | 'right' }) {
   const tone = metalTone(entry.position);
   const toneColor = tone === 'gold' ? metal.goldHot : tone === 'silver' ? metal.silver : metal.bronze;
+  const nameSize = podiumNameSize(entry.name, width - (featured ? 20 : 14 + PODIUM_OVERLAP), featured ? 13 : 12);
   const body = (
     <>
       {entry.position === 1 ? (
@@ -224,11 +237,11 @@ function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry;
           </View>
           <View style={styles.avatarLift}>
             <CircleAvatar size={featured ? 68 : 48} glow={entry.position === 1} uri={uri} />
-            <PhotoLevel level={level} photo={featured ? 68 : 48} scale={0.46} person={entry.name} />
+            <PhotoLevel level={level} photo={featured ? 68 : 48} scale={0.46} person={entry.name} hit={featured ? firstLevelHit : sideLevelHit} />
           </View>
         </View>
       </View>
-      <Text accessibilityLabel={entry.name} ellipsizeMode="tail" numberOfLines={2} style={[styles.podiumName, featured && styles.podiumNameFirst]}>
+      <Text accessibilityLabel={entry.name} ellipsizeMode="tail" numberOfLines={2} style={[styles.podiumName, featured && styles.podiumNameFirst, { fontSize: nameSize, lineHeight: Math.round(nameSize * 1.25) }]}>
         {entry.name}
       </Text>
       <Text
@@ -273,8 +286,10 @@ function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry;
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          paddingLeft: 8,
-          paddingRight: 8,
+          boxSizing: 'border-box',
+          // A borda interna do cartão lateral fica sob o primeiro lugar: o conteúdo se centraliza na parte visível.
+          paddingLeft: featured ? 8 : side === 'right' ? 6 + PODIUM_OVERLAP : 6,
+          paddingRight: featured ? 8 : side === 'left' ? 6 + PODIUM_OVERLAP : 6,
           paddingTop: featured ? 16 : 12,
           paddingBottom: featured ? 20 : 14,
         },
@@ -287,6 +302,8 @@ function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry;
       style={[
         styles.podium,
         featured && styles.podiumFirst,
+        side === 'left' && { paddingLeft: 6, paddingRight: 6 + PODIUM_OVERLAP },
+        side === 'right' && { paddingLeft: 6 + PODIUM_OVERLAP, paddingRight: 6 },
         tone === 'silver' && styles.podiumSilver,
         tone === 'bronze' && styles.podiumBronze,
         tone === 'gold' && styles.podiumGoldNative,
@@ -299,7 +316,7 @@ function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry;
 function EmptyPodiumSlot({ place, width }: { place: 2 | 3; width: number }) {
   const tone = place === 2 ? metal.silver : metal.bronze;
   return (
-    <View style={[styles.podiumHit, { width }]}>
+    <View style={[styles.podiumHit, place === 2 ? styles.podiumLeft : styles.podiumRight, { width }]}>
       <View style={[styles.podium, styles.podiumEmpty, { borderColor: `${tone}66` }]}>
         <Text style={[styles.podiumPlace, { color: `${tone}99` }]}>{ordinalPlace(place)}</Text>
         <View style={[styles.emptyAvatar, { borderColor: `${tone}55` }]} />
@@ -323,19 +340,20 @@ function StatusStrip({
   reduced: boolean;
 }) {
   const tone = delta.kind === 'up' ? metal.up : delta.kind === 'down' ? metal.down : palette.muted;
+  const narrow = useWindowDimensions().width < 360;
   const showRelation = delta.kind === 'up' || delta.kind === 'down' || delta.kind === 'same';
   const content = (
     <View style={styles.statusStrip}>
-      <View style={styles.statusZone}>
+      <View style={[styles.statusZone, narrow && styles.statusZoneNarrow]}>
         <CircleMark name={podiumNow ? 'crown' : 'star'} size={14} color={metal.goldHot} />
         <Text style={styles.statusRank}>{`VOCÊ ESTÁ EM ${ordinalPlace(position)}`}</Text>
       </View>
       <View style={styles.statusDivider} />
-      <View style={[styles.statusZone, styles.statusZoneCenter]}>
+      <View style={[styles.statusZone, styles.statusZoneCenter, narrow && styles.statusZoneNarrow]}>
         <Text style={[styles.statusDelta, { color: tone }]}>{delta.label}</Text>
       </View>
       <View style={styles.statusDivider} />
-      <View style={[styles.statusZone, styles.statusZoneRight]}>
+      <View style={[styles.statusZone, styles.statusZoneRight, narrow && styles.statusZoneNarrow]}>
         {showRelation ? <Text style={styles.statusHint}>{evolutionRelationHint(kind)}</Text> : <Text style={styles.statusHint}>—</Text>}
       </View>
     </View>
@@ -421,8 +439,10 @@ export function CircleBoard({
   const rows = visibleRanking(entries, limit, userId);
   const shownPodium = [second, first, third].filter(Boolean).length;
   const viewport = useWindowDimensions().width;
-  // No celular os lugares vazios também ocupam largura; sem contá-los, o 2º lugar sai da tela.
-  const frames = podiumCardWidths(viewport, viewport < 600 && shownPodium > 0 ? 3 : (Math.max(1, shownPodium) as 1 | 2 | 3));
+  // Os lugares vazios também ocupam largura: a conta é sempre de três cartões.
+  const frames = podiumCardWidths(viewport, 3);
+  const hasLevels = useEvolution().state !== null;
+  const levelHit = listLevelHit(viewport);
   const levelOf = usePublicLevels(entries.map((entry) => entry.userId));
   const confirmedFriends = faces.filter((face) => face.relation === 'friend').length;
   const mine = entries.find((entry) => entry.userId === userId) ?? null;
@@ -434,7 +454,7 @@ export function CircleBoard({
     });
   });
 
-  const sideWidth = frames.side || Math.max(110, Math.round(frames.first * 0.78));
+  const sideWidth = frames.side;
   const showEmptySecond = !second && (first || third);
   const showEmptyThird = !third && first;
 
@@ -444,20 +464,20 @@ export function CircleBoard({
       <OrbitalPlatform reduced={reduced} />
       <View style={styles.podiumRow}>
         {second ? (
-          <PodiumHit entry={second} style={[styles.podiumHit, { width: sideWidth }]}>
-            <PodiumCard entry={second} featured={false} kind={kind} uri={photoFor(second.userId, second.avatarPath)} level={levelOf(second.userId)} />
+          <PodiumHit entry={second} style={[styles.podiumHit, styles.podiumLeft, { width: sideWidth }]}>
+            <PodiumCard entry={second} featured={false} kind={kind} uri={photoFor(second.userId, second.avatarPath)} level={levelOf(second.userId)} width={sideWidth} side="left" />
           </PodiumHit>
         ) : showEmptySecond ? (
           <EmptyPodiumSlot place={2} width={sideWidth} />
         ) : null}
         {first ? (
           <PodiumHit entry={first} style={[styles.podiumHit, styles.podiumHitFirst, { width: frames.first }]}>
-            <PodiumCard entry={first} featured kind={kind} uri={photoFor(first.userId, first.avatarPath)} level={levelOf(first.userId)} />
+            <PodiumCard entry={first} featured kind={kind} uri={photoFor(first.userId, first.avatarPath)} level={levelOf(first.userId)} width={frames.first} />
           </PodiumHit>
         ) : null}
         {third ? (
-          <PodiumHit entry={third} style={[styles.podiumHit, { width: sideWidth }]}>
-            <PodiumCard entry={third} featured={false} kind={kind} uri={photoFor(third.userId, third.avatarPath)} level={levelOf(third.userId)} />
+          <PodiumHit entry={third} style={[styles.podiumHit, styles.podiumRight, { width: sideWidth }]}>
+            <PodiumCard entry={third} featured={false} kind={kind} uri={photoFor(third.userId, third.avatarPath)} level={levelOf(third.userId)} width={sideWidth} side="right" />
           </PodiumHit>
         ) : showEmptyThird ? (
           <EmptyPodiumSlot place={3} width={sideWidth} />
@@ -566,7 +586,7 @@ export function CircleBoard({
                 </Pressable>
               );
               if (useCssGlow) {
-                return createElement('div', { key: item.id, className: 'utime-seg-on', style: { flex: 1, borderRadius: 10 } }, segment);
+                return createElement('div', { key: item.id, className: 'utime-seg-on', style: segmentHost }, segment);
               }
               return segment;
             })}
@@ -605,7 +625,7 @@ export function CircleBoard({
                   </Pressable>
                 );
                 if (useCssGlow) {
-                  return createElement('div', { key: id, className: 'utime-seg-on', style: { flex: 1, borderRadius: 10 } }, tab);
+                  return createElement('div', { key: id, className: 'utime-seg-on', style: segmentHost }, tab);
                 }
                 return tab;
               })}
@@ -633,9 +653,9 @@ export function CircleBoard({
           {rows.length > 0 ? (
             <View style={styles.table}>
               <View style={styles.tableHead}>
-                <Text style={[styles.headText, styles.colPlace]}>POSIÇÃO</Text>
+                <Text style={[styles.headText, styles.colPlace, hasLevels && styles.colPlaceTight]}>POSIÇÃO</Text>
                 <Text style={[styles.headText, styles.colUser]}>USUÁRIO</Text>
-                <Text style={[styles.headText, styles.colScore]}>PONTOS</Text>
+                <Text style={[styles.headText, styles.colScore, hasLevels && styles.colScoreTight]}>PONTOS</Text>
                 <Text style={[styles.headText, styles.colHonor]}>PÓDIO</Text>
               </View>
               {rows.map((entry) => {
@@ -643,26 +663,26 @@ export function CircleBoard({
                 const useCssSelf = Platform.OS === 'web' && self;
                 const row = (
                   <View key={entry.userId} style={[styles.tableRow, self && !useCssSelf && styles.tableSelf, useCssSelf && styles.tableSelfHost]}>
-                    <View style={[styles.placeCell, styles.colPlace]}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Abrir perfil de ${entry.name}`}
+                      onPress={() => router.push(`/perfil-publico?id=${entry.userId}` as Href)}
+                      style={[styles.rowHit, { right: (hasLevels ? 62 : 72) + 52 }]}
+                    />
+                    <View style={[styles.placeCell, styles.colPlace, hasLevels && styles.colPlaceTight]}>
                       {entry.position === 1 ? <CircleMark name="crown" size={13} color={metal.goldHot} /> : null}
                       <Text style={[styles.place, self && styles.placeSelf]}>{ordinalPlace(entry.position)}</Text>
                     </View>
-                    <View style={styles.colUser}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Abrir perfil de ${entry.name}`}
-                        onPress={() => router.push(`/perfil-publico?id=${entry.userId}` as Href)}
-                        style={styles.user}>
+                    <View style={[styles.user, styles.colUser, hasLevels && { gap: levelHit.left + levelHit.width - 28 }]}>
+                      <View>
                         <CircleAvatar size={28} glow={self} uri={photoFor(entry.userId, entry.avatarPath)} />
-                        <Text numberOfLines={1} style={[styles.userName, self && styles.userNameSelf]}>
-                          {entry.name}
-                        </Text>
-                      </Pressable>
-                      <View pointerEvents="box-none" style={styles.rowLevel}>
-                        <PhotoLevel level={levelOf(entry.userId)} photo={28} scale={0.55} person={entry.name} />
+                        <PhotoLevel level={levelOf(entry.userId)} photo={28} scale={0.55} person={entry.name} hit={levelHit} />
                       </View>
+                      <Text numberOfLines={1} style={[styles.userName, self && styles.userNameSelf]}>
+                        {entry.name}
+                      </Text>
                     </View>
-                    <Text style={[styles.points, styles.colScore, self && styles.pointsSelf]}>{`${formatCirclePoints(entry.score)} PTS`}</Text>
+                    <Text style={[styles.points, styles.colScore, hasLevels && styles.colScoreTight, self && styles.pointsSelf]}>{`${formatCirclePoints(entry.score)} PTS`}</Text>
                     <View style={[styles.honor, styles.colHonor]}>
                       {entry.firsts > 0 || entry.seconds > 0 || entry.thirds > 0 ? (
                         <PlaceTrophies firsts={entry.firsts} seconds={entry.seconds} thirds={entry.thirds} compact />
@@ -880,7 +900,9 @@ const styles = StyleSheet.create({
   historyLink: { marginTop: 14, minHeight: 36, justifyContent: 'center' },
   historyLabel: { color: palette.textChampagne, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1 },
   orbitalStage: { marginTop: 12, marginBottom: 2, position: 'relative', paddingBottom: 44, paddingTop: 4 },
-  podiumRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 8, zIndex: 2 },
+  podiumRow: { width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', zIndex: 2 },
+  podiumLeft: { marginRight: -PODIUM_OVERLAP },
+  podiumRight: { marginLeft: -PODIUM_OVERLAP },
   podiumHit: { flexShrink: 0, zIndex: 2 },
   podiumHitFirst: { zIndex: 3, transform: [{ translateY: -10 }] },
   podium: {
@@ -985,6 +1007,7 @@ const styles = StyleSheet.create({
   statusZone: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, flexShrink: 1 },
   statusZoneCenter: { flex: 1, justifyContent: 'center', minWidth: 88 },
   statusZoneRight: { flex: 1.15, justifyContent: 'flex-end', minWidth: 0 },
+  statusZoneNarrow: { minWidth: 0, paddingHorizontal: 4, gap: 4 },
   statusRank: { color: metal.goldHot, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.5 },
   statusDivider: {
     width: StyleSheet.hairlineWidth * 2,
@@ -1018,15 +1041,17 @@ const styles = StyleSheet.create({
     experimental_backgroundImage: 'linear-gradient(90deg, rgba(232,200,142,0.16) 0%, rgba(20,16,10,0.5) 50%, rgba(232,200,142,0.1) 100%)',
   },
   colPlace: { width: 54 },
-  colUser: { flex: 1 },
+  colPlaceTight: { width: 50 },
+  colUser: { flex: 1, minWidth: 0, pointerEvents: 'none' },
   colScore: { width: 72, textAlign: 'right' },
+  colScoreTight: { width: 62 },
   colHonor: { width: 52, alignItems: 'center', textAlign: 'center' },
-  placeCell: { alignItems: 'center', justifyContent: 'center' },
+  placeCell: { alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' },
+  rowHit: { position: 'absolute', top: 0, bottom: 0, left: 0 },
   place: { color: palette.text, fontFamily: fonts.display, fontSize: 16 },
   placeSelf: { color: metal.goldHot },
   user: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   podiumThrough: { width: '100%', pointerEvents: 'none' },
-  rowLevel: { position: 'absolute', top: 0, left: 0, width: 28, height: 28 },
   userName: { flex: 1, color: palette.text, fontFamily: fonts.text, fontSize: 13 },
   userNameSelf: { color: metal.goldHot, fontFamily: fonts.textMedium },
   points: { color: palette.text, fontFamily: fonts.display, fontSize: 13 },

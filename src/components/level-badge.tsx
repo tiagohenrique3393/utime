@@ -177,20 +177,37 @@ export function LevelBadge({ level, size, caption, glow = false, orbit = false, 
 }
 
 /** Insígnia presa ao canto inferior direito de uma foto circular. O toque mostra só nível, nome e arte. */
-export function PhotoLevel({ level, photo, scale, person }: { level: LevelId | null; photo: number; scale: number; person: string }) {
+export function PhotoLevel({
+  level,
+  photo,
+  scale,
+  person,
+  hit,
+}: {
+  level: LevelId | null;
+  photo: number;
+  scale: number;
+  person: string;
+  /** Área de toque em relação à foto. O `hitSlop` não tem efeito na web, por isso o botão tem o tamanho real. */
+  hit?: { left: number; top: number; width: number; height: number };
+}) {
   if (!level) {
     return null;
   }
   const size = Math.max(18, Math.round(photo * scale));
-  const shift = photo * 0.146 - size * 0.42;
+  const corner = photo - size - (photo * 0.146 - size * 0.42);
+  const area = hit ?? { left: corner, top: corner, width: size, height: size };
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${levelLabel(level)}, de ${person}`}
-      hitSlop={size >= 30 ? 7 : { top: 2, left: 2, right: 10, bottom: 12 }}
       onPress={() => openLevelPeek(level)}
-      style={[styles.photoLevel, { width: size, height: size, borderRadius: size / 2, left: photo - size - shift, top: photo - size - shift }]}>
-      <LevelBadge level={level} size={size - 2} decorative />
+      style={[styles.photoHit, area]}>
+      <View style={[styles.photoLevel, { width: size, height: size, borderRadius: size / 2, left: corner - area.left, top: corner - area.top }]}>
+        <View style={styles.photoArt}>
+          <LevelBadge level={level} size={size - 2} decorative />
+        </View>
+      </View>
     </Pressable>
   );
 }
@@ -207,14 +224,16 @@ const styles = StyleSheet.create({
   captionCenter: { alignItems: 'center' },
   number: { color: evo.gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 1.4 },
   name: { color: evo.text, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.6 },
+  photoHit: { position: 'absolute', zIndex: 2, pointerEvents: 'auto' },
   photoLevel: {
     position: 'absolute',
-    pointerEvents: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#080808',
     borderWidth: 1,
     borderColor: '#080808',
   },
+  /** A arte é quadrada: sem isto, o canto dela cobriria o centro da foto pequena. */
+  photoArt: { pointerEvents: 'none' },
   pressed: { opacity: 0.8 },
 });

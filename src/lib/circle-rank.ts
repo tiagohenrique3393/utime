@@ -28,14 +28,22 @@ export function podiumColumnWidth(viewport: number) {
   return Math.min(460, Math.max(0, viewport - pad * 2));
 }
 
+/** Quanto cada cartão lateral entra por baixo do primeiro lugar. */
+export const PODIUM_OVERLAP = 10;
+
+/** Nome longo diminui até caber a maior palavra inteira na largura livre do cartão. */
+export function podiumNameSize(name: string, room: number, base: number) {
+  const longest = Math.max(1, ...name.trim().split(/\s+/).map((word) => word.length));
+  return Math.max(8.5, Math.min(base, Math.floor((room / (longest * 0.79)) * 2) / 2));
+}
+
 export function podiumCardWidths(viewport: number, count: 1 | 2 | 3) {
   const column = podiumColumnWidth(viewport);
-  const gap = 8;
   if (count === 1) {
     const width = Math.min(220, Math.max(148, Math.round(column * 0.72)));
     return { first: Math.min(width, column), side: 0 };
   }
-  const usable = Math.max(0, column - gap * (count - 1));
+  const usable = column + PODIUM_OVERLAP * (count - 1);
   const firstWeight = 1.18;
   const total = firstWeight + (count - 1);
   const first = Math.min(220, Math.round((usable * firstWeight) / total));
