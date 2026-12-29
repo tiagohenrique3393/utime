@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Testes de execução real do pacote de XP num Postgres LOCAL.
+# Uso: PGHOST=/tmp/pg PGPORT=55432 PGUSER=postgres scripts/evolucao-xp/run-sql-tests.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+scripts/evolucao-xp/load-base.sh utime_base
+npx tsx --test scripts/evolucao-xp/sql.test.ts

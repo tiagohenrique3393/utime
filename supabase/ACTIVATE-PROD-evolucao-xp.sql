@@ -1,0 +1,14 @@
+-- UTime: ATIVAÇÃO do sistema de evolução. NÃO execute sem autorização explícita do owner (SIM).
+-- Pré-requisito: APPLY + VERIFY-AFTER sem FAIL.
+--
+-- A data precisa ser hoje ou futura. Prefira uma SEGUNDA-FEIRA: a semana do
+-- ranking só gera bônus se começar na data de ativação ou depois dela.
+-- Depois que a data chega, ela não pode mais ser trocada por esta função.
+--
+-- 1) Troque AAAA-MM-DD e remova os dois traços da linha abaixo:
+-- select public.experience_activate(date 'AAAA-MM-DD');
+--
+-- 2) Agende o fechamento automático com PREPARE-PROD-evolucao-xp-cron-DRAFT.sql.
+--
+-- 3) Conferência (somente leitura):
+select activated_on, paused from public.experience_settings;
