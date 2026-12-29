@@ -366,6 +366,21 @@ export function allObligationsMet(input: {
   );
 }
 
+/**
+ * O servidor não devolve os registros de um contrato encerrado. Como ele só conclui com tudo cumprido,
+ * as janelas em que todos os dias eram exigidos contam como feitas; nas demais vale o último registro lido.
+ */
+export function fulfilledCheckins(obligations: readonly ChallengeObligation[], known: readonly ChallengeCheckin[]): ChallengeCheckin[] {
+  const all = new Map(known.map((item) => [`${item.pillar}:${item.date}`, item]));
+  for (const item of obligations) {
+    const dates = datesBetween(item.windowStart, item.windowEnd);
+    if (dates.length === item.requiredCount) {
+      dates.forEach((date) => all.set(`${item.pillar}:${date}`, { pillar: item.pillar, date }));
+    }
+  }
+  return [...all.values()];
+}
+
 export function pillarTodayStatus(input: {
   status: ChallengeStatus;
   obligations: readonly ChallengeObligation[];

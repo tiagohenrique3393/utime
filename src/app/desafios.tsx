@@ -15,7 +15,7 @@ import {
   type ActiveChallenge,
   type ChallengeSnapshot,
 } from '@/lib/desafios-api';
-import { emptyCommitments, isChallengeDuration, type ChallengeDraft, type ChallengePillar, type SignatureStroke } from '@/lib/desafios';
+import { emptyCommitments, fulfilledCheckins, isChallengeDuration, type ChallengeDraft, type ChallengePillar, type SignatureStroke } from '@/lib/desafios';
 import { useAccountPlan } from '@/lib/account-plan';
 import { getEvolution, holdContractCelebration, onAppReturn, onBrasiliaMidnight, refreshEvolution, subscribeEvolution } from '@/lib/evolution';
 import type { SealRecord } from '@/lib/evolution-data';
@@ -99,7 +99,9 @@ export default function DesafiosScreen() {
       // Etapa 1: o quadro cumprido aparece antes; selo e XP já gravados liberam a comemoração.
       holdContractCelebration(before.id);
       const closed = await loadChallengeContract(before.id);
-      setFulfilled(closed.contract ?? { ...before, status: 'concluded' });
+      const board = closed.contract ?? { ...before, status: 'concluded' as const };
+      const obligations = board.obligations.length > 0 ? board.obligations : before.obligations;
+      setFulfilled({ ...board, obligations, checkins: fulfilledCheckins(obligations, before.checkins) });
       setTimeout(() => {
         void refreshEvolution().finally(() => holdContractCelebration(null));
       }, FULFILLED_HOLD);

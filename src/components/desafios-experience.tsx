@@ -424,6 +424,12 @@ export function DesafiosExperience({
   const [strokes, setStrokes] = useState<SignatureStroke[]>([]);
   const [accepted, setAccepted] = useState(false);
   const [detail, setDetail] = useState<ChallengePillar | null>(null);
+  // Aberto antes de cumprir tudo, o quadro sai da frente assim que a última obrigação é confirmada.
+  const [detailAfterDone, setDetailAfterDone] = useState(false);
+  const openDetail = (pillar: ChallengePillar) => {
+    setDetailAfterDone(Boolean(active && allObligationsMet(active)));
+    setDetail(pillar);
+  };
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [formNotice, setFormNotice] = useState('');
   const [fullTerms, setFullTerms] = useState(false);
@@ -602,7 +608,7 @@ export function DesafiosExperience({
               active={active}
               today={today}
               pending={pending}
-              onTodayPress={() => setDetail(item.pillar)}
+              onTodayPress={() => openDetail(item.pillar)}
             />
           ))}
           <View style={styles.outlineRow}>
@@ -809,7 +815,7 @@ export function DesafiosExperience({
           </View>
         </Modal>
       ) : null}
-      {detail && active ? (
+      {detail && active && (detailAfterDone || !allObligationsMet(active)) ? (
         <Modal transparent animationType="fade" visible onRequestClose={() => setDetail(null)}>
           <View style={styles.overlay}>
           <View style={styles.dialog}>
