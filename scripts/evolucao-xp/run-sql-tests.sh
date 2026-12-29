@@ -4,4 +4,4 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 scripts/evolucao-xp/load-base.sh utime_base
-npx tsx --test scripts/evolucao-xp/sql.test.ts
+npx tsx --test --test-concurrency=1 scripts/evolucao-xp/sql.test.ts scripts/evolucao-xp/audit.test.ts
