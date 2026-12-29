@@ -4,6 +4,7 @@ import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
+import { HabitsEstimateCard } from '@/components/evolution-cards';
 import { DayCelebration } from '@/components/day-celebration';
 import { DayPlanet } from '@/components/day-planet';
 import { HabitGlyph } from '@/components/habit-glyph';
@@ -300,6 +301,7 @@ export default function MyDayScreen() {
           <Text style={styles.personalizeArrow}>›</Text>
         </Pressable>
       ) : null}
+      {board.ready && today ? <HabitsEstimateCard done={counts.done} planned={counts.total} /> : null}
     </AppScreen>
     <DayCelebration kind={today ? celebration.visible : null} onClose={closeCelebration} />
   </>

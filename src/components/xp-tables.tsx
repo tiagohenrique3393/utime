@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   head: { flex: 1, color: evo.gold, fontFamily: fonts.display, fontSize: 12, letterSpacing: 0.8 },
   label: { flex: 1, color: evo.text, fontFamily: fonts.text, fontSize: 14, lineHeight: 19 },
   value: { color: evo.gold, fontFamily: fonts.display, fontSize: 16 },
-  right: { flex: 0, textAlign: 'right' },
-  plan: { flex: 0, width: 62, textAlign: 'center' },
+  right: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', textAlign: 'right' },
+  plan: { flexGrow: 0, flexShrink: 0, flexBasis: 66, textAlign: 'center' },
   off: { color: evo.muted },
 });

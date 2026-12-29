@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { CircleMark } from '@/components/circle-icons';
 import { evo } from '@/components/evolution-palette';
 import { EvoButton, EvoCard, EvoDialog, Glyph, XpBar, XpInfoCard, balanceLine, evoText, rulesHref, trajectoryHref } from '@/components/evolution-ui';
 import { LevelBadge } from '@/components/level-badge';
@@ -231,6 +232,7 @@ export function WeeklyBonusRow({ week, scope, revision }: { week: string; scope:
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityHint="Abre a tabela de bônus" onPress={() => setOpen(true)} style={({ pressed }) => [styles.bonus, pressed && styles.pressed]}>
+        <CircleMark name="trophy" size={20} color={evo.gold} />
         <View style={styles.flex}>
           <Text style={styles.cardTitle}>{friends ? 'BÔNUS SÓ NO RANKING GERAL' : confirmed ? 'BÔNUS SEMANAL CONFIRMADO' : 'BÔNUS SEMANAL PROVISÓRIO'}</Text>
           <Text style={styles.small}>{friends ? 'O ranking entre amigos não rende XP.' : position}</Text>
@@ -298,17 +300,12 @@ const styles = StyleSheet.create({
   confirmed: { color: evo.green, fontFamily: fonts.display, fontSize: 20 },
   retry: { minHeight: 44, justifyContent: 'center' },
   bonus: {
-    marginTop: 12,
-    minHeight: 58,
+    marginTop: 4,
+    minHeight: 48,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: evo.line,
-    backgroundColor: evo.card,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    gap: 12,
+    paddingVertical: 6,
   },
   bonusValue: { color: evo.gold, fontFamily: fonts.display, fontSize: 15 },
 });

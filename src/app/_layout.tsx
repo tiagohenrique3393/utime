@@ -15,6 +15,7 @@ import * as SystemUI from 'expo-system-ui';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { EvolutionHost } from '@/components/evolution-host';
 import { SmartCheckinHost } from '@/components/smart-checkin-host';
 import { colors } from '@/constants/theme';
 import { applySessionOwner, flushPendingLegalConsent, getSessionUserId } from '@/lib/accounts';
@@ -127,6 +128,7 @@ export default function RootLayout() {
         />
       </View>
       <SmartCheckinHost />
+      <EvolutionHost />
     </ThemeProvider>
   );
 }

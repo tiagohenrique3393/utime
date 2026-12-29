@@ -1,6 +1,6 @@
 import { router, type Href } from 'expo-router';
-import { createElement, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { createElement, useEffect, useState, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { CircleAvatar } from '@/components/circle-avatar';
 import { getOwnAvatarPath, isOwnAvatarReady, subscribeOwnAvatar } from '@/lib/avatar';
@@ -14,11 +14,15 @@ import {
   PodiumHorizonFlare,
 } from '@/components/circle-orbital-art';
 import { circlePalette as palette } from '@/components/circle-palette';
+import { WeeklyBonusRow } from '@/components/evolution-cards';
+import { PhotoLevel } from '@/components/level-badge';
 import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { BONUS_CAP, DAY_CAP, essentialPoints, essentialSlots, formatCirclePoints, honorLabel, periodLabel, requirementMessage, type CirclePeriod } from '@/lib/circle';
 import type { CircleEntry, CirclePerson, CircleState } from '@/lib/circle-api';
+import type { LevelId } from '@/lib/xp-rules';
 import { ordinalPlace, podiumCardWidths, podiumSlots, showsPodiumTrophy, visibleRanking } from '@/lib/circle-rank';
+import { usePublicLevels } from '@/lib/evolution';
 import {
   boardEvolution,
   evolutionRelationHint,
@@ -175,7 +179,26 @@ function podiumClass(tone: 'gold' | 'silver' | 'bronze') {
   return 'utime-podium-bronze';
 }
 
-function PodiumCard({ entry, featured, kind, uri }: { entry: CircleEntry; featured: boolean; kind: CirclePeriod; uri: string | null }) {
+function PodiumHit({ entry, style, children }: { entry: CircleEntry; style: StyleProp<ViewStyle>; children: ReactNode }) {
+  const label = `Abrir perfil de ${entry.name}`;
+  const open = () => router.push(`/perfil-publico?id=${entry.userId}` as Href);
+  if (Platform.OS !== 'web') {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} style={style}>
+        {children}
+      </Pressable>
+    );
+  }
+  // A insígnia também é um botão, e o HTML não aceita um botão dentro do outro.
+  return (
+    <View style={style}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={open} style={StyleSheet.absoluteFill} />
+      <View style={styles.podiumThrough}>{children}</View>
+    </View>
+  );
+}
+
+function PodiumCard({ entry, featured, kind, uri, level }: { entry: CircleEntry; featured: boolean; kind: CirclePeriod; uri: string | null; level: LevelId | null }) {
   const tone = metalTone(entry.position);
   const toneColor = tone === 'gold' ? metal.goldHot : tone === 'silver' ? metal.silver : metal.bronze;
   const body = (
@@ -201,6 +224,7 @@ function PodiumCard({ entry, featured, kind, uri }: { entry: CircleEntry; featur
           </View>
           <View style={styles.avatarLift}>
             <CircleAvatar size={featured ? 68 : 48} glow={entry.position === 1} uri={uri} />
+            <PhotoLevel level={level} photo={featured ? 68 : 48} scale={0.46} person={entry.name} />
           </View>
         </View>
       </View>
@@ -397,6 +421,7 @@ export function CircleBoard({
   const rows = visibleRanking(entries, limit, userId);
   const shownPodium = [second, first, third].filter(Boolean).length;
   const frames = podiumCardWidths(useWindowDimensions().width, Math.max(1, shownPodium || 1) as 1 | 2 | 3);
+  const levelOf = usePublicLevels(entries.map((entry) => entry.userId));
   const confirmedFriends = faces.filter((face) => face.relation === 'friend').length;
   const mine = entries.find((entry) => entry.userId === userId) ?? null;
   const delta = boardEvolution(previousRank ?? null, mine?.position ?? null, priorRankSource);
@@ -417,33 +442,21 @@ export function CircleBoard({
       <OrbitalPlatform reduced={reduced} />
       <View style={styles.podiumRow}>
         {second ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Abrir perfil de ${second.name}`}
-            onPress={() => router.push(`/perfil-publico?id=${second.userId}` as Href)}
-            style={[styles.podiumHit, { width: sideWidth }]}>
-            <PodiumCard entry={second} featured={false} kind={kind} uri={photoFor(second.userId, second.avatarPath)} />
-          </Pressable>
+          <PodiumHit entry={second} style={[styles.podiumHit, { width: sideWidth }]}>
+            <PodiumCard entry={second} featured={false} kind={kind} uri={photoFor(second.userId, second.avatarPath)} level={levelOf(second.userId)} />
+          </PodiumHit>
         ) : showEmptySecond ? (
           <EmptyPodiumSlot place={2} width={sideWidth} />
         ) : null}
         {first ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Abrir perfil de ${first.name}`}
-            onPress={() => router.push(`/perfil-publico?id=${first.userId}` as Href)}
-            style={[styles.podiumHit, styles.podiumHitFirst, { width: frames.first }]}>
-            <PodiumCard entry={first} featured kind={kind} uri={photoFor(first.userId, first.avatarPath)} />
-          </Pressable>
+          <PodiumHit entry={first} style={[styles.podiumHit, styles.podiumHitFirst, { width: frames.first }]}>
+            <PodiumCard entry={first} featured kind={kind} uri={photoFor(first.userId, first.avatarPath)} level={levelOf(first.userId)} />
+          </PodiumHit>
         ) : null}
         {third ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Abrir perfil de ${third.name}`}
-            onPress={() => router.push(`/perfil-publico?id=${third.userId}` as Href)}
-            style={[styles.podiumHit, { width: sideWidth }]}>
-            <PodiumCard entry={third} featured={false} kind={kind} uri={photoFor(third.userId, third.avatarPath)} />
-          </Pressable>
+          <PodiumHit entry={third} style={[styles.podiumHit, { width: sideWidth }]}>
+            <PodiumCard entry={third} featured={false} kind={kind} uri={photoFor(third.userId, third.avatarPath)} level={levelOf(third.userId)} />
+          </PodiumHit>
         ) : showEmptyThird ? (
           <EmptyPodiumSlot place={3} width={sideWidth} />
         ) : null}
@@ -632,16 +645,21 @@ export function CircleBoard({
                       {entry.position === 1 ? <CircleMark name="crown" size={13} color={metal.goldHot} /> : null}
                       <Text style={[styles.place, self && styles.placeSelf]}>{ordinalPlace(entry.position)}</Text>
                     </View>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Abrir perfil de ${entry.name}`}
-                      onPress={() => router.push(`/perfil-publico?id=${entry.userId}` as Href)}
-                      style={[styles.user, styles.colUser]}>
-                      <CircleAvatar size={28} glow={self} uri={photoFor(entry.userId, entry.avatarPath)} />
-                      <Text numberOfLines={1} style={[styles.userName, self && styles.userNameSelf]}>
-                        {entry.name}
-                      </Text>
-                    </Pressable>
+                    <View style={styles.colUser}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Abrir perfil de ${entry.name}`}
+                        onPress={() => router.push(`/perfil-publico?id=${entry.userId}` as Href)}
+                        style={styles.user}>
+                        <CircleAvatar size={28} glow={self} uri={photoFor(entry.userId, entry.avatarPath)} />
+                        <Text numberOfLines={1} style={[styles.userName, self && styles.userNameSelf]}>
+                          {entry.name}
+                        </Text>
+                      </Pressable>
+                      <View pointerEvents="box-none" style={styles.rowLevel}>
+                        <PhotoLevel level={levelOf(entry.userId)} photo={28} scale={0.55} person={entry.name} />
+                      </View>
+                    </View>
                     <Text style={[styles.points, styles.colScore, self && styles.pointsSelf]}>{`${formatCirclePoints(entry.score)} PTS`}</Text>
                     <View style={[styles.honor, styles.colHonor]}>
                       {entry.firsts > 0 || entry.seconds > 0 || entry.thirds > 0 ? (
@@ -738,6 +756,7 @@ export function CircleBoard({
           <Pressable accessibilityRole="button" onPress={onLeave} style={styles.leave}>
             <Text style={styles.leaveLabel}>Sair do ranking</Text>
           </Pressable>
+          {kind === 'semana' ? <WeeklyBonusRow week={start} scope={scope} revision={`${mine?.position ?? 0}:${mine?.score ?? 0}:${entries.length}`} /> : null}
         </>
       )}
     </View>
@@ -1004,6 +1023,8 @@ const styles = StyleSheet.create({
   place: { color: palette.text, fontFamily: fonts.display, fontSize: 16 },
   placeSelf: { color: metal.goldHot },
   user: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  podiumThrough: { width: '100%', pointerEvents: 'none' },
+  rowLevel: { position: 'absolute', top: 0, left: 0, width: 28, height: 28 },
   userName: { flex: 1, color: palette.text, fontFamily: fonts.text, fontSize: 13 },
   userNameSelf: { color: metal.goldHot, fontFamily: fonts.textMedium },
   points: { color: palette.text, fontFamily: fonts.display, fontSize: 13 },

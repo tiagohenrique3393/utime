@@ -2,9 +2,11 @@ import { createElement, useEffect, useId, useRef, useState, type ReactNode } fro
 import { Image } from 'expo-image';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { PhotoLevel } from '@/components/level-badge';
 import { colors, fonts, ui } from '@/constants/theme';
 import { getSessionUserId } from '@/lib/accounts';
 import { getOwnAvatarPath, isOwnAvatarReady, subscribeOwnAvatar } from '@/lib/avatar';
+import { useEvolution } from '@/lib/evolution';
 import { loadOwnAvatar, ownAvatarUrl, removeOwnAvatar, saveOwnAvatar } from '@/lib/avatar-store';
 
 function CameraMark() {
@@ -28,6 +30,7 @@ function CameraMark() {
 export function ProfilePhoto({ initial, size = 156 }: { initial: string; size?: number }) {
   const input = useRef<HTMLInputElement | null>(null);
   const inputId = useId();
+  const level = useEvolution().state?.level ?? null;
   const [path, setPath] = useState(getOwnAvatarPath());
   const [ready, setReady] = useState(isOwnAvatarReady());
   const [menu, setMenu] = useState(false);
@@ -105,25 +108,28 @@ export function ProfilePhoto({ initial, size = 156 }: { initial: string; size?: 
 
   return (
     <View style={styles.wrap}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={showPhoto ? 'Alterar foto do perfil' : 'Adicionar foto do perfil'}
-        disabled={busy}
-        onPress={() => {
-          setNotice('');
-          setFailedNotice(false);
-          setMenu((open) => !open);
-        }}
-        style={[styles.mark, { width: size, height: size, borderRadius: size / 2 }]}>
-        {uri && !failed ? (
-          <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" onError={() => setFailed(true)} />
-        ) : (
-          <Text style={[styles.initial, { fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.38) }]}>{initial}</Text>
-        )}
-        <View style={[styles.camera, { right: Math.round(size * 0.06), bottom: Math.round(size * 0.06) }]}>
-          <CameraMark />
-        </View>
-      </Pressable>
+      <View style={{ width: size, height: size }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={showPhoto ? 'Alterar foto do perfil' : 'Adicionar foto do perfil'}
+          disabled={busy}
+          onPress={() => {
+            setNotice('');
+            setFailedNotice(false);
+            setMenu((open) => !open);
+          }}
+          style={[styles.mark, { width: size, height: size, borderRadius: size / 2 }]}>
+          {uri && !failed ? (
+            <Image source={{ uri }} style={{ width: size, height: size }} contentFit="cover" onError={() => setFailed(true)} />
+          ) : (
+            <Text style={[styles.initial, { fontSize: Math.round(size * 0.34), lineHeight: Math.round(size * 0.38) }]}>{initial}</Text>
+          )}
+          <View style={[styles.camera, { bottom: Math.round(size * 0.06) }, level ? { left: Math.round(size * 0.06) } : { right: Math.round(size * 0.06) }]}>
+            <CameraMark />
+          </View>
+        </Pressable>
+        <PhotoLevel level={level} photo={size} scale={0.32} person="você" />
+      </View>
       {fileInput}
       {menu ? (
         <View style={styles.menu}>

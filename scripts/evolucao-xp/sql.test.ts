@@ -1,3 +1,4 @@
+/// <reference types="node" />
 /**
  * Testes de execução real do pacote de XP num Postgres LOCAL descartável.
  * Rodar por scripts/evolucao-xp/run-sql-tests.sh. Nunca aponta para produção.

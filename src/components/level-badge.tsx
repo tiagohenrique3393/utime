@@ -209,6 +209,7 @@ const styles = StyleSheet.create({
   name: { color: evo.text, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, letterSpacing: 0.6 },
   photoLevel: {
     position: 'absolute',
+    pointerEvents: 'auto',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#080808',

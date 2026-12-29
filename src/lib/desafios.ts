@@ -349,6 +349,23 @@ export function todayCommitmentsDone(input: {
   return PILLARS.length - dueReminders(input).length;
 }
 
+/** Tudo o que o contrato exige já foi registrado. A conclusão continua sendo decidida pelo servidor. */
+export function allObligationsMet(input: {
+  status: ChallengeStatus;
+  obligations: readonly ChallengeObligation[];
+  checkins: readonly ChallengeCheckin[];
+}) {
+  return (
+    input.status === 'active' &&
+    input.obligations.length > 0 &&
+    input.obligations.every(
+      (item) =>
+        input.checkins.filter((entry) => entry.pillar === item.pillar && entry.date >= item.windowStart && entry.date <= item.windowEnd).length >=
+        item.requiredCount,
+    )
+  );
+}
+
 export function pillarTodayStatus(input: {
   status: ChallengeStatus;
   obligations: readonly ChallengeObligation[];
