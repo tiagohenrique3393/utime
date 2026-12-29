@@ -149,6 +149,7 @@ function SealCelebration({ seal, next, onClose, onCollection }: { seal: PendingS
   const size = useArtSize(250);
   const [contract, setContract] = useState<ActiveChallenge | null>(null);
   const [flipped, setFlipped] = useState(false);
+  const [turned, setTurned] = useState(false);
   useEffect(() => {
     let active = true;
     void loadChallengeContract(seal.contractId).then((result) => {
@@ -180,7 +181,7 @@ function SealCelebration({ seal, next, onClose, onCollection }: { seal: PendingS
               </View>
             ))}
           </View>
-          <XpGain xp={seal.xp} size={24} animated />
+          <XpGain xp={seal.xp} size={24} animated={!turned} />
           <Text style={styles.support}>{`${seal.days} dias cumprindo sua palavra.`}</Text>
           <Text style={styles.count}>{`${sealName(seal.days)} ×${seal.count}`}</Text>
           <ContractSignature contract={contract} />
@@ -188,7 +189,7 @@ function SealCelebration({ seal, next, onClose, onCollection }: { seal: PendingS
         </>
       )}
       <View style={styles.actions}>
-        <EvoButton tone="outline" label={flipped ? 'VER FRENTE DO SELO' : 'VIRAR SELO'} onPress={() => setFlipped((value) => !value)} />
+        <EvoButton tone="outline" label={flipped ? 'VER FRENTE DO SELO' : 'VIRAR SELO'} onPress={() => { setTurned(true); setFlipped((value) => !value); }} />
         {next ? <EvoButton label={next === 'level' ? 'VER NOVO NÍVEL' : 'CONTINUAR'} onPress={onClose} /> : <EvoButton label="VER COLEÇÃO" onPress={onCollection} />}
       </View>
     </Stage>

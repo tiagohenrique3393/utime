@@ -91,5 +91,7 @@ test('selo histórico conta na coleção sem XP recebido', () => {
 test('datas relativas atravessam mês e ano', () => {
   assert.equal(relativeDate('2026-12-31', '2027-01-01'), 'Ontem');
   assert.equal(relativeDate('2027-01-01', '2027-01-01'), 'Hoje');
-  assert.equal(relativeDate('2026-12-30', '2027-01-01'), '30/12/2026');
+  assert.equal(relativeDate('2026-12-30', '2027-01-01'), '30 dez 2026');
+  assert.equal(relativeDate('2026-12-05', '2026-12-29'), '05 dez');
+  assert.equal(relativeDate('2027-01-03', '2027-02-28'), '03 jan');
 });

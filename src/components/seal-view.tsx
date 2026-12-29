@@ -104,7 +104,7 @@ export function FlipSeal({ info, size, flipped, entrance = false }: { info: Seal
             transform: [{ perspective: 1000 }, { rotateY: turn.interpolate({ inputRange: [0, 1], outputRange: ['-180deg', '0deg'] }) }],
           },
         ]}>
-        <SealBack info={info} />
+        <SealBack info={info} size={Math.round(Math.min(150, size * 0.8))} />
       </Animated.View>
     </View>
   );
@@ -120,21 +120,27 @@ function CommitmentLine({ item }: { item: ChallengeCommitment }) {
   );
 }
 
-function SealBack({ info }: { info: SealBackInfo }) {
+function SealBack({ info, size }: { info: SealBackInfo; size: number }) {
   const { contract } = info;
   return (
-    <View style={styles.backCard}>
-      <Text style={styles.backTitle}>{sealTitle(info.days).toUpperCase()}</Text>
-      <DataRow label="Duração" value={`${info.days} dias`} />
-      {contract ? (
-        <>
-          <DataRow label="Início" value={fullDate(contract.startsOn)} />
-          <DataRow label="Término" value={fullDate(contract.endsOn)} />
-          {contract.concludedAt ? <DataRow label="Conclusão confirmada" value={fullDate(brasiliaDate(contract.concludedAt))} /> : null}
-          {contract.commitments.map((item) => (
-            <CommitmentLine key={item.pillar} item={item} />
-          ))}
-        </>
+    <>
+      <View style={[styles.backArt, { width: size, height: size }]}>
+        <Orbit size={size} />
+        <SealImage days={info.days} size={size} />
+      </View>
+      <View style={styles.backCard}>
+        <Text style={styles.backTitle}>{sealTitle(info.days).toUpperCase()}</Text>
+        <DataRow label="Duração" value={`${info.days} dias`} />
+        {contract ? (
+          <>
+            <DataRow label="Início" value={fullDate(contract.startsOn)} />
+            <DataRow label="Término" value={fullDate(contract.endsOn)} />
+            {contract.concludedAt ? <DataRow label="Conclusão confirmada" value={fullDate(brasiliaDate(contract.concludedAt))} /> : null}
+            {contract.commitments.map((item) => (
+              <CommitmentLine key={item.pillar} item={item} />
+            ))}
+      
+    </>
       ) : (
         <Text style={styles.missing}>Os detalhes do contrato não puderam ser abertos agora.</Text>
       )}
@@ -145,6 +151,7 @@ function SealBack({ info }: { info: SealBackInfo }) {
       )}
       <DataRow label="Selos deste tipo" value={`×${info.count}`} last />
     </View>
+    </>
   );
 }
 
@@ -190,6 +197,7 @@ const styles = StyleSheet.create({
   face: { alignItems: 'center', justifyContent: 'center', backfaceVisibility: 'hidden' },
   faceAway: { position: 'absolute', top: 0 },
   back: { width: '100%', alignItems: 'center', backfaceVisibility: 'hidden' },
+  backArt: { marginBottom: 18 },
   backCard: {
     width: '100%',
     maxWidth: 460,

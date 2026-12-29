@@ -312,13 +312,19 @@ export function shortDate(key: string) {
   return `${day} ${months[month - 1] ?? ''}`;
 }
 
+/** Como na referência (05 dez). O ano só aparece quando não é o atual. */
+function historyDate(key: string, today: string) {
+  const [year, month, day] = key.slice(0, 10).split('-');
+  return `${day} ${months[Number(month) - 1] ?? ''}${year === today.slice(0, 4) ? '' : ` ${year}`}`;
+}
+
 export function fullDate(key: string) {
   return key.slice(0, 10).split('-').reverse().join('/');
 }
 
 export function relativeDate(key: string, today: string) {
   const distance = daysBetween(key, today);
-  return distance === 0 ? 'Hoje' : distance === 1 ? 'Ontem' : fullDate(key);
+  return distance === 0 ? 'Hoje' : distance === 1 ? 'Ontem' : historyDate(key, today);
 }
 
 export type ChartPoint = LevelRecord & { x: number; y: number };
