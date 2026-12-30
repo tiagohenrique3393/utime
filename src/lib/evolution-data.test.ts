@@ -12,6 +12,7 @@ import {
   relativeDate,
   sealTotals,
   storyItems,
+  weeklyBonusCopy,
   type LevelRecord,
   type SealRecord,
 } from './evolution-data';
@@ -47,8 +48,39 @@ test('crédito sem ganho não é lido como ganho', () => {
 test('bônus semanal sem posição não inventa XP', () => {
   assert.equal(readWeeklyBonus({ active: false }), null);
   assert.deepEqual(readWeeklyBonus({ active: true, open: true, confirmed: false, position: null, participants: 0, xp: null }), {
-    confirmed: false, open: true, position: null, participants: 0, xp: null,
+    confirmed: false, open: true, ineligible: false, position: null, participants: 0, xp: null,
   });
+});
+
+const openWeek = { active: true, open: true, confirmed: false, position: 1, participants: 8, xp: 150 };
+const copyOf = (value: unknown, week: string) => {
+  const bonus = readWeeklyBonus(value);
+  assert.ok(bonus);
+  return weeklyBonusCopy(bonus, week);
+};
+
+test('semana em curso na ativação não promete XP e aponta a segunda-feira seguinte', () => {
+  const ineligible = { ...openWeek, eligible: false };
+  assert.equal(readWeeklyBonus(ineligible)?.xp, null);
+  assert.deepEqual(copyOf(ineligible, '2026-12-28'), {
+    title: 'BÔNUS SEMANAL', detail: 'Esta semana já estava em andamento. O bônus começa em 04/01.', value: 'Ver regras',
+  });
+  assert.match(copyOf(ineligible, '2027-02-22').detail, /começa em 01\/03\.$/);
+  assert.match(copyOf(ineligible, '2028-02-28').detail, /começa em 06\/03\.$/);
+  assert.doesNotMatch(JSON.stringify(copyOf({ ...ineligible, position: null, xp: null }, '2026-12-28')), /XP|previstos|lugar/);
+});
+
+test('semana válida e semana fechada mostram os mesmos textos de sempre', () => {
+  assert.deepEqual(copyOf({ ...openWeek, eligible: true }, '2027-01-04'), { title: 'BÔNUS SEMANAL PROVISÓRIO', detail: '1º lugar', value: '150 XP previstos' });
+  assert.deepEqual(copyOf({ ...openWeek, eligible: true, position: null, xp: null }, '2027-01-04'), { title: 'BÔNUS SEMANAL PROVISÓRIO', detail: 'Sem pontuação válida nesta semana', value: 'Ver regras' });
+  // O servidor não envia `eligible` depois do fechamento.
+  assert.deepEqual(copyOf({ active: true, open: false, confirmed: true, position: 2, participants: 8, xp: 125 }, '2027-01-04'), { title: 'BÔNUS SEMANAL CONFIRMADO', detail: '2º lugar', value: '+125 XP' });
+});
+
+test('sem saber se a semana vale, a tela não promete nem nega o bônus', () => {
+  for (const value of [openWeek, { ...openWeek, eligible: null }, { ...openWeek, eligible: 'sim' }]) {
+    assert.deepEqual(copyOf(value, '2027-01-04'), { title: 'BÔNUS SEMANAL PROVISÓRIO', detail: '1º lugar', value: 'Ver regras' });
+  }
 });
 
 test('gráfico sobe só nas datas reais e segue plano até hoje', () => {

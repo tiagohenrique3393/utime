@@ -9,6 +9,7 @@ import { LevelBadge } from '@/components/level-badge';
 import { ConsistencyTable, RankingTable } from '@/components/xp-tables';
 import { fonts } from '@/constants/theme';
 import { useEvolution, usePeriodXp, useWeeklyBonus } from '@/lib/evolution';
+import { weeklyBonusCopy } from '@/lib/evolution-data';
 import { periodStartKey } from '@/lib/evolution-period';
 import {
   XP_RULES,
@@ -227,19 +228,18 @@ export function WeeklyBonusRow({ week, scope, revision }: { week: string; scope:
   if (!friends && !bonus) {
     return null;
   }
-  const position = bonus?.position ? `${bonus.position}º lugar` : 'Sem pontuação válida nesta semana';
-  const confirmed = Boolean(bonus?.confirmed);
+  const copy = !friends && bonus
+    ? weeklyBonusCopy(bonus, week)
+    : { title: 'BÔNUS SÓ NO RANKING GERAL', detail: 'O ranking entre amigos não rende XP.', value: 'Ver regras' };
   return (
     <>
       <Pressable accessibilityRole="button" accessibilityHint="Abre a tabela de bônus" onPress={() => setOpen(true)} style={({ pressed }) => [styles.bonus, pressed && styles.pressed]}>
         <CircleMark name="trophy" size={20} color={evo.gold} />
         <View style={styles.flex}>
-          <Text style={styles.cardTitle}>{friends ? 'BÔNUS SÓ NO RANKING GERAL' : confirmed ? 'BÔNUS SEMANAL CONFIRMADO' : 'BÔNUS SEMANAL PROVISÓRIO'}</Text>
-          <Text style={styles.small}>{friends ? 'O ranking entre amigos não rende XP.' : position}</Text>
+          <Text style={styles.cardTitle}>{copy.title}</Text>
+          <Text style={styles.small}>{copy.detail}</Text>
         </View>
-        <Text style={[styles.bonusValue, confirmed && bonus?.xp ? styles.green : null]}>
-          {friends ? 'Ver regras' : bonus?.xp ? (confirmed ? `+${formatXp(bonus.xp)}` : `${formatXp(bonus.xp)} previstos`) : 'Ver regras'}
-        </Text>
+        <Text style={[styles.bonusValue, bonus?.confirmed && bonus.xp ? styles.green : null]}>{copy.value}</Text>
         <Glyph name="next" size={14} />
       </Pressable>
       {open ? (
@@ -247,6 +247,8 @@ export function WeeklyBonusRow({ week, scope, revision }: { week: string; scope:
           <Text style={evoText.body}>
             {friends
               ? 'Somente o resultado final do ranking geral da semana rende XP. O ranking entre amigos, o mensal e o anual não rendem.'
+              : bonus?.ineligible
+              ? `${copy.detail} Vale somente o resultado final do ranking geral de cada semana.`
               : 'Vale somente o resultado final do ranking geral da semana. Até o fechamento, o bônus é provisório e pode mudar.'}
           </Text>
           <RankingTable />

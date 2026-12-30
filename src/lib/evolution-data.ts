@@ -1,5 +1,7 @@
+import { shiftDateKey } from '@/lib/progress-view';
 import {
   XP_RULES,
+  formatXp,
   isLevelId,
   isSealDays,
   sealDays,
@@ -67,6 +69,8 @@ export type PeriodXp = { complete: boolean; total: number | null; categories: Pa
 export type WeeklyBonus = {
   confirmed: boolean;
   open: boolean;
+  /** Semana em curso quando o XP foi ligado no meio dela. */
+  ineligible: boolean;
   position: number | null;
   participants: number;
   xp: number | null;
@@ -254,12 +258,29 @@ export function readWeeklyBonus(value: unknown): WeeklyBonus | null {
   if (!item || item.active !== true) {
     return null;
   }
+  const open = item.open === true;
   return {
     confirmed: item.confirmed === true,
-    open: item.open === true,
+    open,
+    ineligible: open && item.eligible === false,
     position: whole(item.position) || null,
     participants: whole(item.participants) ?? 0,
-    xp: whole(item.xp) || null,
+    // Previsão só com a semana confirmada como válida: sem essa resposta, a tela não promete XP.
+    xp: open && item.eligible !== true ? null : whole(item.xp) || null,
+  };
+}
+
+/** Textos da linha do bônus no ranking geral. `week` é a segunda-feira da semana exibida. */
+export function weeklyBonusCopy(bonus: WeeklyBonus, week: string) {
+  if (bonus.ineligible) {
+    // A semana só não vale quando o XP foi ligado no meio dela: a seguinte já conta.
+    const [, month, day] = shiftDateKey(week, 7).split('-');
+    return { title: 'BÔNUS SEMANAL', detail: `Esta semana já estava em andamento. O bônus começa em ${day}/${month}.`, value: 'Ver regras' };
+  }
+  return {
+    title: bonus.confirmed ? 'BÔNUS SEMANAL CONFIRMADO' : 'BÔNUS SEMANAL PROVISÓRIO',
+    detail: bonus.position ? `${bonus.position}º lugar` : 'Sem pontuação válida nesta semana',
+    value: bonus.xp ? (bonus.confirmed ? `+${formatXp(bonus.xp)}` : `${formatXp(bonus.xp)} previstos`) : 'Ver regras',
   };
 }
 
