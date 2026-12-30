@@ -21,7 +21,7 @@ const VERIFY = 'VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql';
 const APPLY = 'APPLY-PROD-evolucao-xp.sql';
 const PARTS = readdirSync(path('.')).filter((name) => /^APPLY-PROD-evolucao-xp-PARTE-/.test(name)).sort();
 const block = (name: string) => read(name).split('-- CONFERENCIA_BEGIN')[1].split('-- CONFERENCIA_END')[0];
-const verify = () => psql(['-c', 'set default_transaction_read_only = on', '-f', path(VERIFY)]).split('\n').map((line) => line.split('|'));
+const verify = () => psql(['--single-transaction', '-f', path(VERIFY)]).split('\n').map((line) => line.split('|'));
 const functionText = (signature: string) => q(`select pg_get_functiondef('${signature}'::regprocedure)`);
 const installed = () => q(`select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname ~ '^(experience_|user_experience|user_contract_seals|user_level_history)'`);
 const catalog = () => q(`
@@ -57,7 +57,7 @@ function inCopy(change: string, check: (copy: string) => void) {
     psql(['-c', `drop database if exists ${copy} with (force)`], 'postgres');
   }
 }
-const verifyIn = (copy: string) => psql(['-f', path(VERIFY)], copy).split('\n').map((line) => line.split('|'));
+const verifyIn = (copy: string) => psql(['--single-transaction', '-f', path(VERIFY)], copy).split('\n').map((line) => line.split('|'));
 
 const changed = (signature: string, from: string | RegExp, to: string) => () => {
   const before = functionText(signature);
@@ -65,6 +65,22 @@ const changed = (signature: string, from: string | RegExp, to: string) => () => 
   assert.notEqual(after, before, signature);
   return after;
 };
+
+test('VERIFY-BEFORE recusa gravação até dentro das funções chamadas', () => {
+  const signature = 'public.circle_day_points(integer,integer,integer)';
+  const writes = `create table public.trava_teste (n integer);
+    create or replace function public.circle_day_points(alta integer, media integer, baixa integer) returns numeric language plpgsql volatile as $f$
+    begin insert into public.trava_teste values (1); return 20; end $f$`;
+  assert.ok(functionText(signature));
+  inCopy(writes, (copy) => {
+    // Um único envio, como no SQL Editor.
+    denied(() => psql(['-c', read(VERIFY)], copy), /cannot execute INSERT in a read-only transaction/);
+    // Comando por comando a trava não pega, e a consulta desiste antes de chamar qualquer função.
+    denied(() => psql(['-f', path(VERIFY)], copy), /a trava de leitura não ligou/);
+    assert.equal(psql(['-c', 'select count(*) from public.trava_teste'], copy), '0');
+  });
+  assert.match(psql(['-c', read(VERIFY)]), /PODE SEGUIR/);
+});
 
 const incompatible: [string, string | (() => string), RegExp][] = [
   ['coluna com outro nome', 'alter table public.circle_results rename column rank_position to place', /circle_results.*rank_position integer/],

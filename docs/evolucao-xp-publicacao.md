@@ -21,7 +21,7 @@ Todos os nomes começam pela pasta `supabase/`. Tamanho em linhas e em caractere
 
 | Nº | Arquivo | Tamanho | Resultado esperado |
 |---|---|---|---|
-| 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 173 / 10.080 | `PODE SEGUIR` |
+| 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 185 / 10.510 | `PODE SEGUIR` |
 | 2 | `ANALYZE-PROD-evolucao-xp-READ-ONLY.sql` (só leitura) | 114 / 6.974 | totais, sem erro |
 | 3 | `BACKUP-PROD-copia-antes-do-xp.sql` | 53 / 2.620 | `COPIA PRONTA` |
 | 3B | Cópia externa cifrada (opção B, abaixo) | | `ENSAIO APROVADO` |

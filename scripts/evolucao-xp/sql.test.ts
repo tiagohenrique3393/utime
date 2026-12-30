@@ -552,7 +552,7 @@ test('viradas de mês, ano e 29 de fevereiro', () => {
 });
 
 test('pacote do owner: verificar, analisar, selos históricos e reverter sem perder dados', () => {
-  const file = (name: string) => psql(['-f', resolve(root, 'supabase', name)]);
+  const file = (name: string) => psql(['--single-transaction', '-f', resolve(root, 'supabase', name)]);
   const now = today();
   activate(shift(now, -8));
   const uid = user();

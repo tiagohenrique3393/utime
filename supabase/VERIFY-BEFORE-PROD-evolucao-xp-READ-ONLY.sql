@@ -10,6 +10,18 @@
 -- dizer se ela muda o comportamento. Nesse caso, o agente precisa analisar a função.
 --
 -- A coluna codigo compara dois bancos (teste e produção) sem revelar o conteúdo.
+--
+-- A trava abaixo faz o banco recusar qualquer gravação durante a consulta, inclusive dentro
+-- das funções chamadas. Ela termina junto com a consulta. Cole e rode o arquivo inteiro.
+
+set transaction read only;
+do $trava$
+begin
+  if current_setting('transaction_read_only') <> 'on' then
+    raise exception 'PAROU, nada foi consultado: a trava de leitura não ligou. Rode o arquivo inteiro de uma vez.';
+  end if;
+end;
+$trava$;
 
 -- CONFERENCIA_BEGIN (bloco idêntico em VERIFY-BEFORE e APPLY; drift.test.ts falha se divergirem)
 with spec as (
