@@ -12,12 +12,16 @@ with checks(ordem, item, achados) as (
     (4, 'agendamentos criados pelo papel', case when to_regclass('cron.job') is null then 0 else
       (xpath('/row/n/text()', query_to_xml('select count(*) as n from cron.job where username = ''utime_leitura''', true, true, '')))[1]::text::bigint end),
     (5, 'permissões que sobraram', (
-      select count(*) from pg_catalog.pg_class c, unnest(c.relacl) entry
-      where c.relnamespace in ('public'::regnamespace, 'storage'::regnamespace)
-        and (entry::text like 'utime\_leitura=%' or entry::text ~ '^"?\d+"?=')))
+      select count(*) from (
+        select unnest(c.relacl)::text as entrada from pg_catalog.pg_class c
+        union all select unnest(n.nspacl)::text from pg_catalog.pg_namespace n
+      ) permissoes
+      where entrada like 'utime\_leitura=%' or entrada ~ '^"?\d+"?='))
 )
 select 0 as ordem, 'RESULTADO GERAL' as item, sum(achados) as achados,
-       case when sum(achados) = 0 then 'ENCERRADO' else 'AINDA ABERTO: envie esta tela ao agente' end as resultado
+       case when sum(achados) = 0 then 'ENCERRADO'
+            when sum(achados) filter (where ordem in (4, 5)) = 0 then 'LEITURA CORTADA: rode o DROP de novo em alguns minutos'
+            else 'AINDA ABERTO: envie esta tela ao agente' end as resultado
 from checks
 union all
 select ordem, item, achados, case when achados = 0 then 'OK' else 'SOBROU' end from checks
