@@ -5,7 +5,7 @@ previews = { }
 
 # wrangler deploy e wrangler preview executam este comando antes de ler ./dist.
 [build]
-command = "npx expo export --platform web"
+command = "node scripts/evolucao-xp/build-web-teste.mjs"
 
 [assets]
 directory = "./dist"
