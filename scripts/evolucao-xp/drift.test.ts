@@ -146,31 +146,66 @@ test('partes repetidas num sistema já instalado não escondem o XP', () => {
   assert.equal(q(`select string_agg(id, ',') from public.utime_schema_migrations where id like 'evolucao-xp%'`), 'evolucao-xp-1');
 });
 
-const nextMonday = (from: string) => q(`select date '${from}' + (8 - extract(isodow from date '${from}'))::integer`);
-const activation = (date: string) => read('ACTIVATE-PROD-evolucao-xp.sql').replace(/'\d{4}-\d{2}-\d{2}'/, `'${date}'`);
+const ACTIVATE = 'ACTIVATE-PROD-evolucao-xp.sql';
+const scheduled = (date: string) => {
+  const text = read(ACTIVATE).replace('chosen constant date := null;', `chosen constant date := date '${date}';`);
+  assert.ok(text.includes(`date '${date}'`));
+  return text;
+};
+const activated = () => q('select activated_on from public.experience_settings');
 
-test('ACTIVATE: só segunda-feira futura, remarcável até chegar, e nada muda antes', () => {
+test('ACTIVATE: agenda uma data futura, remarca até chegar, e nada muda antes', () => {
   const now = today();
-  const monday = nextMonday(now);
-  assert.match(read('ACTIVATE-PROD-evolucao-xp.sql'), /chosen constant date := '2027-01-04'/);
-  denied(() => q(activation(shift(monday, 1))), /não é uma segunda-feira/);
-  denied(() => q(activation(shift(monday, -7))), /já chegou/);
-  assert.equal(q('select activated_on is null from public.experience_settings'), 't');
-  assert.match(q(activation(monday)), /REGISTRADO/);
-  assert.match(q(activation(shift(monday, 7))), /REGISTRADO/, 'remarcar');
-  assert.match(q(activation(monday)), /REGISTRADO/);
+  const start = shift(now, 5);
+  denied(() => q(scheduled(shift(now, -1))), /PAROU, nada mudou: .* já passou/);
+  assert.equal(activated(), '');
+  assert.match(q(scheduled(start)), /^AGENDADO\|/);
+  assert.match(q(scheduled(shift(start, 7))), /^AGENDADO\|/, 'remarcar');
+  assert.match(q(scheduled(start)), /^AGENDADO\|/);
 
   const uid = user();
   routine(uid, 1, 1, 1);
-  for (let back = 5; back >= 1; back -= 1) day(uid, shift(monday, -back), 1, 1, 1);
+  for (let back = 5; back >= 1; back -= 1) day(uid, shift(start, -back), 1, 1, 1);
   assert.deepEqual(state(uid), { active: false });
-  assert.equal(q(`select public.experience_run(${midnight(shift(monday, -1), '23 hours 59 minutes')})`), 'inativo');
-  assert.equal(q(`select public.experience_run(${midnight(monday)})`), 'completo');
+  assert.equal(q(`select public.experience_run(${midnight(shift(start, -1), '23 hours 59 minutes')})`), 'inativo');
+  assert.equal(q(`select public.experience_run(${midnight(start)})`), 'completo');
   assert.equal(account(uid).balance, 0);
   assert.equal(account(uid).streak_days, 0, 'a sequência anterior não conta');
-  day(uid, monday, 1, 1, 1);
-  q(`select public.experience_run(${midnight(shift(monday, 1), '15 minutes')})`);
-  assert.deepEqual(events(uid).map((item) => [item.category, item.reference_date, item.xp]), [['daily_habits', monday, 40], ['daily_balance', monday, 20]]);
+  day(uid, start, 1, 1, 1);
+  q(`select public.experience_run(${midnight(shift(start, 1), '15 minutes')})`);
+  assert.deepEqual(events(uid).map((item) => [item.category, item.reference_date, item.xp]), [['daily_habits', start, 40], ['daily_balance', start, 20]]);
+  assert.equal(account(uid).streak_days, 1);
+});
+
+test('ACTIVATE sem editar nada: liga hoje em qualquer dia da semana, uma única vez, mesmo com toques simultâneos', async () => {
+  assert.match(read(ACTIVATE), /\n {2}-- >>>\n {2}chosen constant date := null;\n/);
+  q(`set utime.allow_account_purge = '1'; delete from auth.users; delete from public.experience_runs; update public.experience_settings set activated_on = null`);
+  const now = today();
+
+  q(`update public.utime_schema_migrations set id = 'evolucao-xp-1-guardado' where id = 'evolucao-xp-1'`);
+  denied(() => psql(['-f', path(ACTIVATE)]), /não está instalado por completo/);
+  q(`update public.utime_schema_migrations set id = 'evolucao-xp-1' where id = 'evolucao-xp-1-guardado'`);
+  assert.equal(activated(), '');
+
+  const uid = user();
+  routine(uid, 1, 1, 1);
+  for (let back = 6; back >= 0; back -= 1) day(uid, shift(now, -back), 1, 1, 1);
+  const together = await Promise.allSettled(Array.from({ length: 6 }, () => run('psql', [...flags, '-d', db, '-f', path(ACTIVATE)])));
+  const accepted = together.filter((item) => item.status === 'fulfilled');
+  assert.equal(accepted.length, 1);
+  const brazil = now.split('-').reverse().join('/');
+  assert.match((accepted[0] as PromiseFulfilledResult<{ stdout: string }>).value.stdout.trim(), new RegExp(`^ATIVO\\|${brazil}\\|${brazil} \\d\\d:\\d\\d:\\d\\d$`));
+  for (const item of together) if (item.status === 'rejected') assert.match(String(item.reason.stderr), /já está ATIVO desde/);
+  denied(() => psql(['-f', path(ACTIVATE)]), /já está ATIVO desde/);
+  denied(() => q(scheduled(shift(now, 7))), /já está ATIVO desde/);
+  assert.equal(activated(), now);
+
+  const first = state(uid);
+  assert.deepEqual([first.active, first.balance, first.level, first.lastCredit, first.pending], [true, 0, 1, null, { seals: [], level: null }]);
+  assert.equal(q('select public.experience_run()'), 'completo');
+  assert.equal(events(uid).length, 0, 'o dia só é creditado depois de fechar');
+  q(`select public.experience_run(${midnight(shift(now, 1), '15 minutes')})`);
+  assert.deepEqual(events(uid).map((item) => [item.category, item.reference_date, item.xp]), [['daily_habits', now, 40], ['daily_balance', now, 20]]);
   assert.equal(account(uid).streak_days, 1);
 });
 
@@ -206,6 +241,79 @@ test('ativar na segunda ou na quarta: dia, sequência, semana e contrato', () =>
   };
   assert.deepEqual(outcome(monday), { firstDay: '2027-01-04', days: 14, streak: 14, bonuses: 165, weeks: ['2027-01-04', '2027-01-11'], contract: 150, seals: 1 });
   assert.deepEqual(outcome(wednesday), { firstDay: '2027-01-06', days: 12, streak: 12, bonuses: 65, weeks: ['2027-01-11'], contract: 150, seals: 1 });
+});
+
+test('ativar em 30/12, 31/12 ou 04/01: virada do ano, contratos, semanas e planos', () => {
+  const clean = () => q(`set utime.allow_account_purge = '1'; delete from auth.users; delete from public.circle_closures; delete from public.circle_results; delete from public.experience_runs`);
+  const outcome = (on: string) => {
+    clean();
+    activate(on);
+    const closed = (end: string) => {
+      const uid = user();
+      fulfil(contract(uid, 7, shift(end, -6)), end);
+      return uid;
+    };
+    const ending = ['2026-12-29', '2026-12-30', '2026-12-31', '2027-01-03', '2027-01-04'].map((end) => [end, closed(end)] as const);
+    const uid = user();
+    const free = user('free');
+    const upgraded = user('free');
+    for (const person of [uid, free, upgraded]) {
+      routine(person, 1, 1, 1);
+      for (let date = '2026-12-20'; date <= '2027-01-10'; date = shift(date, 1)) day(person, date, 1, 1, 1);
+    }
+    const before = q(`select public.experience_run(${midnight(on, '1 minute')})`);
+    const atStart = [account(uid).balance, account(uid).level, account(uid).streak_days];
+    // De hora em hora, como o agendamento, passando pela virada do ano.
+    for (let date = '2026-12-30'; date <= '2027-01-11'; date = shift(date, 1)) {
+      settle(midnight(date));
+      const start = shift(date, -7);
+      if (['2026-12-21', '2026-12-28', '2027-01-04'].includes(start)) {
+        q(`insert into public.circle_results values ('semana', '${start}', '${uid}', 100, 1), ('semana', '${start}', '${upgraded}', 90, 2);
+           insert into public.circle_closures (period_kind, period_start, closed_at) values ('semana', '${start}', ${midnight(date, '0 minutes')})`);
+      }
+      if (date === '2027-01-05') q(`update public.profiles set plan = 'premium' where user_id = '${upgraded}'`);
+      for (const extra of ['15 minutes', '1 hour 15 minutes']) q(`select public.experience_run(${midnight(date, extra)})`);
+    }
+    q(`update public.profiles set plan = 'free' where user_id = '${uid}'`);
+    const kept = account(uid).balance;
+    q(`select public.experience_run(${midnight('2027-01-11', '5 hours')})`);
+    assert.equal(account(uid).balance, kept, 'sair do Premium não tira XP');
+    assert.equal(q('select count(*) from (select 1 from public.experience_events group by user_id, idempotency_key having count(*) > 1) d'), '0');
+    assert.equal(q(`select count(*) from public.experience_events where reference_date < '${on}'`), '0');
+    const list = events(uid);
+    const weeks = (person: string) => events(person).filter((item) => item.category === 'weekly_ranking').map((item) => item.period_start);
+    return {
+      before, atStart,
+      firstDay: list[0].reference_date,
+      days: list.filter((item) => item.category === 'daily_habits').length,
+      newYear: list.filter((item) => item.category === 'daily_habits' && ['2026-12-31', '2027-01-01'].includes(item.reference_date)).length,
+      streakBonus: total(uid, 'consistency_bonus'),
+      weeks: weeks(uid),
+      upgradedWeeks: weeks(upgraded),
+      freeWeeks: weeks(free),
+      contracts: Object.fromEntries(ending.map(([end, person]) => [end, [total(person, 'contract_completed'), seals(person).length]])),
+      balance: kept,
+      freeBalance: account(free).balance,
+    };
+  };
+  const paid = [150, 1];
+  const none = [0, 0];
+  const common = { before: 'completo', atStart: [0, 1, 0], weeks: ['2027-01-04'], upgradedWeeks: ['2027-01-04'], freeWeeks: [] };
+  assert.deepEqual(outcome('2026-12-30'), {
+    ...common, firstDay: '2026-12-30', days: 12, newYear: 2, streakBonus: 65,
+    contracts: { '2026-12-29': none, '2026-12-30': paid, '2026-12-31': paid, '2027-01-03': paid, '2027-01-04': paid },
+    balance: 12 * 60 + 65 + 150, freeBalance: 12 * 60 + 65,
+  });
+  assert.deepEqual(outcome('2026-12-31'), {
+    ...common, firstDay: '2026-12-31', days: 11, newYear: 2, streakBonus: 65,
+    contracts: { '2026-12-29': none, '2026-12-30': none, '2026-12-31': paid, '2027-01-03': paid, '2027-01-04': paid },
+    balance: 11 * 60 + 65 + 150, freeBalance: 11 * 60 + 65,
+  });
+  assert.deepEqual(outcome('2027-01-04'), {
+    ...common, firstDay: '2027-01-04', days: 7, newYear: 0, streakBonus: 65,
+    contracts: { '2026-12-29': none, '2026-12-30': none, '2026-12-31': none, '2027-01-03': none, '2027-01-04': paid },
+    balance: 7 * 60 + 65 + 150, freeBalance: 7 * 60 + 65,
+  });
 });
 
 test('execução agendada: registra, recupera horas perdidas, não repete e não se sobrepõe', async () => {

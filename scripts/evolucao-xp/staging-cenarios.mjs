@@ -173,16 +173,19 @@ export function cenarios({ acesso, q, json, lit, http, arquivoSql, lerSql, esper
 
     async ativacao() {
       const arquivo = lerSql('ACTIVATE-PROD-evolucao-xp.sql');
-      const com = (data) => arquivo.replace(/chosen constant date := '[^']+'/, `chosen constant date := '${data}'`);
+      const com = (data) => arquivo.replace('chosen constant date := null;', `chosen constant date := date '${data}';`);
       const proxima = segunda(1);
       q('update public.experience_settings set activated_on = null, paused = false');
-      conferirQue('quarta-feira é recusada', recusado(com(q(`select date ${lit(proxima)} + 2`)), /não é uma segunda-feira/));
-      conferirQue('segunda-feira passada é recusada', recusado(com(segunda(0)), /já chegou/));
-      conferirQue(`segunda-feira futura registrada (${proxima})`, /REGISTRADO/.test(psql(com(proxima))));
-      conferirQue('pode ser remarcada antes de chegar', /REGISTRADO/.test(psql(com(segunda(2)))));
+      conferirQue('data passada é recusada', recusado(com(dia(-1)), /já passou/));
+      conferirQue(`data futura agendada (${proxima})`, /AGENDADO/.test(psql(com(proxima))));
+      conferirQue('pode ser remarcada antes de chegar', /AGENDADO/.test(psql(com(segunda(2)))));
       const ana = { apelido: 'antes', endereco: email('antes') };
       conferirQue('até a data chegar, o aplicativo não mostra XP', (await estado(ana)).active === false);
       conferirQue('até a data chegar, o agendamento não credita', q('select public.experience_run()') === 'inativo');
+      conferirQue('sem editar, liga hoje', new RegExp(`ATIVO\\|${hoje().split('-').reverse().join('/')}`).test(psql(arquivo)));
+      conferirQue('ligar de novo é recusado', recusado(arquivo, /já está ATIVO/));
+      const ligado = await estado(ana);
+      conferirQue('logo depois de ligar: ativo, 0 XP, nível 1, sem comemoração', ligado.active === true && ligado.balance === 0 && ligado.level === 1 && ligado.lastCredit === null && ligado.pending.level === null && ligado.pending.seals.length === 0, ligado);
     },
 
     async agendamento() {
