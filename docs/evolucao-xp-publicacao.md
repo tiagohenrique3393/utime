@@ -35,9 +35,9 @@ Todos os nomes começam pela pasta `supabase/`. Tamanho em linhas e em caractere
 | 11 | `VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql` | 76 / 4.493 | `PODE SEGUIR` |
 | 12 | Merge do PR [#82](https://github.com/tiagohenrique3393/utime/pull/82), com SIM | | Cloudflare publica |
 | 13 | Conferência do site (abaixo) | | tudo normal, sem XP |
-| 14 | `ACTIVATE-PROD-evolucao-xp.sql` | 37 / 1.560 | `REGISTRADO` e a segunda-feira certa |
+| 14 | `ACTIVATE-PROD-evolucao-xp.sql`, sem mudar nada | 49 / 2.245 | `ATIVO` e a data de hoje |
 | 15 | `APPLY-PROD-evolucao-xp-CRON.sql` | 53 / 2.401 | `AGENDADO` |
-| 16 | Na segunda-feira e na terça: `STATUS-PROD-evolucao-xp-CRON-READ-ONLY.sql` | 44 / 2.348 | `ATIVO`, 0 falhas |
+| 16 | Logo depois do 15, e de novo após a primeira meia-noite (a partir de 00:20): `STATUS-PROD-evolucao-xp-CRON-READ-ONLY.sql` | 44 / 2.348 | `ATIVO desde` a data certa, três agendamentos ligados, 0 falhas; depois da meia-noite, também 0 dias pendentes |
 
 O arquivo único de 1.556 linhas e 58.877 caracteres não deve ser colado no tablet. As partes têm o mesmo conteúdo e a maior é menor que um SQL já colado antes neste projeto (21,7 mil caracteres). Cada parte exige a anterior, desfaz tudo se falhar e pode ser repetida. Até a parte 7 nada fica visível no aplicativo.
 
@@ -52,14 +52,18 @@ Entre os passos o site atual continua funcionando: o aplicativo atual ignora o p
 
 ## Data de ativação
 
-O arquivo já traz 04/01/2027. Para 11/01/2027, mudar só a data entre aspas na linha marcada com `>>>`. Ele recusa datas passadas, o próprio dia e qualquer dia que não seja segunda-feira. Pode ser rodado de novo para remarcar **antes** da data chegar. Depois, não.
+O passo 14 liga o XP no dia em que é executado, em qualquer dia da semana. A data vem do relógio do banco, em Brasília: colado depois da meia-noite, vale o dia novo. Rodar de novo só avisa que já está `ATIVO`. Rodar o 15 logo em seguida.
 
-| Data | Último momento para rodar os passos 14 e 15 |
-|---|---|
-| 04/01/2027 | domingo, 03/01/2027, 23:59 de Brasília |
-| 11/01/2027 | domingo, 10/01/2027, 23:59 de Brasília |
+Para agendar, trocar `null` por uma data na linha marcada com `>>>`, por exemplo `date '2027-01-04'`. O resultado é `AGENDADO`, e dá para remarcar até a data chegar.
 
-Se os passos 1 a 13 não estiverem prontos até sábado, 02/01, usar 11/01: assim sobra um dia para conferir o site antes da ativação.
+**O dia da ativação conta inteiro**, inclusive hábitos marcados antes do passo 14, porque o UTime apura o dia como um todo e só credita depois da meia-noite. Dias anteriores não contam. Para que nada marcado antes da ativação conte, agendar para o dia seguinte.
+
+| Até 10/01, com tudo cumprido | Ligar em 30/12 | Ligar em 31/12 | Ligar em 04/01 |
+|---|---|---|---|
+| Dias com XP | 12 | 11 | 7 |
+| Contratos que rendem XP e selo | terminam em 30/12 ou depois | 31/12 ou depois | 04/01 ou depois |
+| Primeira semana do ranking com bônus | 04/01 a 10/01 | a mesma | a mesma |
+| Semana de 28/12 a 03/01 | sem bônus | sem bônus | sem bônus |
 
 Na virada, o ranking fecha às 00:00 (repetição às 00:05), os contratos às 00:05 e o XP entra às 00:15 de Brasília. Quem abrir o aplicativo antes recebe o próprio XP na hora, a partir de 00:01.
 
@@ -70,7 +74,7 @@ Na virada, o ranking fecha às 00:00 (repetição às 00:05), os contratos às 0
 | Ranking semanal | a primeira semana inteira vale bônus | a semana já começada não vale; só a seguinte |
 | Contratos | os concluídos a partir da data dão XP e selo inteiros, mesmo iniciados antes | igual |
 
-Nada anterior à data é creditado. Por isso a segunda-feira é a melhor escolha.
+Nada anterior à data é creditado.
 
 ## Conferência do site (não grava nada)
 
@@ -85,7 +89,7 @@ Nada anterior à data é creditado. Por isso a segunda-feira é a melhor escolha
 | Situação | O que fazer | O que acontece com os dados |
 |---|---|---|
 | Uma parte falhou | nada; corrigir e repetir a mesma parte | nada mudou |
-| Quer adiar, data ainda não chegou | rodar `ACTIVATE` com outra segunda-feira | nada mudou |
+| Quer adiar, data ainda não chegou | rodar `ACTIVATE` com outra data | nada mudou |
 | Agendamento com erro | `PAUSE-PROD-evolucao-xp-CRON.sql` (13 linhas) | nada se perde; cada pessoa ainda recebe ao abrir |
 | XP errado ou lento | `ROLLBACK-PROD-evolucao-xp.sql` (37 linhas) | XP some da tela; saldo, selos e extrato ficam guardados |
 | Site com defeito e banco bom | Cloudflare → Workers → `utime` → Deployments → versão anterior → **Rollback** | nada muda no banco |
