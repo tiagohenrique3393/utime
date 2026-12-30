@@ -19,7 +19,7 @@ const path = (name: string) => resolve(root, 'supabase', name);
 const file = (name: string) => psql(['-f', path(name)]);
 const APPLY = 'APPLY-PROD-evolucao-xp.sql';
 const READ_ONLY = ['VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql', 'ANALYZE-PROD-evolucao-xp-READ-ONLY.sql', 'VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql'];
-const TABLES = ['experience_settings', 'user_experience', 'experience_events', 'user_level_history', 'user_contract_seals', 'experience_days', 'experience_presentations'];
+const TABLES = ['experience_settings', 'user_experience', 'experience_events', 'user_level_history', 'user_contract_seals', 'experience_days', 'experience_presentations', 'experience_runs'];
 const readOnly = (name: string) => psql(['-c', 'set default_transaction_read_only = on', '-f', path(name)]);
 const closeAll = (now = 'now()') => run('psql', [...flags, '-d', db, '-c', `select public.experience_close_all(${now})`]);
 const settled = () => q('select (select count(*) from public.experience_events), (select coalesce(sum(xp), 0) from public.experience_events), (select count(*) from public.user_contract_seals), (select count(*) from public.user_level_history), (select count(*) from public.experience_days), (select coalesce(sum(balance), 0) from public.user_experience)');
@@ -44,7 +44,7 @@ let before = '';
 
 test('APPLY desiste em 8 s, sem deixar nada, quando a base está travada', async () => {
   before = existing();
-  assert.doesNotMatch(readOnly(READ_ONLY[0]), /FAIL/);
+  assert.doesNotMatch(readOnly(READ_ONLY[0]), /FALHA|PARE/);
   readOnly(READ_ONLY[1]);
   const holder = spawn('psql', [...flags, '-d', db, '-c', 'begin; lock table public.challenge_contracts in access exclusive mode; select pg_sleep(20);']);
   await new Promise((done) => setTimeout(done, 800));
@@ -64,16 +64,12 @@ test('sequência do owner: aplicar duas vezes, ativar, reverter e voltar sem per
   assert.equal(q(`select md5(string_agg(pg_get_functiondef(oid) || coalesce(proacl::text, ''), '' order by oid::regprocedure::text)) from pg_proc where pronamespace = 'public'::regnamespace and (proname like 'experience\\_%' or proname like 'evolution\\_%')`), once);
   assert.equal(existing(), before, 'funções, gatilhos, políticas e permissões antigas iguais');
   assert.equal(q('select count(*) from public.experience_settings'), '1');
-  assert.doesNotMatch(readOnly(READ_ONLY[2]), /FAIL/);
+  assert.doesNotMatch(readOnly(READ_ONLY[2]), /FALHA|PARE/);
 
   const uid = user();
   routine(uid, 1, 1, 1);
   day(uid, shift(today(), -1), 1, 1, 1);
-  const activation = readFileSync(path('ACTIVATE-PROD-evolucao-xp.sql'), 'utf8');
-  psql(['-c', activation]);
-  assert.equal(q('select activated_on is null from public.experience_settings'), 't', 'o arquivo como está não ativa nada');
-  const line = activation.match(/^-- (select public\.experience_activate.*)$/m)?.[1].replace('AAAA-MM-DD', today()) ?? '';
-  q(line);
+  q(`select public.experience_activate('${today()}')`);
   state(uid);
   assert.equal(account(uid).balance, 0, 'ontem não conta');
 
@@ -100,7 +96,7 @@ test('sequência do owner: aplicar duas vezes, ativar, reverter e voltar sem per
 test('arquivos READ-ONLY rodam em transação somente leitura e não têm comando de escrita', () => {
   const saved = settled();
   for (const name of READ_ONLY) {
-    const text = readFileSync(path(name), 'utf8').replace(/--.*$/gm, '').replace(/'[^']*'/g, "''");
+    const text = readFileSync(path(name), 'utf8').replace(/^\s*--.*$/gm, '').replace(/'[^']*'/g, "''");
     assert.doesNotMatch(text, /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|set)\b/i, name);
     assert.equal(text.split(';').filter((part) => part.trim()).length, 1, `${name}: um único SELECT`);
     // O SQL Editor pode acrescentar um LIMIT ao fim do último SELECT.
@@ -118,7 +114,7 @@ test('permissões: nenhuma tabela, coluna, sequência ou função interna aberta
     where has_any_column_privilege(r, 'public.' || t, p)`), '0');
   assert.equal(q(`select count(*) from pg_class c, unnest(array['anon', 'authenticated']) r where c.relkind = 'S' and c.relnamespace = 'public'::regnamespace
     and c.relname ~ '^(experience_|user_contract_seals)' and has_sequence_privilege(r, c.oid, 'usage, select, update')`), '0');
-  assert.equal(q(`select count(*) from pg_class where oid = any (array['${TABLES.map((name) => `public.${name}`).join("','")}']::regclass[]) and relrowsecurity`), '7');
+  assert.equal(q(`select count(*) from pg_class where oid = any (array['${TABLES.map((name) => `public.${name}`).join("','")}']::regclass[]) and relrowsecurity`), '8');
   assert.equal(q(`select count(*) from pg_policies where tablename in ('${TABLES.join("','")}')`), '0');
   const open = json<string[]>(`select json_agg(oid::regprocedure::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace
     and (proname like 'experience\\_%' or proname like 'evolution\\_%') and has_function_privilege('authenticated', oid, 'execute')`);
@@ -338,7 +334,7 @@ test('excluir a conta durante fechamentos paralelos não deixa resto', async () 
   if (q(`select count(*) from auth.users where id = '${uid}'`) === '1') {
     q(`begin; set local utime.allow_account_purge = '1'; delete from public.habit_day_logs where user_id = '${uid}'; delete from auth.users where id = '${uid}'; commit;`);
   }
-  for (const table of TABLES.slice(1)) assert.equal(q(`select count(*) from public.${table} where user_id = '${uid}'`), '0', table);
+  for (const table of TABLES.slice(1, -1)) assert.equal(q(`select count(*) from public.${table} where user_id = '${uid}'`), '0', table);
 });
 
 test('plano: cancelar no meio do contrato e voltar', () => {

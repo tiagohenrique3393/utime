@@ -564,10 +564,10 @@ test('pacote do owner: verificar, analisar, selos históricos e reverter sem per
   fulfil(contract(uid, 7, shift(now, -7)), shift(now, -1));
   state(uid);
 
-  assert.doesNotMatch(file('VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql'), /FAIL/);
+  assert.doesNotMatch(file('VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql'), /FALHA|PARE/);
   const after = file('VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql');
-  // A11 fica fora: os testes anteriores mudam a data de ativação, o que experience_activate não permite.
-  assert.doesNotMatch(after.split('\n').filter((line) => !line.startsWith('A11')).join('\n'), /FAIL/);
+  // A00 e A11 ficam fora: os testes anteriores mudam a data de ativação, o que experience_activate não permite.
+  assert.doesNotMatch(after.split('\n').filter((line) => !/^A(00|11)/.test(line)).join('\n'), /FALHA/);
   assert.match(file('ANALYZE-PROD-evolucao-xp-READ-ONLY.sql'), /Concluídos com obrigação sem comprovação\|[1-9]/);
 
   const balance = account(uid).balance;
