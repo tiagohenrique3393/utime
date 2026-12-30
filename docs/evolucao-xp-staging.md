@@ -1,59 +1,71 @@
-# Projeto de teste (staging) do XP: passo a passo para o owner
+# Projeto de teste (staging) do XP
 
-Hoje não existe projeto de teste do UTime: o repositório só conhece o Supabase de produção (`svsxqpejzqejcvlshost`) e um endereço antigo desativado. O preview da branch no Cloudflare também usa o banco de **produção**.
+O projeto de teste nunca é o oficial. Referência da produção: `svsxqpejzqejcvlshost`.
 
 **Nunca cole senhas ou chaves no chat, em arquivos ou em pull requests.**
 
-O arquivo de estrutura foi testado num Postgres local com partes do Supabase simuladas. Ele ainda não foi testado num projeto Supabase real.
+## O que só o owner pode fazer, uma ação por vez
 
-## 1. Criar o projeto
+1. Abrir <https://supabase.com/dashboard> e tocar em **New project**. Nome `utime-teste`, mesma região do oficial, senha nova do banco. Antes de confirmar, conferir na tela se aparece algum custo. Se aparecer, parar.
+2. Esperar o projeto ficar pronto. Em **Project Settings → General**, conferir que o **Reference ID** é diferente de `svsxqpejzqejcvlshost`.
+3. Em **Cursor Dashboard → Cloud Agents → Secrets**, no repositório `utime`, criar quatro segredos:
 
-1. Abra <https://supabase.com/dashboard> e clique em **New project**.
-2. Nome: `utime-teste`. Região: a mesma do projeto atual. Guarde a senha do banco no seu gerenciador de senhas.
-3. Antes de confirmar, confira na própria tela se o Supabase mostra algum custo para um segundo projeto.
-4. Em **Project Settings**, anote o **Reference ID**. Ele precisa ser **diferente** de `svsxqpejzqejcvlshost`. Se for igual, pare: é a produção.
-
-## 2. Criar a estrutura (sem dados de usuários)
-
-Em todas as etapas, confira o nome `utime-teste` no topo da tela.
-
-1. **Database → Extensions**: ligue `pg_cron`.
-2. **SQL Editor → New query**: cole `xp-final-staging-1-estrutura.sql` inteiro e clique em **Run**. O resultado esperado é `ESTRUTURA PRONTA`. Se aparecer `PARE`, o projeto não está vazio.
-3. Uma consulta por arquivo, nesta ordem, todos da pasta `supabase/`:
-   1. `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql`: nenhuma linha `FAIL`.
-   2. `ANALYZE-PROD-evolucao-xp-READ-ONLY.sql`: só mostra totais (zeros num projeto novo).
-   3. `APPLY-PROD-evolucao-xp.sql`: termina com `Success`.
-   4. `VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql`: nenhuma linha `FAIL`.
-   5. `ACTIVATE-PROD-evolucao-xp.sql`: troque `AAAA-MM-DD` pela data de hoje, tire os dois traços do começo da linha e rode.
-   6. `PREPARE-PROD-evolucao-xp-cron-DRAFT.sql`: apague a linha `/*` e a linha `*/` e rode.
-
-Se o editor avisar sobre comando destrutivo no `APPLY` ou no `ROLLBACK`, é por causa da troca de gatilhos e funções do próprio XP. Pode confirmar no projeto de teste.
-
-Se a etapa 2 falhar, envie só a mensagem de erro. A alternativa é uma cópia **somente da estrutura** da produção, feita por você no seu computador com o Supabase CLI (`supabase db dump`, que por padrão não inclui dados). Confira que o arquivo não tem linhas `INSERT` nem `COPY` antes de usar.
-
-## 3. Configurar o acesso
-
-1. **Authentication → Providers → Email**: ligado. **Confirm email**: desligado, só no projeto de teste.
-2. **Authentication → Attack Protection**: deixe o CAPTCHA desligado. Se quiser testá-lo, use as chaves públicas de teste do Cloudflare: site `1x00000000000000000000AA` e secreta `1x0000000000000000000000000000000AA`. Nunca as chaves reais.
-3. **Storage**: confira se existe o bucket `avatars`, criado na etapa 2.
-4. **Authentication → Users → Add user**: crie quatro pessoas fictícias, com e-mails `@example.com` e senhas novas.
-5. **Table Editor → profiles**: em duas delas, troque `plan` para `premium`.
-
-## 4. Entregar o acesso ao agente
-
-Em **Cursor Dashboard → Cloud Agents → Secrets**, no repositório `utime`, crie:
-
-| Nome | Onde achar no projeto `utime-teste` |
+| Nome | Onde achar, sempre no projeto `utime-teste` |
 |---|---|
+| `STAGING_DATABASE_URL` | botão **Connect** → **Session pooler** (porta 5432), trocando `[YOUR-PASSWORD]` pela senha do banco |
 | `STAGING_SUPABASE_URL` | Project Settings → API → Project URL |
-| `STAGING_SUPABASE_ANON_KEY` | Project Settings → API Keys → chave **publishable** |
-| `STAGING_DATABASE_URL` | botão **Connect** → Session pooler |
-| `STAGING_TEST_PASSWORD` | a senha das pessoas fictícias |
+| `STAGING_SUPABASE_ANON_KEY` | Project Settings → API Keys → **publishable** |
+| `STAGING_TEST_PASSWORD` | uma senha inventada, com 8 letras ou mais, para as pessoas fictícias |
 
-Não crie segredo com a chave `service_role` ou `sb_secret_`: os testes não precisam dela.
+4. Abrir uma **nova** conversa (segredos só entram em ambientes novos) e escrever: "O projeto de teste do XP está pronto. Rode a homologação."
 
-Depois abra uma nova conversa e escreva: "O projeto de teste do XP está pronto e autorizado. Confirme que não é a produção e rode os testes."
+Não criar segredo com `service_role` ou `sb_secret_`: o instalador recusa.
 
-## 5. Preview ligado ao projeto de teste
+## O que o owner não precisa fazer
 
-No Cloudflare, em **Workers → utime → Settings → Builds → Variables**, as variáveis `EXPO_PUBLIC_SUPABASE_URL` e `EXPO_PUBLIC_SUPABASE_ANON_KEY` definem o banco. Só mude se a tela permitir separar **Preview** de **Production**. Se não permitir, não mude nada: a troca atingiria o site oficial.
+| Configuração | Por quê |
+|---|---|
+| Ligar o `pg_cron` | o instalador liga por SQL |
+| Desligar a confirmação de e-mail | as pessoas fictícias já nascem confirmadas |
+| Criar usuários | criados por SQL em `auth.users` e `auth.identities`; o login é o real, pela API do Auth. O cadastro pela API não serve: o Supabase recusa endereços de exemplo (`email_address_invalid`) |
+| Criar o bucket `avatars` | faz parte da estrutura |
+| Mexer em CAPTCHA | nasce desligado; o oficial não é tocado |
+
+## Comandos do agente
+
+```bash
+sudo apt-get install -y postgresql-client          # só se faltar o psql
+node scripts/evolucao-xp/staging.mjs conferir      # não grava nada
+node scripts/evolucao-xp/staging.mjs rodar         # instala e testa tudo; se parar, o mesmo comando continua
+node scripts/evolucao-xp/staging.mjs situacao
+node scripts/evolucao-xp/staging.mjs rodar --refazer=regras,cron
+```
+
+O instalador recusa e não grava nada se a referência da produção aparecer em qualquer variável, se o banco, a API e a chave forem de projetos diferentes, se a chave for secreta, ou se o banco tiver conteúdo sem a nossa marca (`utime_teste.marca`). Senhas, chaves e tokens são trocados por `[oculto]` na tela e no relatório.
+
+Etapas: estrutura, antes-do-xp, conferencia, pacote (as 7 partes e o arquivo único), ativacao, agendamento, regras, uso-real, seguranca, planos, cron, reversao, conta, demonstracao. A etapa `cron` muda o agendamento para cada minuto, espera execuções reais do `pg_cron` e volta ao horário oficial.
+
+**Ensaiado** do zero com o Supabase oficial rodando em Docker neste ambiente (Postgres 17, Auth, REST, Storage e `pg_cron` reais). **Ainda não testado** num projeto hospedado em supabase.com.
+
+Ensaio local: os mesmos comandos com `--local`, que só aceita 127.0.0.1.
+
+## Preview para abrir no tablet
+
+| Opção | A favor | Contra |
+|---|---|---|
+| **Branch só de teste (recomendada)** | link abre no tablet; nenhuma configuração do Cloudflare muda; o endereço oficial não é afetado | o link é público para quem o tiver, mas só há dados fictícios e é preciso login |
+| Variáveis de Preview no Cloudflare | não precisa de branch | mudar a tela errada atinge o site oficial; todas as branches passariam a usar o teste |
+| Exportar e hospedar em outro lugar | separado de tudo | nova conta e novo serviço |
+
+Depois do staging aprovado, o agente cria a branch `cursor/xp-preview-teste-dc50` a partir da branch do PR, com um único commit:
+
+1. `scripts/evolucao-xp/staging-publico.json` com `{"url": "...", "chave": "sb_publishable_..."}`. Os dois valores são públicos por natureza.
+2. Em `wrangler.toml`, `command = "node scripts/evolucao-xp/build-web-teste.mjs"`.
+
+Essa branch nunca vira PR e é apagada no fim. Travas:
+
+- a montagem falha na branch `main`, com o endereço da produção ou com chave secreta;
+- com a marca de teste, o aplicativo falha na montagem se o banco for o oficial, inclusive quando falta o endereço;
+- a etiqueta "VERSÃO DE TESTE · DADOS FICTÍCIOS" aparece em todas as telas. Com o banco oficial ela não pode aparecer.
+
+Antes de entregar o link, o agente confere o cabeçalho `X-UTime-Ambiente: teste` e que todas as chamadas vão para o projeto de teste.
