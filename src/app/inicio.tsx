@@ -201,7 +201,13 @@ const styles = StyleSheet.create({
     backgroundColor: ui.background,
   },
   notice: {
+    alignSelf: 'flex-start',
     marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
     color: ui.textChampagne,
     fontFamily: fonts.text,
     fontSize: 13,

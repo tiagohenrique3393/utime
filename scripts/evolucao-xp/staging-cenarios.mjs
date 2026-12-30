@@ -453,8 +453,7 @@ export function cenarios({ acesso, q, json, lit, http, arquivoSql, lerSql, esper
           select '${quem.id}', l, p, k, o, r, m from (values ('Treino de força','manha','corpo',1,'alta',45), ('Almoço equilibrado','tarde','corpo',2,'media',30), ('Alongamento','noite','corpo',3,'baixa',10),
             ('Estudar inglês','manha','mente',4,'alta',30), ('Planejar o dia','manha','mente',5,'media',10), ('Leitura','noite','mente',6,'baixa',20),
             ('Meditação','manha','espirito',7,'alta',10), ('Conversa em família','tarde','espirito',8,'media',20), ('Diário de gratidão','noite','espirito',9,'baixa',5)) t(l, p, k, o, r, m);
-          select public.experience_reconcile_user('${quem.id}', now());
-          update public.profiles set public_handle = 'demo${quem.ordem}' where user_id = '${quem.id}';`);
+          select public.experience_reconcile_user('${quem.id}', now());`);
       }
       const [rafael, helena, , , otavio] = elenco;
       let inicio = -150;
@@ -482,6 +481,7 @@ export function cenarios({ acesso, q, json, lit, http, arquivoSql, lerSql, esper
         select l.user_id, l.user_habit_id, l.occurred_on, h.relevance, l.occurred_on + time '15:00'
         from public.habit_day_logs l join public.user_habits h on h.id = l.user_habit_id join auth.users u on u.id = l.user_id
         where l.completed and u.email like 'demo%' and u.email <> 'demo7@example.test' and h.sort_order <= 10 - substr(u.email, 5, 1)::int;
+        update public.profiles p set public_handle = split_part(u.email, '@', 1) from auth.users u where u.id = p.user_id and u.email like 'demo%';
         insert into public.circle_friends (owner_id, friend_id) values ('${rafael.id}', '${helena.id}'), ('${helena.id}', '${rafael.id}');`);
       for (const quem of elenco) visto(quem);
       const atual = await estado(rafael);

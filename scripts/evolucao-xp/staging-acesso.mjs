@@ -25,6 +25,28 @@ function corpoDoJwt(chave) {
   }
 }
 
+/** Endereço e chave PÚBLICOS do projeto de teste. Usado pelo instalador e pela versão web de teste. */
+export function conferirApi(endereco, chave, { local = false } = {}) {
+  let api;
+  try {
+    api = new URL(endereco);
+  } catch {
+    recusar('STAGING_SUPABASE_URL não é um endereço válido.');
+  }
+  const jwt = corpoDoJwt(chave);
+  if (api.hostname.startsWith(`${PRODUCAO}.`)) recusar('STAGING_SUPABASE_URL aponta para a PRODUÇÃO. Nada foi executado.');
+  if (chave.startsWith('sb_secret_') || jwt?.role === 'service_role') recusar('STAGING_SUPABASE_ANON_KEY é uma chave SECRETA. Troque pela publishable.');
+  if (chave === CHAVE_PUBLICA_DA_PRODUCAO || jwt?.ref === PRODUCAO) recusar('STAGING_SUPABASE_ANON_KEY é da PRODUÇÃO. Nada foi executado.');
+  if (!chave.startsWith('sb_publishable_') && jwt?.role !== 'anon') recusar('STAGING_SUPABASE_ANON_KEY não parece uma chave publishable.');
+  if (local) {
+    if (!LOCAIS.includes(api.hostname)) recusar('--local só aceita 127.0.0.1 ou localhost nos dois endereços.');
+    return { api, chave, jwt, ref: 'local' };
+  }
+  const ref = /^([a-z]{20})\.supabase\.co$/.exec(api.hostname)?.[1];
+  if (!ref || api.protocol !== 'https:') recusar('STAGING_SUPABASE_URL precisa ser https://<referência>.supabase.co.');
+  return { api, chave, jwt, ref };
+}
+
 /** Devolve o acesso validado ou lança Recusado. Nenhuma mensagem contém o valor recebido. */
 export function lerAcesso(env, { local = false } = {}) {
   const valores = Object.fromEntries(NOMES.map((nome) => [nome, String(env[nome] ?? '').trim()]));
@@ -42,26 +64,12 @@ export function lerAcesso(env, { local = false } = {}) {
   const [, usuario, senha, servidor, porta, nomeDoBanco] = banco;
   if (/YOUR-PASSWORD|SUA-SENHA/i.test(senha)) recusar('STAGING_DATABASE_URL ainda tem o texto [YOUR-PASSWORD] no lugar da senha.');
 
-  let api;
-  try {
-    api = new URL(valores.STAGING_SUPABASE_URL);
-  } catch {
-    recusar('STAGING_SUPABASE_URL não é um endereço válido.');
-  }
-  const chave = valores.STAGING_SUPABASE_ANON_KEY;
-  const jwt = corpoDoJwt(chave);
-  if (chave.startsWith('sb_secret_') || jwt?.role === 'service_role') recusar('STAGING_SUPABASE_ANON_KEY é uma chave SECRETA. Troque pela publishable.');
-  if (chave === CHAVE_PUBLICA_DA_PRODUCAO || jwt?.ref === PRODUCAO) recusar('STAGING_SUPABASE_ANON_KEY é da PRODUÇÃO. Nada foi executado.');
-  if (!chave.startsWith('sb_publishable_') && jwt?.role !== 'anon') recusar('STAGING_SUPABASE_ANON_KEY não parece uma chave publishable.');
+  const { api, chave, jwt, ref } = conferirApi(valores.STAGING_SUPABASE_URL, valores.STAGING_SUPABASE_ANON_KEY, { local });
   if (valores.STAGING_TEST_PASSWORD.length < 8) recusar('STAGING_TEST_PASSWORD precisa ter pelo menos 8 caracteres.');
 
-  let ref;
   if (local) {
-    if (!LOCAIS.includes(servidor) || !LOCAIS.includes(api.hostname)) recusar('--local só aceita 127.0.0.1 ou localhost nos dois endereços.');
-    ref = 'local';
+    if (!LOCAIS.includes(servidor)) recusar('--local só aceita 127.0.0.1 ou localhost nos dois endereços.');
   } else {
-    ref = /^([a-z]{20})\.supabase\.co$/.exec(api.hostname)?.[1];
-    if (!ref || api.protocol !== 'https:') recusar('STAGING_SUPABASE_URL precisa ser https://<referência>.supabase.co.');
     const doPooler = /^postgres\.([a-z]{20})$/.exec(usuario)?.[1];
     const direto = usuario === 'postgres' ? /^db\.([a-z]{20})\.supabase\.co$/.exec(servidor)?.[1] : null;
     if (doPooler && !servidor.endsWith('.pooler.supabase.com')) recusar('O servidor de STAGING_DATABASE_URL não é o Session pooler do Supabase.');

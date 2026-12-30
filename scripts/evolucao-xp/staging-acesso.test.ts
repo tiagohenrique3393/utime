@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-// @ts-expect-error módulo JavaScript sem tipos
 import { lerAcesso, ocultar, PRODUCAO, Recusado } from './staging-acesso.mjs';
 
 const ref = 'abcdefghijklmnopqrst';

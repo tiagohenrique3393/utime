@@ -87,6 +87,23 @@ export function resolveSupabaseUrl(configured: string | undefined, projectUrl = 
   return value.replace(/\/$/, '')
 }
 
+/**
+ * Verdadeiro só quando o banco NÃO é o de produção. A versão de teste marcada com
+ * EXPO_PUBLIC_UTIME_AMBIENTE=teste falha na montagem se apontar para a produção,
+ * inclusive quando o endereço de teste falta e o endereço padrão seria usado.
+ */
+export function isTestDatabase(url: string, mark: string | undefined, projectUrl = PROJECT_URL) {
+  const host = new URL(url).hostname
+  const production = host === new URL(projectUrl).hostname
+  if (mark?.trim() === 'teste') {
+    if (production) {
+      throw new Error('Versão de teste apontando para o banco de produção. Defina EXPO_PUBLIC_SUPABASE_URL com o projeto de teste.')
+    }
+    return true
+  }
+  return !production && host.endsWith('.supabase.co')
+}
+
 export function resolveSupabaseKey(candidates: Array<string | undefined>, fallback = PUBLIC_KEY) {
   for (const candidate of candidates) {
     const value = candidate?.trim() ?? ''
@@ -112,6 +129,7 @@ function supabaseKey() {
   ])
 }
 
+export const usesTestDatabase = isTestDatabase(supabaseUrl(), process.env.EXPO_PUBLIC_UTIME_AMBIENTE)
 
 export const supabase = createClient(
   supabaseUrl(),

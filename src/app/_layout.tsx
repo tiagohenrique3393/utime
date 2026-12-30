@@ -18,13 +18,14 @@ import { View } from 'react-native';
 import { BootNotice } from '@/components/boot-notice';
 import { EvolutionHost } from '@/components/evolution-host';
 import { SmartCheckinHost } from '@/components/smart-checkin-host';
+import { TestDatabaseLabel } from '@/components/test-database-label';
 import { colors } from '@/constants/theme';
 import { applySessionOwner, flushPendingLegalConsent, getSessionUserId } from '@/lib/accounts';
 import { noteHumanActivity } from '@/lib/next-habit-entry';
 import { areDevPreviewsAllowed, isDevPreviewPath } from '@/lib/dev-preview';
 import { isPrivatePath } from '@/lib/private-paths';
 import { notePasswordRecovery, prepareAuth } from '@/lib/session';
-import { supabase } from '../../utils/supabase';
+import { supabase, usesTestDatabase } from '../../utils/supabase';
 
 SplashScreen.preventAutoHideAsync();
 void SystemUI.setBackgroundColorAsync(colors.background);
@@ -133,6 +134,7 @@ export default function RootLayout() {
       </View>
       <SmartCheckinHost />
       <EvolutionHost />
+      {usesTestDatabase ? <TestDatabaseLabel /> : null}
     </ThemeProvider>
   );
 }
