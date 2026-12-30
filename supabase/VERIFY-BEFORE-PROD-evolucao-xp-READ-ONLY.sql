@@ -11,10 +11,10 @@
 --
 -- A coluna codigo compara dois bancos (teste e produção) sem revelar o conteúdo.
 --
--- A trava abaixo faz o banco recusar qualquer gravação durante a consulta, inclusive dentro
--- das funções chamadas. Ela termina junto com a consulta. Cole e rode o arquivo inteiro.
+-- Tudo roda numa única transação somente leitura: o banco recusa qualquer gravação, inclusive
+-- dentro das funções chamadas, e o ROLLBACK final a encerra. Cole e rode o arquivo inteiro.
 
-set transaction read only;
+begin transaction read only;
 do $trava$
 begin
   if current_setting('transaction_read_only') <> 'on' then
@@ -181,5 +181,9 @@ from (
     case when exists (select 1 from pg_extension where extname = 'pg_cron') then 'ligado' else 'DESLIGADO: ligue antes de agendar o fechamento' end, ''
   union all
   select 9, 'versão do Postgres', 'INFO', current_setting('server_version'), ''
+  union all
+  select 9, 'trava de somente leitura', 'INFO', case when current_setting('transaction_read_only') = 'on' then 'ligada' else 'DESLIGADA' end, ''
 ) linhas
 order by ordem, item;
+
+rollback;

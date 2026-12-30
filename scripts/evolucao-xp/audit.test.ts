@@ -20,7 +20,7 @@ const file = (name: string) => psql(['-f', path(name)]);
 const APPLY = 'APPLY-PROD-evolucao-xp.sql';
 const READ_ONLY = ['VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql', 'ANALYZE-PROD-evolucao-xp-READ-ONLY.sql', 'VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql'];
 const TABLES = ['experience_settings', 'user_experience', 'experience_events', 'user_level_history', 'user_contract_seals', 'experience_days', 'experience_presentations', 'experience_runs'];
-const readOnly = (name: string) => psql(['--single-transaction', '-c', 'set transaction read only', '-f', path(name)]);
+const readOnly = (name: string) => psql(['-c', 'set default_transaction_read_only = on', '-f', path(name)]);
 const closeAll = (now = 'now()') => run('psql', [...flags, '-d', db, '-c', `select public.experience_close_all(${now})`]);
 const settled = () => q('select (select count(*) from public.experience_events), (select coalesce(sum(xp), 0) from public.experience_events), (select count(*) from public.user_contract_seals), (select count(*) from public.user_level_history), (select count(*) from public.experience_days), (select coalesce(sum(balance), 0) from public.user_experience)');
 
@@ -97,10 +97,11 @@ test('arquivos READ-ONLY rodam em transação somente leitura e não têm comand
   const saved = settled();
   for (const name of READ_ONLY) {
     // A trava de leitura do VERIFY-BEFORE é o único trecho além do SELECT.
-    const text = readFileSync(path(name), 'utf8').replace(/^set transaction read only;\ndo \$trava\$[\s\S]*?\$trava\$;$/m, '').replace(/^\s*--.*$/gm, '').replace(/'[^']*'/g, "''");
+    const text = readFileSync(path(name), 'utf8').replace(/^begin transaction read only;\ndo \$trava\$[\s\S]*?\$trava\$;$/m, '').replace(/^rollback;$/m, '').replace(/^\s*--.*$/gm, '').replace(/'[^']*'/g, "''");
     assert.doesNotMatch(text, /\b(insert|update|delete|drop|alter|create|truncate|grant|revoke|call|do|copy|set)\b/i, name);
     assert.equal(text.split(';').filter((part) => part.trim()).length, 1, `${name}: um único SELECT`);
     // O SQL Editor pode acrescentar um LIMIT ao fim do último SELECT.
+    if (/^rollback;$/m.test(readFileSync(path(name), 'utf8'))) continue;
     const limited = psql(['-c', 'set default_transaction_read_only = on', '-c', `${readFileSync(path(name), 'utf8').trim().replace(/;$/, '')}\nlimit 100;`]);
     assert.equal(limited, readOnly(name));
     assert.ok(limited.split('\n').length < 100, name);

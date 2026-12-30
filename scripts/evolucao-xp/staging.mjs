@@ -37,8 +37,8 @@ const dizer = (texto = '') => {
 };
 
 // A senha vai por variável de ambiente, nunca na linha de comando.
-function psql(entrada, { arquivo = false, unica = false } = {}) {
-  const saida = spawnSync('psql', ['-XAtq', '-F', '|', '-v', 'ON_ERROR_STOP=1', ...(unica ? ['--single-transaction'] : []), ...(arquivo ? ['-f', entrada] : ['-f', '-'])], {
+function psql(entrada, { arquivo = false } = {}) {
+  const saida = spawnSync('psql', ['-XAtq', '-F', '|', '-v', 'ON_ERROR_STOP=1', ...(arquivo ? ['-f', entrada] : ['-f', '-'])], {
     input: arquivo ? undefined : entrada,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
@@ -51,7 +51,7 @@ function psql(entrada, { arquivo = false, unica = false } = {}) {
 const q = (sql) => psql(sql);
 const json = (sql) => JSON.parse(q(sql) || 'null');
 const lit = (valor) => (valor == null ? 'null' : `'${String(valor).replaceAll("'", "''")}'`);
-const arquivoSql = (nome) => psql(join(raiz, 'supabase', nome), { arquivo: true, unica: nome.startsWith('VERIFY-BEFORE') });
+const arquivoSql = (nome) => psql(join(raiz, 'supabase', nome), { arquivo: true });
 const esperar = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
 
 async function http(caminho, { metodo = 'GET', corpo, token, cabecalhos = {}, bruto } = {}) {

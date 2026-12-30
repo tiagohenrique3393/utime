@@ -21,7 +21,7 @@ const VERIFY = 'VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql';
 const APPLY = 'APPLY-PROD-evolucao-xp.sql';
 const PARTS = readdirSync(path('.')).filter((name) => /^APPLY-PROD-evolucao-xp-PARTE-/.test(name)).sort();
 const block = (name: string) => read(name).split('-- CONFERENCIA_BEGIN')[1].split('-- CONFERENCIA_END')[0];
-const verify = () => psql(['--single-transaction', '-f', path(VERIFY)]).split('\n').map((line) => line.split('|'));
+const verify = () => psql(['-f', path(VERIFY)]).split('\n').map((line) => line.split('|'));
 const functionText = (signature: string) => q(`select pg_get_functiondef('${signature}'::regprocedure)`);
 const installed = () => q(`select count(*) from pg_class where relnamespace = 'public'::regnamespace and relname ~ '^(experience_|user_experience|user_contract_seals|user_level_history)'`);
 const catalog = () => q(`
@@ -57,7 +57,7 @@ function inCopy(change: string, check: (copy: string) => void) {
     psql(['-c', `drop database if exists ${copy} with (force)`], 'postgres');
   }
 }
-const verifyIn = (copy: string) => psql(['--single-transaction', '-f', path(VERIFY)], copy).split('\n').map((line) => line.split('|'));
+const verifyIn = (copy: string) => psql(['-f', path(VERIFY)], copy).split('\n').map((line) => line.split('|'));
 
 const changed = (signature: string, from: string | RegExp, to: string) => () => {
   const before = functionText(signature);
@@ -73,13 +73,18 @@ test('VERIFY-BEFORE recusa gravação até dentro das funções chamadas', () =>
     begin insert into public.trava_teste values (1); return 20; end $f$`;
   assert.ok(functionText(signature));
   inCopy(writes, (copy) => {
-    // Um único envio, como no SQL Editor.
+    // Um único envio, como no SQL Editor, e comando por comando.
     denied(() => psql(['-c', read(VERIFY)], copy), /cannot execute INSERT in a read-only transaction/);
-    // Comando por comando a trava não pega, e a consulta desiste antes de chamar qualquer função.
-    denied(() => psql(['-f', path(VERIFY)], copy), /a trava de leitura não ligou/);
+    denied(() => psql(['-f', path(VERIFY)], copy), /cannot execute INSERT in a read-only transaction/);
     assert.equal(psql(['-c', 'select count(*) from public.trava_teste'], copy), '0');
   });
-  assert.match(psql(['-c', read(VERIFY)]), /PODE SEGUIR/);
+  assert.match(psql(['-c', read(VERIFY)]), /PODE SEGUIR[\s\S]*trava de somente leitura\|INFO\|ligada/);
+  const commands = read(VERIFY).replace(/^\s*--.*$/gm, '').trim();
+  assert.match(commands, /^begin transaction read only;/);
+  assert.match(commands, /;\s*rollback;$/);
+  assert.deepEqual(commands.match(/^(begin|commit|rollback)\b.*;$/gim), ['begin transaction read only;', 'rollback;']);
+  // Depois do ROLLBACK a mesma sessão volta ao normal.
+  assert.match(psql(['-c', read(VERIFY), '-c', "select 'fim ' || current_setting('transaction_read_only')"]), /fim off$/);
 });
 
 const incompatible: [string, string | (() => string), RegExp][] = [
