@@ -46,6 +46,7 @@ type DailySnapshot = {
   habits: readonly DailyHabit[];
   completed: ReadonlySet<string>;
   personalized: boolean;
+  /** Falso enquanto as conclusões do dia não foram lidas. Falha de leitura não é 0%. */
   ready: boolean;
   notice: string;
 };
@@ -65,6 +66,7 @@ let loadTicket = 0;
 let watchedUserId: string | null = null;
 let midnightTimer: ReturnType<typeof setTimeout> | null = null;
 let loadedLogs: DayLogRef[] = [];
+let loadedFor: string | null = null;
 let toggling = 0;
 const listeners = new Set<() => void>();
 
@@ -144,6 +146,14 @@ function viewFor(dateKey: string) {
     known: getUserHabits().map((habit) => toDailyHabit(habit)),
     logs: loadedLogs,
   });
+}
+
+/** Sem conexão, vale a última leitura do mesmo dia e da mesma conta. Sem leitura nenhuma, o dia fica desconhecido. */
+export function keepLoadedLogs(
+  result: { ok: boolean; rows: readonly DayLogRef[] },
+  previous: readonly DayLogRef[] | null,
+): readonly DayLogRef[] | null {
+  return result.ok ? result.rows : previous;
 }
 
 function rememberLog(habitId: string, completed: boolean) {
@@ -281,7 +291,14 @@ export async function refreshDailyBoard(userId: string, requestedDate?: string) 
   if (ticket !== loadTicket || stamp !== revision || watchedUserId !== userId) {
     return;
   }
-  loadedLogs = logs.rows;
+  const sameDay = snapshot.ready && snapshot.dateKey === dateKey && loadedFor === userId;
+  const loaded = keepLoadedLogs(logs, sameDay ? loadedLogs : null);
+  if (!loaded) {
+    publish({ ...snapshot, habits: [], completed: emptyCompleted, ready: false, notice: logs.ok ? '' : logs.message });
+    return;
+  }
+  loadedLogs = [...loaded];
+  loadedFor = userId;
   const view = viewFor(dateKey);
   publish({
     dateKey,

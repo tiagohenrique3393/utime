@@ -241,7 +241,7 @@ export default function MyDayScreen() {
       </Text>
       {board.dateKey ? <Text style={styles.date}>{formatDayHeading(board.dateKey)}</Text> : null}
 
-      {!board.ready ? <Text style={styles.note}>Carregando sua rotina.</Text> : null}
+      {!board.ready ? <Text style={styles.note}>{board.notice || 'Carregando sua rotina.'}</Text> : null}
 
       {board.ready ? (
         <>

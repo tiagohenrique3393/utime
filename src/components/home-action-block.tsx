@@ -58,7 +58,9 @@ export function HomeActionBlock({
           <View style={styles.hydroCopy}>
             <Text style={styles.percent}>{goal == null ? '—' : formatHydrationPercent(percent)}</Text>
             <Text style={styles.volume}>
-              {goal == null
+              {!hydration
+                ? '—'
+                : goal == null
                 ? formatHydrationAmount(consumed)
                 : `${formatHydrationAmount(consumed)} / ${formatHydrationAmount(goal)}`}
             </Text>

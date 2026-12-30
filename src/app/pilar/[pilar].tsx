@@ -13,6 +13,11 @@ function isPillarId(value: string): value is PillarId {
   return pillars.some((pillar) => pillar.id === value);
 }
 
+/** Um HTML por pilar: sem ele, abrir ou recarregar o endereço direto cai na página de não encontrado. */
+export function generateStaticParams(): { pilar: PillarId }[] {
+  return pillars.map((pillar) => ({ pilar: pillar.id }));
+}
+
 export default function PillarScreen() {
   const signedIn = useRequireSession();
   const params = useLocalSearchParams<{ pilar?: string }>();
@@ -43,10 +48,16 @@ export default function PillarScreen() {
         </Text>
         <Text style={styles.explanation}>{pillar.text}</Text>
       </View>
-      <Track percent={stats?.percent ?? 0} />
-      <Text style={styles.count}>
-        {stats?.done ?? 0} de {stats?.planned ?? 0} · {Math.round(stats?.percent ?? 0)}%
-      </Text>
+      {board.ready ? (
+        <>
+          <Track percent={stats?.percent ?? 0} />
+          <Text style={styles.count}>
+            {stats?.done ?? 0} de {stats?.planned ?? 0} · {Math.round(stats?.percent ?? 0)}%
+          </Text>
+        </>
+      ) : (
+        <Text style={styles.count}>{board.notice || 'Carregando sua rotina.'}</Text>
+      )}
 
       <View style={styles.list}>
         {habits.map((habit) => {

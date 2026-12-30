@@ -61,7 +61,7 @@ export default function TodayScreen() {
   const pillars = score.pillars.map((pillar) => ({
     id: pillar.id,
     label: pillar.label,
-    percent: pillar.percent,
+    percent: board.ready ? pillar.percent : null,
   }));
   const hello = now ? greetingParts(now, profile.firstName) : { hello: '', name: '' };
   const dateParts = phraseKey ? homeDateParts(phraseKey) : { dayMonth: '', weekday: '' };
@@ -142,9 +142,9 @@ export default function TodayScreen() {
           <Text
             numberOfLines={1}
             style={[styles.figure, compact && styles.figureCompact, nowrap]}
-            accessibilityLabel={`${formatDailyPercent(percent)} do seu dia`}>
-            {formatDailyPercent(percent).replace(/%$/, '')}
-            <Text style={[styles.figureMark, compact && styles.figureMarkCompact]}>%</Text>
+            accessibilityLabel={board.ready ? `${formatDailyPercent(percent)} do seu dia` : 'Seu dia ainda não foi carregado'}>
+            {board.ready ? formatDailyPercent(percent).replace(/%$/, '') : '—'}
+            {board.ready ? <Text style={[styles.figureMark, compact && styles.figureMarkCompact]}>%</Text> : null}
           </Text>
           <Text style={styles.figureLabel}>Seu dia</Text>
         </View>
@@ -152,6 +152,7 @@ export default function TodayScreen() {
           <DayProgress percent={percent} marked />
         </View>
       </View>
+      {board.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{board.notice}</Text> : null}
 
       <View style={styles.pillars}>
         {pillars.map((pillar) => (
@@ -198,6 +199,13 @@ const styles = StyleSheet.create({
   blocked: {
     flex: 1,
     backgroundColor: ui.background,
+  },
+  notice: {
+    marginTop: 10,
+    color: ui.textChampagne,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    lineHeight: 19,
   },
   topWide: {
     flexDirection: 'row',
