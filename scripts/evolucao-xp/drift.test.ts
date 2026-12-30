@@ -87,6 +87,33 @@ test('VERIFY-BEFORE recusa gravação até dentro das funções chamadas', () =>
   assert.match(psql(['-c', read(VERIFY), '-c', "select 'fim ' || current_setting('transaction_read_only')"]), /fim off$/);
 });
 
+test('DIAGNOSE das funções Premium mostra o texto diferente, mascara dados e não grava', () => {
+  const file = read('DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql');
+  const commands = file.replace(/^\s*--.*$/gm, '').trim();
+  assert.match(commands, /^begin transaction read only;/);
+  assert.match(commands, /;\s*rollback;$/);
+  assert.equal(commands.split(';').filter((part) => part.trim()).length, 3, 'BEGIN, um SELECT e ROLLBACK');
+  const change = `create table public.assinatura_teste (user_id uuid, ativa boolean);
+    create function public.plano_teste(uid uuid) returns boolean language sql stable security definer set search_path = '' as $f$
+      select exists (select 1 from public.assinatura_teste a where a.user_id = uid and a.ativa) -- pessoa.teste@example.com.br
+    $f$;
+    create or replace function public.challenge_is_premium(uid uuid) returns boolean language plpgsql security definer set search_path = '' as $f$
+    begin
+      if uid = '0f8fad5b-d9cb-469f-a165-70867728950e' or 'sk_live_abcdefgh12345678' = '' then return true; end if;
+      return public.plano_teste(uid);
+    end $f$`;
+  inCopy(change, (copy) => {
+    const shown = psql(['-c', file], copy);
+    assert.match(shown, /trava de somente leitura\|INFO\|ligada/);
+    assert.match(shown, /challenge_is_premium\(uuid\)\|FUNÇÃO\|código [0-9a-f]{12} \(DIFERENTE do repositório\)/);
+    assert.match(shown, /return public\.plano_teste\(uid\);/);
+    assert.match(shown, /plano_teste\(uuid\)\|TEXTO\|.*public\.assinatura_teste/);
+    assert.match(shown, /public\.assinatura_teste\|TABELA\|RLS DESLIGADO/);
+    assert.match(shown, /utime_require_premium\(\)\|FUNÇÃO\|código 9d2f2e8da02a \(igual ao repositório\)/);
+    assert.doesNotMatch(shown, /@example|0f8fad5b|abcdefgh/);
+  });
+});
+
 const incompatible: [string, string | (() => string), RegExp][] = [
   ['coluna com outro nome', 'alter table public.circle_results rename column rank_position to place', /circle_results.*rank_position integer/],
   ['coluna com outro tipo', 'alter table public.challenge_contracts alter column concluded_at type timestamp', /challenge_contracts.*concluded_at/],
