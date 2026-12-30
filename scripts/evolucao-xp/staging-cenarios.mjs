@@ -467,8 +467,13 @@ export function cenarios({ acesso, q, json, lit, http, arquivoSql, lerSql, esper
       contrato(rafael, 7, dia(-6), dia(-1));
       for (const quem of elenco) {
         q(`select public.experience_reconcile_user('${quem.id}', now())`);
-        const falta = quem.xp - Number(q(`select balance from public.user_experience where user_id = '${quem.id}'`));
-        if (falta > 0) q(`select public.experience_grant('${quem.id}', 'consistency_bonus', 'demo', ${falta}, ${lit(dia(-20))}, null, null, now(), now(), gen_random_uuid(), '{"days": 90}')`);
+        let falta = quem.xp - Number(q(`select balance from public.user_experience where user_id = '${quem.id}'`));
+        // Só valores que existem na tabela de constância: um crédito "90 dias" com outro valor confunde quem confere.
+        for (const [marco, xp] of [[365, 5000], [180, 2000], [90, 1000], [60, 500], [30, 250], [21, 150], [14, 100], [7, 50], [3, 15]]) {
+          for (let vez = 1; falta >= xp; vez += 1, falta -= xp) {
+            q(`select public.experience_grant('${quem.id}', 'consistency_bonus', 'demo:${marco}:${vez}', ${xp}, ${lit(dia(-1))}, null, null, now(), now(), gen_random_uuid(), '{"days": ${marco}}')`);
+          }
+        }
       }
       q(`set session_replication_role = replica;
         insert into public.habit_day_logs (user_id, user_habit_id, occurred_on, completed)
