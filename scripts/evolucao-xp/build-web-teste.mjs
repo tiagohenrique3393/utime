@@ -3,7 +3,8 @@
 // Os dois valores são públicos por natureza: endereço do projeto e chave publishable.
 // Vêm do ambiente ou de scripts/evolucao-xp/staging-publico.json, que só existe na branch de teste.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -21,12 +22,16 @@ try {
   const guardado = existsSync(arquivo) ? JSON.parse(readFileSync(arquivo, 'utf8')) : {};
   const { api, chave, ref } = conferirApi(process.env.STAGING_SUPABASE_URL || guardado.url || '', process.env.STAGING_SUPABASE_ANON_KEY || guardado.chave || '', { local });
 
+  // O cache do Metro guarda os valores EXPO_PUBLIC já embutidos. Numa pasta própria, o endereço de
+  // teste nunca é reaproveitado por uma montagem oficial feita depois na mesma máquina.
+  const cache = mkdtempSync(join(tmpdir(), 'utime-web-teste-'));
   // Sem CAPTCHA: a chave real do Turnstile não vale para o endereço de teste.
   const feito = spawnSync('npx', ['expo', 'export', '--platform', 'web', '--clear', '--output-dir', saida], {
     cwd: raiz,
     stdio: 'inherit',
     env: {
       ...process.env,
+      TMPDIR: cache,
       EXPO_NO_TELEMETRY: '1',
       EXPO_PUBLIC_SUPABASE_URL: api.origin,
       EXPO_PUBLIC_SUPABASE_ANON_KEY: chave,
@@ -35,6 +40,7 @@ try {
       EXPO_PUBLIC_UTIME_AMBIENTE: 'teste',
     },
   });
+  rmSync(cache, { recursive: true, force: true });
   if (feito.status !== 0) throw new Error('A montagem falhou.');
 
   const pacotes = join(saida, '_expo/static/js/web');

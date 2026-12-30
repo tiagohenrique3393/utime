@@ -49,11 +49,13 @@ export default function TodayScreen() {
     }, []),
   );
 
+  // Quando a leitura do dia se recupera de uma falha, a hidratação é lida de novo.
+  const readFailed = board.notice !== '';
   useEffect(() => {
-    if (userId && phraseKey) {
+    if (userId && phraseKey && !readFailed) {
       void loadHydration(userId, phraseKey);
     }
-  }, [phraseKey, userId]);
+  }, [phraseKey, userId, readFailed]);
 
   const scored = habitsForScore(board.habits);
   const score = scoreDailyHabits(board.habits, board.completed);
