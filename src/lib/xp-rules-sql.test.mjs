@@ -21,7 +21,9 @@ test('regras do banco e do aplicativo são idênticas', () => {
 });
 
 test('migração só acrescenta e não abre acesso ao cliente', () => {
-  assert.doesNotMatch(apply, /drop table|truncate|delete from|drop column/i);
+  assert.doesNotMatch(apply, /drop table|truncate|drop column/i);
+  // O registro técnico das execuções é a única limpeza: não tem dados de pessoas.
+  assert.deepEqual(new Set(apply.match(/delete from \S+/gi)), new Set(['delete from public.experience_runs']));
   assert.doesNotMatch(apply, /alter table public\.(profiles|habit_|user_habits|challenge_|circle_)/i);
   assert.doesNotMatch(apply, /grant (select|insert|update|delete|all)/i);
   assert.doesNotMatch(apply, /cron\.schedule/i);
