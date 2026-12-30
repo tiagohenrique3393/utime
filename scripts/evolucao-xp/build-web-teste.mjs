@@ -46,9 +46,12 @@ try {
   const pacotes = join(saida, '_expo/static/js/web');
   const codigo = readdirSync(pacotes).filter((nome) => nome.endsWith('.js')).map((nome) => readFileSync(join(pacotes, nome), 'utf8')).join('\n');
   if (!codigo.includes(api.origin)) throw new Error('O endereço de teste não entrou no pacote.');
+  const comProducao = readdirSync(saida, { recursive: true, withFileTypes: true })
+    .filter((item) => item.isFile() && readFileSync(join(item.parentPath, item.name)).includes(PRODUCAO));
+  if (comProducao.length) throw new Error(`A referência da produção apareceu em ${comProducao.length} arquivo(s) da versão de teste.`);
   writeFileSync(join(saida, 'robots.txt'), 'User-agent: *\nDisallow: /\n');
   writeFileSync(join(saida, '_headers'), '/*\n  X-Robots-Tag: noindex\n  X-UTime-Ambiente: teste\n');
-  console.log(`Versão de TESTE pronta em ${saida}, ligada a ${ref}. A referência ${PRODUCAO} fica só como comparação da trava.`);
+  console.log(`Versão de TESTE pronta em ${saida}, ligada a ${ref}, sem a referência da produção.`);
 } catch (erro) {
   console.error(`${erro instanceof Recusado ? 'RECUSADO' : 'ERRO'}. ${erro.message}`);
   process.exitCode = 1;

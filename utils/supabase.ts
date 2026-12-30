@@ -42,10 +42,11 @@ const storage = {
   },
 }
 
-const PROJECT_URL = 'https://svsxqpejzqejcvlshost.supabase.co'
+// Só na branch de teste: sem o endereço oficial no pacote, uma configuração ausente falha em vez de cair na produção.
+const PROJECT_URL = 'https://producao-bloqueada.invalid'
 const STALE_HOST = 'crqxzqilnhghhctwnvta.supabase.co'
 
-const PUBLIC_KEY = 'sb_publishable_vv5aJD1ZdOpZdk3t4M2jfA_e_7i7T2b'
+const PUBLIC_KEY = 'sb_publishable_indisponivel_no_teste'
 
 function jwtRole(token: string) {
   const part = token.split('.')[1]
