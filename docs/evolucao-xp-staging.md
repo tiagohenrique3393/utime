@@ -45,7 +45,21 @@ O instalador recusa e não grava nada se a referência da produção aparecer em
 
 Etapas: estrutura, antes-do-xp, conferencia, pacote (as 7 partes e o arquivo único), ativacao, agendamento, regras, uso-real, seguranca, planos, cron, reversao, conta, demonstracao. A etapa `cron` muda o agendamento para cada minuto, espera execuções reais do `pg_cron` e volta ao horário oficial.
 
-**Ensaiado** do zero com o Supabase oficial rodando em Docker neste ambiente (Postgres 17, Auth, REST, Storage e `pg_cron` reais). **Ainda não testado** num projeto hospedado em supabase.com.
+**Ensaiado** do zero com o Supabase oficial rodando em Docker neste ambiente (Postgres 17, Auth, REST, Storage e `pg_cron` reais).
+
+**Homologado em 30/12/2026** no projeto hospedado `UTime Homologacao XP` (`aupoyizpmgfpsqpbztzs`, Free, Postgres 17.12): 169 provas do roteiro, incluindo reversão e reinstalação. No mesmo dia, em contas fictícias novas:
+
+| Conferência | Resultado |
+|---|---|
+| Fechamento semanal pelo próprio `circle-close-brasilia` e crédito pelo próprio `experience-close-all`, com horário temporário já restaurado | uma semana, um crédito |
+| 14 sessões de banco e 10 chamadas da API ao mesmo tempo, em dois aparelhos | total exato, um selo, nenhum deadlock |
+| Acesso direto às tabelas de XP e funções internas, com e sem login | tudo recusado |
+| Plano gratuito → Premium → gratuito → Premium | saldo, nível e selo mantidos |
+| Telas Man Time e Woman Time em tablet e celular, com comemorações, assinatura e foto | aprovadas |
+
+A virada de 31/12 para 01/01 e a segunda-feira 04/01/2027 foram executadas pelo `pg_cron` num Postgres local com relógio controlado. No projeto hospedado, a primeira segunda-feira real ainda não aconteceu.
+
+As contas `demo1` a `demo7` criadas em 30/12/2026 têm um crédito artificial de "90 dias" com valor fora da tabela (5.700 XP na `demo1`). O roteiro foi corrigido, mas as contas só mudam se a etapa `demonstracao` for refeita, o que apaga e recria essas pessoas.
 
 Ensaio local: os mesmos comandos com `--local`, que só aceita 127.0.0.1.
 
@@ -57,7 +71,7 @@ Ensaio local: os mesmos comandos com `--local`, que só aceita 127.0.0.1.
 | Variáveis de Preview no Cloudflare | não precisa de branch | mudar a tela errada atinge o site oficial; todas as branches passariam a usar o teste |
 | Exportar e hospedar em outro lugar | separado de tudo | nova conta e novo serviço |
 
-Depois do staging aprovado, o agente cria a branch `cursor/xp-preview-teste-dc50` a partir da branch do PR, com um único commit:
+Depois do staging aprovado, o agente cria uma branch só de teste (em 30/12/2026, `cursor/xp-preview-teste-7c64`) a partir da branch do PR, com:
 
 1. `scripts/evolucao-xp/staging-publico.json` com `{"url": "...", "chave": "sb_publishable_..."}`. Os dois valores são públicos por natureza.
 2. Em `wrangler.toml`, `command = "node scripts/evolucao-xp/build-web-teste.mjs"`.

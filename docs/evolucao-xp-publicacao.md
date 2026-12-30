@@ -2,6 +2,8 @@
 
 **Só começar depois da homologação aprovada e do SIM do owner.** Um arquivo por vez. Se o resultado não for o esperado, parar e enviar a tela ao agente.
 
+**Integrar à `main` é publicar.** O Cloudflare monta e publica a produção a cada mudança na `main`. Por isso o banco vem primeiro e o merge só acontece no passo 12.
+
 Não reaplicar nem reverter a correção do perfil. Não mexer em `challenge_sign`.
 
 ## Como rodar cada arquivo
@@ -22,6 +24,7 @@ Todos os nomes começam pela pasta `supabase/`. Tamanho em linhas e em caractere
 | 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 173 / 10.080 | `PODE SEGUIR` |
 | 2 | `ANALYZE-PROD-evolucao-xp-READ-ONLY.sql` (só leitura) | 114 / 6.974 | totais, sem erro |
 | 3 | `BACKUP-PROD-copia-antes-do-xp.sql` | 53 / 2.620 | `COPIA PRONTA` |
+| 3B | Cópia externa cifrada (opção B, abaixo) | | `ENSAIO APROVADO` |
 | 4 | `APPLY-PROD-evolucao-xp-PARTE-1-de-7.sql` | 189 / 10.096 | `PARTE 1 DE 7 OK` |
 | 5 | `...PARTE-2-de-7.sql` | 209 / 6.603 | `PARTE 2 DE 7 OK` |
 | 6 | `...PARTE-3-de-7.sql` | 230 / 9.245 | `PARTE 3 DE 7 OK` |
@@ -50,6 +53,15 @@ Entre os passos o site atual continua funcionando: o aplicativo atual ignora o p
 ## Data de ativação
 
 O arquivo já traz 04/01/2027. Para 11/01/2027, mudar só a data entre aspas na linha marcada com `>>>`. Ele recusa datas passadas, o próprio dia e qualquer dia que não seja segunda-feira. Pode ser rodado de novo para remarcar **antes** da data chegar. Depois, não.
+
+| Data | Último momento para rodar os passos 14 e 15 |
+|---|---|
+| 04/01/2027 | domingo, 03/01/2027, 23:59 de Brasília |
+| 11/01/2027 | domingo, 10/01/2027, 23:59 de Brasília |
+
+Se os passos 1 a 13 não estiverem prontos até sábado, 02/01, usar 11/01: assim sobra um dia para conferir o site antes da ativação.
+
+Na virada, o ranking fecha às 00:00 (repetição às 00:05), os contratos às 00:05 e o XP entra às 00:15 de Brasília. Quem abrir o aplicativo antes recebe o próprio XP na hora, a partir de 00:01.
 
 | | Segunda-feira | Meio da semana (exemplo: quarta) |
 |---|---|---|
@@ -103,11 +115,36 @@ Nenhuma delas inclui os arquivos do Storage (fotos).
 | Custo | nenhum | nenhum |
 | Tabelas do aplicativo | sim | sim |
 | Contas de login | não | sim |
-| Fotos | não | não, só a lista |
+| Fotos | não | sim, as do bucket público `avatars` |
 | Perda do projeto inteiro | não cobre | cobre |
 | Risco | ocupa espaço no banco; dados pessoais num esquema fechado | por 24 horas quem tiver a senha lê todos os dados, inclusive e-mails |
 
-A opção B usa um papel que não grava, não apaga e expira em 24 horas. Nunca colocar nos Secrets a senha principal do banco de produção. O arquivo gerado contém dados pessoais e precisa ser cifrado antes de sair do ambiente.
+A opção B usa um papel que não grava, não apaga e expira em 24 horas. Nunca colocar nos Secrets a senha principal do banco de produção.
+
+### Opção B, passo a passo
+
+1. Owner: rodar `BACKUP-PROD-acesso-temporario-de-leitura.sql` no projeto oficial.
+2. Owner: criar três segredos em **Cursor Dashboard → Cloud Agents → Secrets**, no repositório `utime`:
+
+| Nome | Valor |
+|---|---|
+| `UTIME_COPIA_ENDERECO` | **Connect → Session pooler** do projeto oficial, deixando `[YOUR-PASSWORD]` como está |
+| `UTIME_COPIA_SENHA_LEITURA` | a senha mostrada no passo 1 |
+| `UTIME_COPIA_CIFRA` | uma frase inventada, 16 letras ou mais, guardada também fora do Cursor: sem ela a cópia não abre |
+
+3. Agente, numa conversa nova e só depois do SIM:
+
+```bash
+node scripts/evolucao-xp/copia-externa.mjs copiar --ref=svsxqpejzqejcvlshost --producao-autorizada --saida=/opt/cursor/artifacts
+node scripts/evolucao-xp/copia-externa.mjs ensaiar --arquivo=/opt/cursor/artifacts/<arquivo>.tar.gz.enc
+```
+
+4. Owner: baixar o `.tar.gz.enc` e o `.sha256` para um lugar próprio. O ambiente do agente é temporário.
+5. Owner: rodar `drop role utime_leitura;` no SQL Editor e apagar os três segredos.
+
+O arquivo leva `public`, `auth` e `storage` (estrutura, dados, políticas, funções e gatilhos), papéis sem senhas, lista de agendamentos e fotos. Tudo sai do mesmo instante, só é gravado em disco já cifrado (AES-256) e nunca entra no repositório. O ensaio restaura num Postgres descartável sem rede e compara linhas e conteúdo de cada tabela. Ficam de fora: configurações do Auth, chaves da API, segredos do projeto e arquivos de buckets privados.
+
+Ensaiado no projeto hospedado de teste em 30/12/2026: 76 tabelas e 3.502 linhas iguais, uma foto. Não ensaiado: recriar um projeto Supabase inteiro a partir do arquivo.
 
 Depois de 7 dias estáveis, apagar a cópia A com `DROP-PROD-copia-antes-do-xp.sql` (`COPIA APAGADA`). Ela guarda dados até de quem excluir a conta nesse período.
 
