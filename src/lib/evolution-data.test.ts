@@ -77,6 +77,12 @@ test('semana válida e semana fechada mostram os mesmos textos de sempre', () =>
   assert.deepEqual(copyOf({ active: true, open: false, confirmed: true, position: 2, participants: 8, xp: 125 }, '2027-01-04'), { title: 'BÔNUS SEMANAL CONFIRMADO', detail: '2º lugar', value: '+125 XP' });
 });
 
+test('semana fechada sem crédito não aparece como provisória nem nega a pontuação', () => {
+  assert.deepEqual(copyOf({ active: true, open: false, confirmed: false, position: null, participants: null, xp: null }, '2026-12-21'), {
+    title: 'BÔNUS SEMANAL', detail: 'Nenhum bônus creditado nesta semana.', value: 'Ver regras',
+  });
+});
+
 test('sem saber se a semana vale, a tela não promete nem nega o bônus', () => {
   for (const value of [openWeek, { ...openWeek, eligible: null }, { ...openWeek, eligible: 'sim' }]) {
     assert.deepEqual(copyOf(value, '2027-01-04'), { title: 'BÔNUS SEMANAL PROVISÓRIO', detail: '1º lugar', value: 'Ver regras' });

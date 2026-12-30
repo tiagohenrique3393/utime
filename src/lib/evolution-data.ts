@@ -277,6 +277,10 @@ export function weeklyBonusCopy(bonus: WeeklyBonus, week: string) {
     const [, month, day] = shiftDateKey(week, 7).split('-');
     return { title: 'BÔNUS SEMANAL', detail: `Esta semana já estava em andamento. O bônus começa em ${day}/${month}.`, value: 'Ver regras' };
   }
+  if (!bonus.open && !bonus.confirmed) {
+    // O servidor não informa a posição de semana fechada sem crédito: ela pode ser anterior ao XP.
+    return { title: 'BÔNUS SEMANAL', detail: 'Nenhum bônus creditado nesta semana.', value: 'Ver regras' };
+  }
   return {
     title: bonus.confirmed ? 'BÔNUS SEMANAL CONFIRMADO' : 'BÔNUS SEMANAL PROVISÓRIO',
     detail: bonus.position ? `${bonus.position}º lugar` : 'Sem pontuação válida nesta semana',
