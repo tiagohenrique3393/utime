@@ -3,7 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import { PillarRing } from '@/components/pillar-ring';
-import { fonts } from '@/constants/theme';
+import { fonts, ui } from '@/constants/theme';
 import { formatDailyPercent } from '@/lib/habit-day';
 import { getProgressColor, progressBandColor } from '@/lib/progress-color';
 import type { PillarId } from '@/lib/tasks';
@@ -55,7 +55,7 @@ export function PillarCard({
       <Text style={[styles.name, tablet && styles.nameTablet]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.value, tablet && styles.valueTablet, percent != null && { color: progressBandColor[getProgressColor(finite)] }]}>
+      <Text style={[styles.value, tablet && styles.valueTablet, { color: percent == null ? ui.textChampagne : progressBandColor[getProgressColor(finite)] }]}>
         {percent == null ? '—' : formatDailyPercent(finite)}
       </Text>
     </Pressable>
