@@ -35,7 +35,8 @@ import {
 } from '@/lib/evolution-data';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
 import { useRequireSession } from '@/lib/require-session';
-import { formatXp, levelLabel, levelName, levelNumber, levelProgress, levelRequirement } from '@/lib/xp-rules';
+import { visibleTrajectoryLevels } from '@/components/levels-board';
+import { formatXp, levelLabel, levelName, levelNumber, levelRequirement, planProgress } from '@/lib/xp-rules';
 
 export default function TrajectoryScreen() {
   const signedIn = useRequireSession();
@@ -65,7 +66,8 @@ function LastGain({ id, xp }: { id: number; xp: number }) {
 
 function Trajectory({ state }: { state: EvolutionState }) {
   const [selected, setSelected] = useState<LevelRecord | null>(null);
-  const progress = levelProgress(state.balance, state.level);
+  const progress = planProgress(state.balance, state.premium);
+  const shownLevels = visibleTrajectoryLevels(state);
   return (
     <>
       <EvoCard>
@@ -80,7 +82,12 @@ function Trajectory({ state }: { state: EvolutionState }) {
           </View>
         </View>
         <XpBar thick percent={progress.percent} label="Progresso até o próximo nível" />
-        {progress.next && progress.target != null ? (
+        {progress.freeCap ? (
+          <View style={styles.next}>
+            <Text style={styles.nextText}>O plano gratuito chega até o Bronze. Seu XP continua guardado.</Text>
+            <Text style={styles.nextName}>MÁXIMO DO GRATUITO</Text>
+          </View>
+        ) : progress.next && progress.target != null ? (
           <View style={styles.next}>
             <Text style={styles.nextText}>{`Faltam ${formatXp(progress.remaining)} para o próximo nível.`}</Text>
             <Text style={styles.nextName}>{`${levelName(progress.next)} · ${formatXp(progress.target)}`}</Text>
@@ -88,6 +95,7 @@ function Trajectory({ state }: { state: EvolutionState }) {
         ) : (
           <Text style={styles.nextName}>NÍVEL MÁXIMO</Text>
         )}
+        {progress.freeCap ? <EvoButton tone="outline" label="CONHECER PREMIUM" onPress={() => router.push('/premium')} /> : null}
         {state.lastCredit ? (
           <View style={styles.last}>
             <View style={styles.flex}>
@@ -105,7 +113,7 @@ function Trajectory({ state }: { state: EvolutionState }) {
             <Text style={styles.pillLabel}>{levelName(state.level)}</Text>
           </View>
         </View>
-        <LevelChart levels={state.levels} today={state.today} onSelect={setSelected} />
+        <LevelChart levels={shownLevels} today={state.today} onSelect={setSelected} />
         <Text style={styles.caption}>Cada degrau marca o dia em que você subiu de nível.</Text>
       </EvoCard>
       <Story state={state} />
@@ -130,7 +138,7 @@ function Story({ state }: { state: EvolutionState }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const latest = state.lastCredit ? [state.lastCredit] : [];
-  const items = storyItems(state.levels, [...latest, ...(events ?? [])]);
+  const items = storyItems(visibleTrajectoryLevels(state), [...latest, ...(events ?? [])]);
   async function load() {
     setBusy(true);
     setNotice('');

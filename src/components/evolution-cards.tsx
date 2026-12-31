@@ -20,7 +20,7 @@ import {
   levelLabel,
   levelName,
   levelNumber,
-  levelProgress,
+  planProgress,
   nextConsistencyGoal,
   type PillarCount,
 } from '@/lib/xp-rules';
@@ -35,11 +35,11 @@ export function HomeEvolutionCard({ wide }: { wide: boolean }) {
   if (!state) {
     return null;
   }
-  const progress = levelProgress(state.balance, state.level);
+  const progress = planProgress(state.balance, state.premium);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${levelLabel(state.level)}. ${progressLabel(state.balance, progress.target)}. Abrir Minha Trajetória`}
+      accessibilityLabel={`${levelLabel(state.level)}. ${progress.freeCap ? `${formatXp(state.balance)}, máximo do gratuito` : progressLabel(state.balance, progress.target)}. Abrir Minha Trajetória`}
       onPress={() => router.push(trajectoryHref)}
       style={({ pressed }) => [styles.home, wide && styles.homeWide, pressed && styles.pressed]}>
       <LevelBadge level={state.level} size={wide ? 84 : 50} glow={wide} decorative />
@@ -50,7 +50,7 @@ export function HomeEvolutionCard({ wide }: { wide: boolean }) {
         </View>
         <Text style={[styles.homeName, wide && styles.homeNameWide]}>{levelName(state.level).toUpperCase()}</Text>
         <XpBar percent={progress.percent} label={progressLabel(state.balance, progress.target)} />
-        <Text style={[styles.homeXp, wide && styles.homeXpWide]}>{progress.target == null ? `${formatXp(state.balance)}\nNÍVEL MÁXIMO` : balanceLine(state.balance, progress.target)}</Text>
+        <Text style={[styles.homeXp, wide && styles.homeXpWide]}>{progress.freeCap ? `${formatXp(state.balance)}\nMÁXIMO DO GRATUITO` : progress.target == null ? `${formatXp(state.balance)}\nNÍVEL MÁXIMO` : balanceLine(state.balance, progress.target)}</Text>
       </View>
     </Pressable>
   );
@@ -61,7 +61,7 @@ export function ProfileEvolutionCard() {
   if (!state) {
     return null;
   }
-  const progress = levelProgress(state.balance, state.level);
+  const progress = planProgress(state.balance, state.premium);
   return (
     <View style={styles.profile}>
       <Pressable
@@ -72,7 +72,7 @@ export function ProfileEvolutionCard() {
         <LevelBadge level={state.level} size={56} decorative />
         <View style={styles.flex}>
           <Text style={styles.profileName}>{levelName(state.level).toUpperCase()}</Text>
-          <Text style={styles.profileXp}>{balanceLine(state.balance, progress.target)}</Text>
+          <Text style={styles.profileXp}>{progress.freeCap ? 'Máximo do gratuito' : balanceLine(state.balance, progress.target)}</Text>
           <View style={styles.profileBar}>
             <XpBar percent={progress.percent} label={progressLabel(state.balance, progress.target)} />
           </View>

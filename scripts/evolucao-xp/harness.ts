@@ -128,7 +128,10 @@ export const seals = (uid: string) =>
 export function useDatabase(apply = true) {
   before(() => {
     psql(['-c', `create database ${db} template ${base}`], 'postgres');
-    if (apply) psql(['-f', resolve(root, 'supabase/APPLY-PROD-evolucao-xp.sql')]);
+    if (apply) {
+      psql(['-f', resolve(root, 'supabase/APPLY-PROD-evolucao-xp.sql')]);
+      psql(['-f', resolve(root, 'supabase/APPLY-PROD-niveis-plano.sql')]);
+    }
   });
   after(() => {
     psql(['-c', `drop database if exists ${db} with (force)`], 'postgres');

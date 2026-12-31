@@ -403,7 +403,7 @@ test('prévia da semana usa a mesma posição do círculo e não altera pontos',
   assert.equal(events(people[0]).filter((item) => item.category === 'weekly_ranking').length, 0);
 });
 
-test('plano: alternar não perde XP, nível nem selo; gratuito chega ao Zênite', () => {
+test('plano: alternar não perde XP, nível nem selo; gratuito para no Bronze', () => {
   const now = today();
   activate(shift(now, -30));
   const uid = user();
@@ -421,11 +421,24 @@ test('plano: alternar não perde XP, nível nem selo; gratuito chega ao Zênite'
   assert.equal(state(uid).pending.seals.length, 1);
 
   const simple = user('free');
-  for (const [xp, level] of [[1500, 4], [6000, 6], [60000, 10], [100000, 10]]) {
+  for (const [xp, level] of [[0, 1], [125, 1], [250, 2], [750, 2], [1500, 2], [60000, 2]]) {
     seedBalance(simple, xp);
     const seen = state(simple);
-    assert.deepEqual([seen.balance, seen.level], [xp, level]);
+    assert.deepEqual([seen.balance, seen.level, seen.premium], [xp, level, false]);
+    assert.ok(seen.levels.every((item: { level: number }) => item.level <= 2));
   }
+  const credits = q(`select count(*) from public.experience_events where user_id = '${simple}'`);
+  q(`update public.profiles set plan = 'premium' where user_id = '${simple}'`);
+  const upgraded = state(simple);
+  assert.equal(upgraded.balance, 60000);
+  assert.equal(upgraded.level, 10);
+  q(`update public.profiles set plan = 'free' where user_id = '${simple}'`);
+  const cancelled = state(simple);
+  assert.equal(cancelled.balance, 60000);
+  assert.equal(cancelled.level, 2);
+  q(`update public.profiles set plan = 'premium' where user_id = '${simple}'`);
+  assert.equal(state(simple).level, 10);
+  assert.equal(q(`select count(*) from public.experience_events where user_id = '${simple}'`), credits);
 });
 
 test('períodos: gratuito vê o dia; intervalo maior só devolve equilíbrio', () => {

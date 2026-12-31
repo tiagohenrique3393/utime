@@ -155,13 +155,13 @@ export function EvoHeader({ journey, pill, onBack }: { journey: JourneyId | null
   );
 }
 
-export function EvoTitle({ title, subtitle }: { title: string; subtitle?: string }) {
+export function EvoTitle({ title, subtitle, align = 'left' }: { title: string; subtitle?: string; align?: 'left' | 'center' }) {
   return (
     <View style={styles.titleBlock}>
-      <Text accessibilityRole="header" style={styles.title}>
+      <Text accessibilityRole="header" style={[styles.title, align === 'center' && styles.titleCenter]}>
         {title}
       </Text>
-      {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+      {subtitle ? <Text style={[styles.subtitle, align === 'center' && styles.titleCenter]}>{subtitle}</Text> : null}
     </View>
   );
 }
@@ -303,6 +303,7 @@ const styles = StyleSheet.create({
   pillLabel: { color: evo.gold, fontFamily: fonts.display, fontSize: 11, letterSpacing: 0.9 },
   titleBlock: { marginTop: 10, gap: 4 },
   title: { color: evo.text, fontFamily: fonts.display, fontSize: 32, lineHeight: 37, letterSpacing: 0.4 },
+  titleCenter: { textAlign: 'center' },
   subtitle: { color: evo.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 21 },
   note: { color: evo.muted, fontFamily: fonts.text, fontSize: 14, lineHeight: 21 },
   overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, backgroundColor: 'rgba(0, 0, 0, 0.8)' },

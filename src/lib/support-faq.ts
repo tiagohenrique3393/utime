@@ -259,7 +259,7 @@ export const SUPPORT_FAQ: readonly SupportFaqItem[] = [
     category: 'Premium e assinaturas',
     question: 'Quais são os benefícios do Premium?',
     answer:
-      'Acesso ao Círculo, aos desafios e às análises semanais, mensais e anuais dos indicadores contemplados pelo plano Premium.',
+      'Acesso ao Círculo, aos desafios e às análises semanais, mensais e anuais dos indicadores contemplados pelo plano Premium. No plano gratuito, a evolução pessoal vai até o Bronze. No Premium, a evolução segue até o Zênite.',
   },
   {
     id: 35,
