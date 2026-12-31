@@ -16,11 +16,16 @@ with checks(ordem, item, achados) as (
         select unnest(c.relacl)::text as entrada from pg_catalog.pg_class c
         union all select unnest(n.nspacl)::text from pg_catalog.pg_namespace n
       ) permissoes
-      where entrada like 'utime\_leitura=%' or entrada ~ '^"?\d+"?='))
+      where entrada like 'utime\_leitura=%' or entrada ~ '^"?\d+"?=')),
+    (6, 'função utime_copia_externa', (select count(*) from pg_catalog.pg_proc where proname = 'utime_copia_externa')),
+    (7, 'cópias ainda em andamento', (
+      select count(*) from pg_catalog.pg_stat_activity
+      where state = 'active' and pid <> pg_backend_pid() and query like '%utime\_copia\_externa%'))
 )
 select 0 as ordem, 'RESULTADO GERAL' as item, sum(achados) as achados,
        case when sum(achados) = 0 then 'ENCERRADO'
-            when sum(achados) filter (where ordem in (4, 5)) = 0 then 'LEITURA CORTADA: rode o DROP de novo em alguns minutos'
+            when sum(achados) filter (where ordem <> 7) = 0 then 'ESPERE 1 MINUTO e rode de novo'
+            when sum(achados) filter (where ordem in (4, 5, 6)) = 0 then 'LEITURA CORTADA: rode o DROP de novo em alguns minutos'
             else 'AINDA ABERTO: envie esta tela ao agente' end as resultado
 from checks
 union all
