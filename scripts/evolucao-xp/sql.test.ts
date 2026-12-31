@@ -532,12 +532,15 @@ test('nível público: só nível, só participantes, em lote', () => {
   activate(shift(today(), -3));
   const viewer = user();
   const member = user();
+  const freeMember = user('free');
   const hidden = user();
   seedBalance(member, 800);
-  q(`insert into public.circle_memberships (user_id) values ('${member}')`);
-  const rows = JSON.parse(as(viewer, `select json_agg(row_to_json(x)) from public.evolution_public_levels(array['${member}', '${hidden}', '${viewer}']::uuid[]) x`));
-  assert.deepEqual(rows.map((row: any) => Object.keys(row).join()), ['user_id,level', 'user_id,level']);
+  seedBalance(freeMember, 800);
+  q(`insert into public.circle_memberships (user_id) values ('${member}'), ('${freeMember}')`);
+  const rows = JSON.parse(as(viewer, `select json_agg(row_to_json(x)) from public.evolution_public_levels(array['${member}', '${freeMember}', '${hidden}', '${viewer}']::uuid[]) x`));
+  assert.deepEqual(rows.map((row: any) => Object.keys(row).join()), ['user_id,level', 'user_id,level', 'user_id,level']);
   assert.equal(rows.find((row: any) => row.user_id === member).level, 3);
+  assert.equal(rows.find((row: any) => row.user_id === freeMember).level, 2);
   assert.equal(rows.some((row: any) => row.user_id === hidden), false);
   denied(() => as(user('free'), `select public.evolution_public_levels(array['${member}']::uuid[])`), /Premium/);
 });
