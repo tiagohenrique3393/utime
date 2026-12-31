@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 
 import { AppScreen } from '@/components/app-screen';
 import { circlePalette as ink } from '@/components/circle-palette';
+import { BalanceXpCard } from '@/components/evolution-cards';
 import { PillarMap } from '@/components/pillar-map';
 import { AdjustCard, EquilibriumCard, InsightFocusCard } from '@/components/pillar-panels';
 import { PillarPlanet } from '@/components/pillar-planet';
@@ -255,6 +256,7 @@ export default function PillarsScreen() {
       <InsightFocusCard insightTitle={heading.insight} focusTitle={heading.focus} insight={insight} focus={focus} stacked={stacked} />
       <EquilibriumCard percent={reading?.display ?? null} stacked={stacked} />
       <AdjustCard lines={lines} />
+      <BalanceXpCard period={period} today={today} />
     </AppScreen>
   );
 }

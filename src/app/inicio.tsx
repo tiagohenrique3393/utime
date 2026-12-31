@@ -4,6 +4,8 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View, type TextStyle 
 
 import { AppScreen } from '@/components/app-screen';
 import { DayProgress } from '@/components/day-progress';
+import { HomeEvolutionCard } from '@/components/evolution-cards';
+import { modalityLabel } from '@/components/evolution-ui';
 import { HomeActionBlock } from '@/components/home-action-block';
 import { HojePlanet } from '@/components/hoje-planet';
 import { PillarCard } from '@/components/pillar-card';
@@ -13,6 +15,7 @@ import { useDailyBoard } from '@/lib/use-daily-board';
 import { formatDailyPercent, todayKey } from '@/lib/habit-day';
 import { greetingParts, homeDateParts } from '@/lib/home-copy';
 import { periodCopy } from '@/lib/habit-visual';
+import { useEvolution } from '@/lib/evolution';
 import { hydrationDaySnapshot, loadHydration, subscribeHydrationDay } from '@/lib/hydration';
 import { nextScheduledHabit } from '@/lib/next-habit';
 import { getProfileSnapshot, subscribeProfile } from '@/lib/profile';
@@ -27,6 +30,8 @@ export default function TodayScreen() {
   const { height, width } = useWindowDimensions();
   const compact = height < 740 || width < 360;
   const stacked = width < 340;
+  const wide = width >= 700;
+  const evolving = useEvolution().state !== null;
   const profile = useSyncExternalStore(subscribeProfile, getProfileSnapshot, getProfileSnapshot);
   const board = useDailyBoard();
   const [now, setNow] = useState<Date | null>(null);
@@ -44,11 +49,13 @@ export default function TodayScreen() {
     }, []),
   );
 
+  // Quando a leitura do dia se recupera de uma falha, a hidratação é lida de novo.
+  const readFailed = board.notice !== '';
   useEffect(() => {
-    if (userId && phraseKey) {
+    if (userId && phraseKey && !readFailed) {
       void loadHydration(userId, phraseKey);
     }
-  }, [phraseKey, userId]);
+  }, [phraseKey, userId, readFailed]);
 
   const scored = habitsForScore(board.habits);
   const score = scoreDailyHabits(board.habits, board.completed);
@@ -56,7 +63,7 @@ export default function TodayScreen() {
   const pillars = score.pillars.map((pillar) => ({
     id: pillar.id,
     label: pillar.label,
-    percent: pillar.percent,
+    percent: board.ready ? pillar.percent : null,
   }));
   const hello = now ? greetingParts(now, profile.firstName) : { hello: '', name: '' };
   const dateParts = phraseKey ? homeDateParts(phraseKey) : { dayMonth: '', weekday: '' };
@@ -91,17 +98,45 @@ export default function TodayScreen() {
       : '';
   const habitPillar = nextHabit ? board.habits.find((habit) => habit.id === nextHabit.id)?.pillar ?? null : null;
 
+  const greeting = (
+    <Text accessibilityRole="header" style={[styles.helloLine, compact && styles.helloCompact]}>
+      <Text style={styles.hello}>{hello.name ? `${hello.hello}, ` : hello.hello}</Text>
+      {hello.name ? <Text style={styles.helloName}>{hello.name}</Text> : null}
+    </Text>
+  );
+  const date = (
+    <View style={styles.dateBlock}>
+      <Text style={styles.kicker}>Hoje</Text>
+      {dateParts.dayMonth ? <Text style={styles.date}>{dateParts.dayMonth}</Text> : null}
+      {dateParts.weekday ? <Text style={styles.weekday}>{dateParts.weekday}</Text> : null}
+    </View>
+  );
+
   return (
     <AppScreen width="stage" backdrop={<HojePlanet />} navVariant="hoje">
-      <Text accessibilityRole="header" style={[styles.helloLine, compact && styles.helloCompact]}>
-        <Text style={styles.hello}>{hello.name ? `${hello.hello}, ` : hello.hello}</Text>
-        {hello.name ? <Text style={styles.helloName}>{hello.name}</Text> : null}
-      </Text>
-
-      <View style={styles.dateBlock}>
-        <Text style={styles.kicker}>Hoje</Text>
-        {dateParts.dayMonth ? <Text style={styles.date}>{dateParts.dayMonth}</Text> : null}
-        {dateParts.weekday ? <Text style={styles.weekday}>{dateParts.weekday}</Text> : null}
+      <View style={evolving && wide ? styles.topWide : null}>
+        <View style={evolving && wide ? styles.topCopy : null}>
+          {greeting}
+          {evolving && wide ? date : null}
+        </View>
+        {evolving && wide ? (
+          <>
+            {profile.journey ? <Text style={styles.modality}>{modalityLabel(profile.journey)}</Text> : null}
+            <View style={styles.levelWide}>
+              <HomeEvolutionCard wide />
+            </View>
+          </>
+        ) : (
+          <View style={evolving && width >= 350 ? styles.dateRow : null}>
+            {date}
+            {evolving ? (
+              <View style={width >= 350 ? styles.levelPhone : styles.levelStacked}>
+                {profile.journey ? <Text style={[styles.modality, styles.modalityPhone]}>{modalityLabel(profile.journey)}</Text> : null}
+                <HomeEvolutionCard wide={false} />
+              </View>
+            ) : null}
+          </View>
+        )}
       </View>
 
       <View style={[styles.progressRow, stacked && styles.progressStacked]}>
@@ -109,9 +144,9 @@ export default function TodayScreen() {
           <Text
             numberOfLines={1}
             style={[styles.figure, compact && styles.figureCompact, nowrap]}
-            accessibilityLabel={`${formatDailyPercent(percent)} do seu dia`}>
-            {formatDailyPercent(percent).replace(/%$/, '')}
-            <Text style={[styles.figureMark, compact && styles.figureMarkCompact]}>%</Text>
+            accessibilityLabel={board.ready ? `${formatDailyPercent(percent)} do seu dia` : 'Seu dia ainda não foi carregado'}>
+            {board.ready ? formatDailyPercent(percent).replace(/%$/, '') : '—'}
+            {board.ready ? <Text style={[styles.figureMark, compact && styles.figureMarkCompact]}>%</Text> : null}
           </Text>
           <Text style={styles.figureLabel}>Seu dia</Text>
         </View>
@@ -119,6 +154,7 @@ export default function TodayScreen() {
           <DayProgress percent={percent} marked />
         </View>
       </View>
+      {board.notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{board.notice}</Text> : null}
 
       <View style={styles.pillars}>
         {pillars.map((pillar) => (
@@ -165,6 +201,61 @@ const styles = StyleSheet.create({
   blocked: {
     flex: 1,
     backgroundColor: ui.background,
+  },
+  notice: {
+    alignSelf: 'flex-start',
+    marginTop: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(0, 0, 0, 0.72)',
+    color: ui.textChampagne,
+    fontFamily: fonts.text,
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  topWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 16,
+  },
+  topCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  modality: {
+    marginTop: 8,
+    color: ui.champagne,
+    fontFamily: fonts.display,
+    fontSize: 13,
+    letterSpacing: 1.4,
+  },
+  modalityPhone: {
+    marginTop: 0,
+    marginBottom: 5,
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'right',
+  },
+  levelWide: {
+    width: '34%',
+    maxWidth: 360,
+    minWidth: 250,
+  },
+  dateRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  levelPhone: {
+    flex: 1,
+    maxWidth: 230,
+    marginTop: 14,
+  },
+  levelStacked: {
+    marginTop: 12,
   },
   helloLine: {
     marginTop: 4,

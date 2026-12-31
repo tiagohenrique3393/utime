@@ -125,7 +125,7 @@ function completionErrorMessage(error: { message?: string; code?: string } | nul
   }
   if (isMissingRelation(error, 'habit_day_logs')) {
     return action === 'load'
-      ? 'As conclusões de hoje ainda não estão disponíveis. Sua rotina continua visível.'
+      ? 'As conclusões de hoje ainda não estão disponíveis.'
       : 'Ainda não foi possível salvar esta conclusão. Sua rotina permanece igual.';
   }
   return action === 'load'

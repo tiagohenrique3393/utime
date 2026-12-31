@@ -1,4 +1,4 @@
-import { resolveSupabaseKey, resolveSupabaseUrl } from '../../utils/supabase';
+import { isTestDatabase, resolveSupabaseKey, resolveSupabaseUrl } from '../../utils/supabase';
 
 function assertEqual<T>(actual: T, expected: T, label: string) {
   if (actual !== expected) {
@@ -37,5 +37,18 @@ assertEqual(project.startsWith('https://'), true, 'url do projeto');
 assertEqual(resolveSupabaseUrl('sb_publishable_not_a_url'), project, 'chave não vira url');
 assertEqual(resolveSupabaseUrl('https://crqxzqilnhghhctwnvta.supabase.co'), project, 'host antigo ignorado');
 assertEqual(resolveSupabaseUrl('https://example.supabase.co/'), 'https://example.supabase.co', 'url explícita');
+
+assertEqual(isTestDatabase(project, undefined), false, 'produção não mostra a etiqueta de teste');
+assertEqual(isTestDatabase(project, ''), false, 'marca vazia não muda a produção');
+assertEqual(isTestDatabase('https://abcdefghijklmnopqrst.supabase.co', undefined), true, 'outro projeto sempre mostra a etiqueta');
+assertEqual(isTestDatabase('https://abcdefghijklmnopqrst.supabase.co', 'teste'), true, 'versão de teste');
+assertEqual(isTestDatabase('http://127.0.0.1:3100', undefined), false, 'desenvolvimento local sem etiqueta');
+let productionRejected = false;
+try {
+  isTestDatabase(resolveSupabaseUrl(undefined), 'teste');
+} catch (error) {
+  productionRejected = error instanceof Error && error.message.includes('banco de produção');
+}
+assertEqual(productionRejected, true, 'versão de teste sem endereço não cai na produção');
 
 console.log('supabase-public-ok');

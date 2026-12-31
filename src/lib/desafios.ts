@@ -349,6 +349,38 @@ export function todayCommitmentsDone(input: {
   return PILLARS.length - dueReminders(input).length;
 }
 
+/** Tudo o que o contrato exige já foi registrado. A conclusão continua sendo decidida pelo servidor. */
+export function allObligationsMet(input: {
+  status: ChallengeStatus;
+  obligations: readonly ChallengeObligation[];
+  checkins: readonly ChallengeCheckin[];
+}) {
+  return (
+    input.status === 'active' &&
+    input.obligations.length > 0 &&
+    input.obligations.every(
+      (item) =>
+        input.checkins.filter((entry) => entry.pillar === item.pillar && entry.date >= item.windowStart && entry.date <= item.windowEnd).length >=
+        item.requiredCount,
+    )
+  );
+}
+
+/**
+ * O servidor não devolve os registros de um contrato encerrado. Como ele só conclui com tudo cumprido,
+ * as janelas em que todos os dias eram exigidos contam como feitas; nas demais vale o último registro lido.
+ */
+export function fulfilledCheckins(obligations: readonly ChallengeObligation[], known: readonly ChallengeCheckin[]): ChallengeCheckin[] {
+  const all = new Map(known.map((item) => [`${item.pillar}:${item.date}`, item]));
+  for (const item of obligations) {
+    const dates = datesBetween(item.windowStart, item.windowEnd);
+    if (dates.length === item.requiredCount) {
+      dates.forEach((date) => all.set(`${item.pillar}:${date}`, { pillar: item.pillar, date }));
+    }
+  }
+  return [...all.values()];
+}
+
 export function pillarTodayStatus(input: {
   status: ChallengeStatus;
   obligations: readonly ChallengeObligation[];

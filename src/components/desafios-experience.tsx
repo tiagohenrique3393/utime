@@ -4,6 +4,7 @@ import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, us
 
 import { DayPlanet } from '@/components/day-planet';
 import { AppScreen } from '@/components/app-screen';
+import { ContractSealCards, HistorySealMark, MySealsCard, SealCollection, SealDetail, SealTypeList } from '@/components/seal-collection';
 import { useReducedMotion } from '@/components/motion';
 import { fonts, goldFill } from '@/constants/theme';
 import type { ActiveChallenge, ChallengeHistoryItem, ChallengeSnapshot } from '@/lib/desafios-api';
@@ -12,6 +13,7 @@ import {
   COMMITMENT_LIMIT,
   PILLARS,
   addDays,
+  allObligationsMet,
   appendSignaturePoint,
   buildObligations,
   canCheckIn,
@@ -33,7 +35,9 @@ import {
   type SignatureStroke,
   type StoredChallengeDuration,
 } from '@/lib/desafios';
+import type { SealRecord } from '@/lib/evolution-data';
 import type { JourneyId } from '@/lib/profile';
+import type { SealDays } from '@/lib/xp-rules';
 
 const gold = '#E6D2AE';
 const ink = '#161412';
@@ -79,6 +83,9 @@ export type DesafiosScreenView =
   | 'history'
   | 'history-concluded'
   | 'history-rescinded'
+  | 'collection'
+  | 'collection-type'
+  | 'seal'
   | 'document';
 
 function svg(size: number, ...children: ReactNode[]) {
@@ -363,6 +370,12 @@ export function DesafiosExperience({
   journey,
   view,
   document,
+  fulfilled = null,
+  sealType = null,
+  seal = null,
+  sealContract = null,
+  onSealType = () => undefined,
+  onSeal = () => undefined,
   noticeVisible,
   message,
   pending,
@@ -382,6 +395,12 @@ export function DesafiosExperience({
   journey: JourneyId | null;
   view: DesafiosScreenView;
   document: ActiveChallenge | null;
+  fulfilled?: ActiveChallenge | null;
+  sealType?: SealDays | null;
+  seal?: SealRecord | null;
+  sealContract?: ActiveChallenge | null;
+  onSealType?: (days: SealDays) => void;
+  onSeal?: (seal: SealRecord) => void;
   noticeVisible: boolean;
   message: string;
   pending: boolean;
@@ -396,7 +415,7 @@ export function DesafiosExperience({
   onOpenDocument: (id: string) => void;
 }) {
   const draft = snapshot.draft;
-  const active = snapshot.active;
+  const active = snapshot.active ?? fulfilled;
   const duration = active && (view === 'home' || view === 'track') ? active.durationDays : draft.durationDays;
   const [editor, setEditor] = useState<ChallengePillar | null>(null);
   const [draftText, setDraftText] = useState('');
@@ -405,6 +424,12 @@ export function DesafiosExperience({
   const [strokes, setStrokes] = useState<SignatureStroke[]>([]);
   const [accepted, setAccepted] = useState(false);
   const [detail, setDetail] = useState<ChallengePillar | null>(null);
+  // Aberto antes de cumprir tudo, o quadro sai da frente assim que a última obrigação é confirmada.
+  const [detailAfterDone, setDetailAfterDone] = useState(false);
+  const openDetail = (pillar: ChallengePillar) => {
+    setDetailAfterDone(Boolean(active && allObligationsMet(active)));
+    setDetail(pillar);
+  };
   const [replaceOpen, setReplaceOpen] = useState(false);
   const [formNotice, setFormNotice] = useState('');
   const [fullTerms, setFullTerms] = useState(false);
@@ -561,9 +586,20 @@ export function DesafiosExperience({
             day={day}
             durationDays={active.durationDays}
           />
-          <Text style={styles.dailySummary} accessibilityRole="text">
-            {`HOJE | ${doneToday} de 3 compromissos cumpridos`}
-          </Text>
+          {active.status === 'concluded' || (doneToday === PILLARS.length && allObligationsMet(active)) ? (
+            <View accessibilityLiveRegion="polite">
+              <Text style={[styles.dailySummary, styles.dailySummaryDone]}>3 DE 3 COMPROMISSOS CUMPRIDOS</Text>
+              {active.status === 'concluded' ? null : (
+                <Text style={styles.closingNote}>
+                  {`Tudo cumprido. A confirmação do contrato é automática depois do último dia, ${formatChallengeDate(active.endsOn)}, à meia-noite de Brasília.`}
+                </Text>
+              )}
+            </View>
+          ) : (
+            <Text style={styles.dailySummary} accessibilityRole="text">
+              {`HOJE | ${doneToday} de 3 compromissos cumpridos`}
+            </Text>
+          )}
           {active.commitments.map((item) => (
             <PillarTrackCard
               key={item.pillar}
@@ -572,7 +608,7 @@ export function DesafiosExperience({
               active={active}
               today={today}
               pending={pending}
-              onTodayPress={() => setDetail(item.pillar)}
+              onTodayPress={() => openDetail(item.pillar)}
             />
           ))}
           <View style={styles.outlineRow}>
@@ -587,10 +623,13 @@ export function DesafiosExperience({
               onPress={() => onView('history')}
             />
           </View>
-          <Pressable accessibilityRole="button" onPress={() => setReplaceOpen(true)} style={styles.replaceLink}>
-            <Text style={styles.replaceLinkLabel}>Encerrar e criar outro</Text>
-          </Pressable>
+          {active.status === 'active' ? (
+            <Pressable accessibilityRole="button" onPress={() => setReplaceOpen(true)} style={styles.replaceLink}>
+              <Text style={styles.replaceLinkLabel}>Encerrar e criar outro</Text>
+            </Pressable>
+          ) : null}
           <Text style={styles.trackFootnote}>{`* ${active.durationDays} dias, nas condições assinadas. Uma obrigação não cumprida rescinde o contrato.`}</Text>
+          <ContractSealCards contract={active} onSeal={onSeal} onCollection={() => onView('collection')} />
         </>
       );
     }
@@ -636,8 +675,18 @@ export function DesafiosExperience({
           ) : (
             recent.map((item) => <RecentHistoryRow key={item.id} item={item} onPress={() => onOpenDocument(item.id)} />)
           )}
+          <MySealsCard onCollection={() => onView('collection')} />
         </>
       );
+    }
+    if (view === 'collection') {
+      return <SealCollection onType={onSealType} onHistory={() => onView('history')} />;
+    }
+    if (view === 'collection-type' && sealType) {
+      return <SealTypeList days={sealType} onSeal={onSeal} />;
+    }
+    if (view === 'seal' && seal) {
+      return <SealDetail key={seal.id} seal={seal} contract={sealContract} onCollection={() => onView('collection')} />;
     }
     if (view === 'history-concluded') {
       const items = snapshot.history.filter((item) => item.status === 'concluded');
@@ -749,7 +798,7 @@ export function DesafiosExperience({
     <AppScreen tight backgroundColor="#050505" backdrop={<DayPlanet />}>
       <Header journey={journey} premium={access === 'premium'} onBack={onBack} />
       {view === 'home' || view === 'track' ? (
-        <TitleBlock subtitle={active ? 'Meu contrato em andamento' : undefined} />
+        <TitleBlock subtitle={active ? (active.status === 'concluded' ? 'Contrato concluído' : 'Meu contrato em andamento') : undefined} />
       ) : null}
       {body}
       {message ? <Text style={styles.note}>{message}</Text> : null}
@@ -766,7 +815,7 @@ export function DesafiosExperience({
           </View>
         </Modal>
       ) : null}
-      {detail && active ? (
+      {detail && active && (detailAfterDone || !allObligationsMet(active)) ? (
         <Modal transparent animationType="fade" visible onRequestClose={() => setDetail(null)}>
           <View style={styles.overlay}>
           <View style={styles.dialog}>
@@ -988,7 +1037,14 @@ function PillarTrackCard({
               <Text style={styles.pillarName}>{pillarName[item.pillar].toUpperCase()}</Text>
               <Text style={styles.pillarCommitment} numberOfLines={2}>{item.text}</Text>
             </View>
-            <PillarStatusBadge status={status} />
+            {active.status === 'concluded' ? (
+              <View style={styles.statusBadge} accessibilityLabel="Cumprido">
+                <Mark name="check" size={12} color="#66EFAA" />
+                <Text style={styles.fulfilledLabel}>Cumprido</Text>
+              </View>
+            ) : (
+              <PillarStatusBadge status={status} />
+            )}
           </View>
           <DaySquareGrid
             startsOn={active.startsOn}
@@ -999,7 +1055,7 @@ function PillarTrackCard({
             onTodayPress={onTodayPress}
             pillarLabel={pillarName[item.pillar]}
           />
-          <Text style={styles.pillarCounter}>{`${doneCount} / ${active.durationDays} dias`}</Text>
+          <Text style={[styles.pillarCounter, active.status === 'concluded' && styles.fulfilledLabel]}>{`${doneCount} / ${active.durationDays} dias`}</Text>
         </View>
       </View>
     </View>
@@ -1252,6 +1308,7 @@ function RecentHistoryRow({ item, onPress }: { item: ChallengeHistoryItem; onPre
           {rescinded ? `Rescindido em ${when}` : `Conquistado em ${when}`}
         </Text>
       </View>
+      {rescinded ? null : <HistorySealMark contractId={item.id} />}
     </Pressable>
   );
 }
@@ -1389,6 +1446,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     letterSpacing: 0.6,
   },
+  dailySummaryDone: { fontSize: 15, lineHeight: 20, letterSpacing: 0.8 },
+  closingNote: { marginTop: 3, color: '#BAB7B2', fontFamily: fonts.text, fontSize: 12, lineHeight: 17 },
+  fulfilledLabel: { color: '#66EFAA', fontFamily: fonts.text, fontSize: 11 },
   pillarCard: {
     marginTop: 10,
     borderRadius: 14,

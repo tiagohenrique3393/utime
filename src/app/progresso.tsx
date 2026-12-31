@@ -4,6 +4,7 @@ import { createElement, useCallback, useEffect, useState, useSyncExternalStore, 
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
+import { PeriodXpCard } from '@/components/evolution-cards';
 import { InsightCard } from '@/components/insight-card';
 import { ProgressPlanet } from '@/components/progress-planet';
 import { PercentRing } from '@/components/progress-charts';
@@ -287,6 +288,7 @@ export default function ProgressScreen() {
   );
 
   const liveToday = board.ready && board.dateKey === todayKey() ? captureHabits(board.dateKey) : null;
+  const liveScore = liveToday ? scoreDailyHabits(board.habits, board.completed) : null;
   const completedSignature = board.ready
     ? [...board.completed].sort().join('|')
     : '';
@@ -385,6 +387,15 @@ export default function ProgressScreen() {
           feminine={feminine}
           dense={dense}
           today={liveToday ? board.dateKey : snapshot.today}
+        />
+      ) : null}
+      {report && snapshot ? (
+        <PeriodXpCard
+          period={visiblePeriod}
+          today={liveToday ? board.dateKey : snapshot.today}
+          done={liveScore?.done ?? 0}
+          planned={liveScore?.total ?? 0}
+          pillars={(liveScore?.pillars ?? []).map((pillar) => ({ done: pillar.done, planned: pillar.planned }))}
         />
       ) : null}
     </AppScreen>

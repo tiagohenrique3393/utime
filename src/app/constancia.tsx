@@ -3,6 +3,7 @@ import { createElement, useCallback, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
+import { ConsistencyXpCard } from '@/components/evolution-cards';
 import { ConsistencyCalendar } from '@/components/consistency-calendar';
 import { constancyColors } from '@/components/constancy-colors';
 import { ConstancyPlanet } from '@/components/constancy-planet';
@@ -271,6 +272,7 @@ export function ConstancyBoard({
           </View>
           <MonthSummary activity={summary} />
           <PerformanceChart weeks={weeks} />
+          <ConsistencyXpCard />
         </>
       ) : null}
     </AppScreen>

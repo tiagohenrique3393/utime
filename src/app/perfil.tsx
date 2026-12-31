@@ -3,6 +3,7 @@ import { createElement, useCallback, useEffect, useState, useSyncExternalStore, 
 import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 
 import { AppScreen } from '@/components/app-screen';
+import { ProfileEvolutionCard } from '@/components/evolution-cards';
 import { ProfilePhoto } from '@/components/profile-photo';
 import { ProfilePlanet } from '@/components/profile-planet';
 import { colors, fonts, ui } from '@/constants/theme';
@@ -287,6 +288,7 @@ export default function ProfileScreen() {
       </View>
 
       <View style={styles.stack}>
+        <ProfileEvolutionCard />
         {editingName ? (
           <View style={styles.card}>
             <View style={styles.row}>

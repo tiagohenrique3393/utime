@@ -3,7 +3,7 @@ import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, useWindowDimensions } from 'react-native';
 
 import { PillarRing } from '@/components/pillar-ring';
-import { fonts } from '@/constants/theme';
+import { fonts, ui } from '@/constants/theme';
 import { formatDailyPercent } from '@/lib/habit-day';
 import { getProgressColor, progressBandColor } from '@/lib/progress-color';
 import type { PillarId } from '@/lib/tasks';
@@ -31,12 +31,13 @@ export function PillarCard({
 }: {
   id: PillarId;
   label: string;
-  percent: number;
+  /** `null`: o dia ainda não foi lido. */
+  percent: number | null;
   feminine?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const tablet = width >= 760;
-  const finite = Number.isFinite(percent) ? percent : 0;
+  const finite = percent != null && Number.isFinite(percent) ? percent : 0;
   const gutter = width >= 840 ? 64 : 44;
   const content = Math.min(Math.max(width - gutter, 240), 1120);
   const slot = (content - 20) / 3;
@@ -45,7 +46,7 @@ export function PillarCard({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label}, ${formatDailyPercent(finite)}. Ver hábitos`}
+      accessibilityLabel={`${label}, ${percent == null ? 'ainda não carregado' : formatDailyPercent(finite)}. Ver hábitos`}
       onPress={() => router.push(`/pilar/${id}` as Href)}
       style={({ pressed }) => [styles.card, tablet ? styles.cardTablet : styles.cardPhone, pressed && styles.pressed]}>
       <PillarRing size={dial} percent={finite} marker={id}>
@@ -54,8 +55,8 @@ export function PillarCard({
       <Text style={[styles.name, tablet && styles.nameTablet]} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={[styles.value, tablet && styles.valueTablet, { color: progressBandColor[getProgressColor(finite)] }]}>
-        {formatDailyPercent(finite)}
+      <Text style={[styles.value, tablet && styles.valueTablet, { color: percent == null ? ui.textChampagne : progressBandColor[getProgressColor(finite)] }]}>
+        {percent == null ? '—' : formatDailyPercent(finite)}
       </Text>
     </Pressable>
   );
