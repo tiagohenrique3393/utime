@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Carrega o esquema como no Supabase: "postgres" NÃO é superusuário e auth/storage têm outros donos.
 # Servidor LOCAL próprio, criado com: initdb -U supabase_admin
-# Uso: PGHOST=/tmp/pgsb PGPORT=55434 scripts/evolucao-xp/load-supabase-like.sh <banco>
+# Uso: PGHOST=/tmp/pgsb PGPORT=55434 scripts/evolucao-xp/load-supabase-like.sh <banco> [lista de arquivos; /dev/null deixa o banco como um projeto novo]
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DB="$1"
+LISTA="${2:-$ROOT/scripts/evolucao-xp/base-files.txt}"
 case "${PGHOST:-}" in
   /*|localhost|127.0.0.1) ;;
   *) echo "Recusado: PGHOST precisa ser local (socket, localhost ou 127.0.0.1)." >&2; exit 1 ;;
@@ -42,5 +43,5 @@ while read -r f; do
   sed -E 's/^( *)returning boolean/\1"returning" boolean/' "$ROOT/supabase/$f.sql" \
     | psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$DB" >/dev/null 2>"/tmp/xp-sb-load.log" \
     || { echo "FALHOU $f"; cat /tmp/xp-sb-load.log; exit 1; }
-done <"$ROOT/scripts/evolucao-xp/base-files.txt"
+done <"$LISTA"
 echo "base carregada em $DB com postgres sem superusuário"

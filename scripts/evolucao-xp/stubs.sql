@@ -32,7 +32,11 @@ create table auth.users (
   email_confirmed_at timestamptz,
   last_sign_in_at timestamptz,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  confirmation_token text,
+  recovery_token text,
+  email_change_token_new text,
+  email_change text
 );
 
 create table auth.identities (
@@ -76,6 +80,7 @@ create table storage.objects (
   bucket_id text references storage.buckets (id),
   name text,
   owner uuid,
+  metadata jsonb,
   created_at timestamptz default now()
 );
 alter table storage.objects enable row level security;
