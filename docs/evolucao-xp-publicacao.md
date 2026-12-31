@@ -203,6 +203,34 @@ Funções chamadas: `auth.uid`, `challenge_sao_paulo_date`, `circle_today`, `cir
 
 O passo 1 confere colunas, tipos, chaves, permissões, assinaturas e o texto das funções. Comentários e espaços são ignorados. Outra diferença aparece como FALHA, porque a consulta não sabe dizer se ela muda o comportamento. O código da primeira linha deve ser igual ao do projeto de teste: `2d10a6323fd2` na base do repositório.
 
+## Funções de Premium diferentes no banco oficial
+
+`challenge_is_premium` e `utime_require_premium` decidem quem é Premium. Se o VERIFY-BEFORE acusar as duas, o APPLY também para. Não acrescentar o código à lista antes de provar o texto real.
+
+1. O owner cola `DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql` e envia o resultado inteiro (CSV, JSON ou Markdown). Salvar fora do repositório.
+2. Montar as definições. Linha faltando ou texto que não bate com o código é recusado:
+
+```bash
+node scripts/evolucao-xp/premium-defs.mjs montar /tmp/resultado.csv /tmp/definicoes.sql
+```
+
+3. Ler o texto. Se o plano vier de outra tabela, completar as chaves dela e as linhas `-- @plano` (exemplo no começo de `premium-defs.mjs`).
+4. Provar, num Postgres local com a base carregada:
+
+```bash
+XP_PREMIUM_DEFS=/tmp/definicoes.sql XP_PREMIUM_RESULTADO=/tmp/resultado.csv npx tsx --test scripts/evolucao-xp/premium-gate.test.ts
+```
+
+5. Só com tudo certo e a análise aprovada: `premium-defs.mjs aceitar /tmp/definicoes.sql /tmp/resultado.csv`, conferir a lista e repetir com `--gravar`. Mudam VERIFY-BEFORE, APPLY, PARTE 1, DIAGNOSE, `base-files.txt` e entra `supabase/premium-funcoes-producao.sql`, que passa a fazer parte da base de teste.
+6. Carregar a base de novo, rodar `run-sql-tests.sh`, aplicar as definições no projeto de teste e rodar `premium-gate-rest.mjs`. O código da primeira linha do VERIFY-BEFORE muda: usar o novo no lugar de `2d10a6323fd2`.
+
+O que o XP exige dessas funções:
+
+- responder pela pessoa perguntada, sem sessão (`auth.uid()` vazio), porque o fechamento roda pelo agendamento. Um "não" errado perde o bônus daquela semana de vez e o STATUS continua mostrando 0 falhas. Um erro aparece no STATUS e o crédito entra depois da correção;
+- concordar com `profiles.plan`, que extrato, selos, período e bônus da semana leem direto.
+
+`premium-gate-variantes.test.ts` prova que o contrato acusa 18 implementações ruins (cerca de 5 minutos).
+
 ## Problemas que já existiam
 
 | Problema | Situação |
@@ -212,4 +240,5 @@ O passo 1 confere colunas, tipos, chaves, permissões, assinaturas e o texto das
 | Voltar a ter conexão | hábitos do dia e XP recarregam sozinhos quando a leitura tinha falhado |
 | Marcar hábito sem conexão | não corrigido: não existe fila; a marcação volta e aparece um aviso |
 | Abrir sem conexão demora cerca de 8 segundos | não corrigido: espera do login |
+| Buscar, convidar, aceitar e remover amigos e `utime_ranking` não conferem o Premium no banco | não corrigido: a tela bloqueia; `utime_ranking` mostra primeiro nome e pontos de todos a qualquer pessoa conectada |
 | Apagar uma pessoa pelo painel do Supabase falha com `closed day` | não corrigido: usar a exclusão dentro do aplicativo |
