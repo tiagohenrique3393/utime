@@ -1270,9 +1270,7 @@ begin
   if actor is null then
     raise exception 'auth required' using errcode = '28000';
   end if;
-  if not exists (
-    select 1 from public.profiles profile where profile.user_id = actor and profile.plan = 'premium'
-  ) then
+  if not coalesce(public.challenge_is_premium(actor), false) then
     raise exception 'O extrato detalhado é uma função Premium.';
   end if;
   return coalesce((
@@ -1308,9 +1306,7 @@ begin
   if p_start is null or p_end is null or p_end < p_start or p_end - p_start > 366 then
     raise exception 'invalid period';
   end if;
-  everything := p_start = p_end or exists (
-    select 1 from public.profiles profile where profile.user_id = actor and profile.plan = 'premium'
-  );
+  everything := p_start = p_end or coalesce(public.challenge_is_premium(actor), false);
   return (
     select jsonb_build_object(
       'complete', everything,
@@ -1342,9 +1338,7 @@ begin
   if actor is null then
     raise exception 'auth required' using errcode = '28000';
   end if;
-  if not exists (
-    select 1 from public.profiles profile where profile.user_id = actor and profile.plan = 'premium'
-  ) then
+  if not coalesce(public.challenge_is_premium(actor), false) then
     raise exception 'Desafios é uma função Premium.';
   end if;
   return coalesce((
@@ -1447,9 +1441,7 @@ begin
   if actor is null then
     raise exception 'auth required' using errcode = '28000';
   end if;
-  if not exists (
-    select 1 from public.profiles profile where profile.user_id = actor and profile.plan = 'premium'
-  ) then
+  if not coalesce(public.challenge_is_premium(actor), false) then
     raise exception 'O UTime Circle é uma função Premium.';
   end if;
   if public.experience_active_on(now()) is null then
