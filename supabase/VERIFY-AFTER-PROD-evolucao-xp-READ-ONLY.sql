@@ -67,6 +67,16 @@ checks as (
   select 'A11', 'Nenhum crédito anterior à ativação',
          (select count(*)::text from public.experience_events e, public.experience_settings s where e.reference_date < s.activated_on),
          case when not exists (select 1 from public.experience_events e, public.experience_settings s where e.reference_date < s.activated_on) then 'OK' else 'FALHA' end
+  union all
+  select 'A12', 'Perfil: cliente só lê, cria, edita e apaga',
+         coalesce(string_agg(coalesce(r.rolname, 'PUBLIC') || ' ' || a.privilege_type, ', ' order by r.rolname, a.privilege_type), 'sem excesso'),
+         case when count(*) = 0 then 'OK' else 'FALHA' end
+  from pg_class c
+  cross join lateral aclexplode(c.relacl) a
+  left join pg_roles r on r.oid = a.grantee
+  where c.oid = to_regclass('public.profiles')
+    and (a.grantee = 0 or r.rolname in ('anon', 'authenticated'))
+    and a.privilege_type not in ('SELECT', 'INSERT', 'UPDATE', 'DELETE')
 )
 select 'A00' as check_id, 'RESULTADO GERAL' as description, count(*) filter (where verdict = 'FALHA')::text || ' falhas' as found,
        case when count(*) filter (where verdict = 'FALHA') = 0 then 'PODE SEGUIR' else 'PARE' end as verdict

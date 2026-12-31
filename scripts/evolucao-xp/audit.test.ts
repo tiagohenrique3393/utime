@@ -24,14 +24,20 @@ const readOnly = (name: string) => psql(['-c', 'set default_transaction_read_onl
 const closeAll = (now = 'now()') => run('psql', [...flags, '-d', db, '-c', `select public.experience_close_all(${now})`]);
 const settled = () => q('select (select count(*) from public.experience_events), (select coalesce(sum(xp), 0) from public.experience_events), (select count(*) from public.user_contract_seals), (select count(*) from public.user_level_history), (select count(*) from public.experience_days), (select coalesce(sum(balance), 0) from public.user_experience)');
 
-/** Tudo o que já existia em public: definição, dono, permissões, gatilhos, políticas, colunas e índices. */
+/**
+ * Tudo o que já existia em public: definição, dono, permissões, gatilhos, políticas, colunas e índices.
+ * Única mudança prevista: as permissões sem uso retiradas de profiles, provadas em P22 de premium-gate.test.ts.
+ */
 const existing = () => q(`
   with skip(name) as (select unnest(array['${TABLES.join("','")}', 'utime_schema_migrations']))
   select md5(string_agg(line, E'\\n' order by line)) || ' ' || count(*) from (
     select 'f ' || p.oid::regprocedure || md5(pg_get_functiondef(p.oid)) || p.proowner::regrole || coalesce(p.proacl::text, '') as line
       from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname not like 'experience\\_%' and p.proname not like 'evolution\\_%'
         and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
-    union all select 't ' || c.relname || c.relrowsecurity || coalesce(c.relacl::text, '') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'S')
+    union all select 't ' || c.relname || c.relrowsecurity || case when c.relname = 'profiles' then
+        (select string_agg(a.grantee || ' ' || a.privilege_type, ',' order by a.grantee, a.privilege_type) from aclexplode(c.relacl) a
+          where not (a.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') and a.grantee in (0, 'anon'::regrole, 'authenticated'::regrole)))
+        else coalesce(c.relacl::text, '') end from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'S')
       and c.relname not in (select name from skip) and c.relname !~ '^(experience_|user_contract_seals|user_experience|user_level_history)'
     union all select 'c ' || table_name || column_name || data_type || coalesce(column_default, '') || is_nullable from information_schema.columns where table_schema = 'public' and table_name not in (select name from skip)
     union all select 'g ' || pg_get_triggerdef(t.oid) from pg_trigger t join pg_class c on c.oid = t.tgrelid where not t.tgisinternal and c.relnamespace = 'public'::regnamespace and c.relname not in (select name from skip)

@@ -7,6 +7,8 @@
 -- Para voltar, execute de novo APPLY-PROD-evolucao-xp.sql e o agendamento.
 -- Os dias passados durante a pausa são processados na volta.
 -- Este arquivo não apaga tabelas de propósito.
+-- As permissões sem uso que o APPLY retirou de public.profiles (TRUNCATE, REFERENCES, TRIGGER,
+-- MAINTAIN) não voltam: nada no aplicativo depende delas e devolvê-las só reabriria o excesso.
 
 begin;
 set local lock_timeout = '8s';

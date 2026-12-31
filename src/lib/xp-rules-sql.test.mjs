@@ -21,7 +21,14 @@ test('regras do banco e do aplicativo são idênticas', () => {
 });
 
 test('migração só acrescenta e não abre acesso ao cliente', () => {
-  assert.doesNotMatch(apply, /drop table|truncate|drop column/i);
+  const commands = apply.replace(/--[^\n]*/g, '');
+  // Em tabela que já existe, a única mudança é tirar do cliente permissões sem uso no perfil.
+  const profile = commands.match(/revoke [^;]*? on table public\.profiles [^;']*/g);
+  assert.deepEqual(profile, [
+    'revoke truncate, references, trigger on table public.profiles from public, anon, authenticated',
+    'revoke maintain on table public.profiles from public, anon, authenticated',
+  ]);
+  assert.doesNotMatch(profile.reduce((text, line) => text.replace(line, ''), commands), /drop table|truncate|drop column|public\.(profiles|habit_\w+|user_habits|challenge_\w+|circle_\w+) (from|to) (public|anon|authenticated)/i);
   // O registro técnico das execuções é a única limpeza: não tem dados de pessoas.
   assert.deepEqual(new Set(apply.match(/delete from \S+/gi)), new Set(['delete from public.experience_runs']));
   assert.doesNotMatch(apply, /alter table public\.(profiles|habit_|user_habits|challenge_|circle_)/i);

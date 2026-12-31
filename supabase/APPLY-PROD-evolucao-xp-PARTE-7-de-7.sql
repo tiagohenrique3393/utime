@@ -301,6 +301,17 @@ begin
 end;
 $grants$;
 
+-- O plano mora em public.profiles. TRUNCATE ignora RLS e gatilhos de linha, e o aplicativo não usa
+-- nenhuma destas permissões. Ler, criar, editar e apagar a própria linha continuam como estão.
+do $perfil$
+begin
+  revoke truncate, references, trigger on table public.profiles from public, anon, authenticated;
+  if current_setting('server_version_num')::integer >= 170000 then
+    execute 'revoke maintain on table public.profiles from public, anon, authenticated';
+  end if;
+end;
+$perfil$;
+
 -- Reaplicar depois de um ROLLBACK volta a permitir o processamento.
 update public.experience_settings set paused = false, updated_at = now() where paused;
 
