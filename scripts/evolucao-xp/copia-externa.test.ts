@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { resolve } from 'node:path';
 import { after, afterEach, test } from 'node:test';
@@ -25,6 +26,7 @@ after(() => {
   psql(['-c', `drop database if exists ${novo} with (force)`], 'postgres');
   psql(['-c', `drop database if exists ${db} with (force)`], 'postgres');
   psql(['-c', `drop role if exists ${papel}`], 'postgres');
+  psql(['-c', 'drop role if exists utime_leitura'], 'postgres');
 });
 afterEach(() => void encerrar());
 
@@ -63,6 +65,50 @@ test('o código é a única porta: só anon, só com ele, só por 24 horas', () 
   denied(() => pedir(codigo), /does not exist/);
   assert.match(conferir(), /\|ENCERRADO$/);
   assert.equal(retrato(), antes, 'encerrar não muda o aplicativo');
+});
+
+test('o arquivo único encerra, confere e só então cria um código novo', async () => {
+  const antes = retrato();
+  const renovar = () => {
+    const saida = arquivo('RENOVAR-PROD-acesso-temporario-de-leitura');
+    assert.match(saida, /ACESSO CRIADO/);
+    const codigo = /([0-9a-f]{64})$/.exec(saida)?.[1] ?? '';
+    assert.equal(codigo.length, 64);
+    assert.equal(saida.split(codigo).length, 2, 'o código aparece uma vez só');
+    return codigo;
+  };
+  const primeiro = renovar();
+  assert.ok(pedir(primeiro).tabelas.length > 30);
+  denied(() => pedir('nao'), /acesso negado/);
+  const segundo = renovar();
+  assert.ok(segundo !== primeiro, 'a segunda execução troca o código');
+  denied(() => pedir(primeiro), /acesso negado/);
+  assert.ok(pedir(segundo).tabelas.length > 30);
+  assert.equal(retrato(), antes, 'renovar não muda o aplicativo');
+
+  const texto = readFileSync(resolve(root, 'supabase/RENOVAR-PROD-acesso-temporario-de-leitura.sql'), 'utf8');
+  execFileSync('psql', [...flags, '-d', db, '-f', '-'], { input: texto.slice(0, texto.lastIndexOf('commit;')), encoding: 'utf8' });
+  assert.equal(q("select count(*) from pg_proc where proname = 'utime_copia_externa'"), '0', 'colagem cortada antes do COMMIT não deixa a função');
+  assert.ok(pedir(renovar()).tabelas.length > 30);
+
+  q(`create role utime_leitura login password 'so-de-teste'; grant connect on database ${db} to utime_leitura;`);
+  const sessao = spawn('psql', [...flags, '-d', db, '-c', 'select pg_sleep(20)'], { env: { ...process.env, PGUSER: 'utime_leitura', PGPASSWORD: 'so-de-teste' }, stdio: 'ignore' });
+  try {
+    for (let vez = 0; q("select count(*) from pg_stat_activity where usename = 'utime_leitura'") === '0'; vez += 1) {
+      assert.ok(vez < 40, 'a conexão do papel antigo não abriu');
+      await new Promise((seguir) => setTimeout(seguir, 100));
+    }
+    const parado = arquivo('RENOVAR-PROD-acesso-temporario-de-leitura');
+    assert.match(parado, /PAROU: LEITURA CORTADA/);
+    assert.doesNotMatch(parado, /[0-9a-f]{64}/);
+    assert.equal(q("select count(*) from pg_proc where proname = 'utime_copia_externa'"), '0', 'não cria código enquanto o papel antigo existe');
+  } finally {
+    sessao.kill();
+    q("select pg_terminate_backend(pid) from pg_stat_activity where usename = 'utime_leitura'");
+  }
+  assert.match(arquivo('RENOVAR-PROD-acesso-temporario-de-leitura'), /ACESSO CRIADO/);
+  assert.equal(q("select count(*) from pg_roles where rolname = 'utime_leitura'"), '0');
+  assert.equal(retrato(), antes);
 });
 
 test('o encerramento também limpa a versão antiga, com papel e visões', () => {

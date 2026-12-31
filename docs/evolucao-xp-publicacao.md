@@ -137,7 +137,19 @@ Limites que restam: o banco não conta quantas vezes o código foi usado; os reg
 
 ### Opção B, passo a passo
 
-1. Owner: rodar `BACKUP-PROD-acesso-temporario-de-leitura.sql` (223 linhas, 25.118 caracteres) no projeto oficial. Resultado: `ACESSO CRIADO` e mais dez linhas. É um pouco maior que o maior SQL já colado (21,7 mil); se a colagem vier cortada, dá erro e nada muda.
+Se o código se perdeu, ou não se sabe se o acesso antigo ainda existe, use o caminho de um arquivo só, abaixo. Os arquivos separados continuam valendo.
+
+1. Owner: rodar `BACKUP-PROD-acesso-temporario-de-leitura.sql` (223 linhas, 25.118 caracteres) no projeto oficial. Resultado: `ACESSO CRIADO` e mais dez linhas. É um pouco maior que o maior SQL já colado (21,7 mil); se a colagem vier cortada, dá erro e nada muda. Se o editor avisar sobre RLS, tocar em **Run without RLS**. **Run and enable RLS** acrescenta um comando depois do COMMIT e falha, porque a tabela temporária já foi apagada; se o resultado já mostrou o código, ele vale.
+
+### Código perdido: um arquivo só
+
+`RENOVAR-PROD-acesso-temporario-de-leitura.sql` (313 linhas, 28.948 caracteres). Rode uma vez. Rodar de novo troca o código.
+
+Ele encerra o que existir (a função nova e, se existirem, o papel e o esquema da versão antiga), confere as mesmas perguntas do VERIFY e só cria o código novo se a conferência der zero. O código novo nasce na mesma transação da conferência: se a colagem vier cortada antes do COMMIT, a função não fica criada. Se a versão antiga ainda tiver uma conexão, o arquivo para antes de criar o código e responde `PAROU: LEITURA CORTADA...`. Nesse caso, rodar `DROP-PROD-acesso-temporario-de-leitura.sql` de novo em alguns minutos e só depois este arquivo.
+
+Resultado esperado, igual ao do arquivo de criação: `ACESSO CRIADO` e mais dez linhas. A última linha é o código. As outras podem ser enviadas ao agente. Se o editor avisar sobre RLS, **Run without RLS**.
+
+Este arquivo é maior que o maior SQL já colado neste projeto (21,7 mil). Se a colagem vier cortada, nada de código novo fica aberto; colar de novo o arquivo inteiro.
 2. Owner: criar dois segredos em <https://grok.com/dashboard/cloud-agents/secrets>, tipo **Runtime Secret**, para o repositório `utime`:
 
 | Nome | Valor |
