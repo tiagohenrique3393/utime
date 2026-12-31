@@ -37,6 +37,7 @@ Não criar segredo com `service_role` ou `sb_secret_`: o instalador recusa.
 sudo apt-get install -y postgresql-client          # só se faltar o psql
 node scripts/evolucao-xp/staging.mjs conferir      # não grava nada
 node scripts/evolucao-xp/staging.mjs rodar         # instala e testa tudo; se parar, o mesmo comando continua
+node scripts/evolucao-xp/staging.mjs atualizar     # repete as funções de Premium da produção e o pacote; não mexe em pessoas
 node scripts/evolucao-xp/staging.mjs situacao
 node scripts/evolucao-xp/staging.mjs rodar --refazer=regras,cron
 ```

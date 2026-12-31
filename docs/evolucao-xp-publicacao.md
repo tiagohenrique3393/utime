@@ -21,25 +21,25 @@ Todos os nomes começam pela pasta `supabase/`. Tamanho em linhas e em caractere
 
 | Nº | Arquivo | Tamanho | Resultado esperado |
 |---|---|---|---|
-| 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 189 / 10.685 | `PODE SEGUIR` |
+| 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 206 / 11.885 | `PODE SEGUIR`, `37 de 37` e `e4445fb786e6` |
 | 2 | `ANALYZE-PROD-evolucao-xp-READ-ONLY.sql` (só leitura) | 114 / 6.974 | totais, sem erro |
 | 3 | `BACKUP-PROD-copia-antes-do-xp.sql` | 53 / 2.620 | `COPIA PRONTA` |
 | 3B | Cópia externa cifrada (opção B, abaixo) | | `ENSAIO APROVADO` |
-| 4 | `APPLY-PROD-evolucao-xp-PARTE-1-de-7.sql` | 189 / 10.096 | `PARTE 1 DE 7 OK` |
+| 4 | `APPLY-PROD-evolucao-xp-PARTE-1-de-7.sql` | 206 / 11.296 | `PARTE 1 DE 7 OK` |
 | 5 | `...PARTE-2-de-7.sql` | 209 / 6.603 | `PARTE 2 DE 7 OK` |
 | 6 | `...PARTE-3-de-7.sql` | 230 / 9.245 | `PARTE 3 DE 7 OK` |
 | 7 | `...PARTE-4-de-7.sql` | 252 / 8.776 | `PARTE 4 DE 7 OK` |
 | 8 | `...PARTE-5-de-7.sql` | 390 / 14.715 | `PARTE 5 DE 7 OK` |
 | 9 | `...PARTE-6-de-7.sql` | 211 / 7.722 | `PARTE 6 DE 7 OK` |
-| 10 | `...PARTE-7-de-7.sql` | 325 / 10.615 | `PARTE 7 DE 7 OK` |
-| 11 | `VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql` | 76 / 4.493 | `PODE SEGUIR` |
+| 10 | `...PARTE-7-de-7.sql` | 328 / 10.861 | `PARTE 7 DE 7 OK` |
+| 11 | `VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql` | 86 / 5.065 | `PODE SEGUIR` |
 | 12 | Merge do PR [#82](https://github.com/tiagohenrique3393/utime/pull/82), com SIM | | Cloudflare publica |
 | 13 | Conferência do site (abaixo) | | tudo normal, sem XP |
 | 14 | `ACTIVATE-PROD-evolucao-xp.sql`, sem mudar nada | 49 / 2.245 | `ATIVO` e a data de hoje |
 | 15 | `APPLY-PROD-evolucao-xp-CRON.sql` | 53 / 2.401 | `AGENDADO` |
 | 16 | Logo depois do 15, e de novo após a primeira meia-noite (a partir de 00:20): `STATUS-PROD-evolucao-xp-CRON-READ-ONLY.sql` | 44 / 2.348 | `ATIVO desde` a data certa, três agendamentos ligados, 0 falhas; depois da meia-noite, também 0 dias pendentes |
 
-O arquivo único de 1.556 linhas e 58.877 caracteres não deve ser colado no tablet. As partes têm o mesmo conteúdo e a maior é menor que um SQL já colado antes neste projeto (21,7 mil caracteres). Cada parte exige a anterior, desfaz tudo se falhar e pode ser repetida. Até a parte 7 nada fica visível no aplicativo.
+O arquivo único de 1.578 linhas e 60.487 caracteres não deve ser colado no tablet. As partes têm o mesmo conteúdo e a maior é menor que um SQL já colado antes neste projeto (21,7 mil caracteres). Cada parte exige a anterior, desfaz tudo se falhar e pode ser repetida. Até a parte 7 nada fica visível no aplicativo.
 
 Entre os passos o site atual continua funcionando: o aplicativo atual ignora o pacote, e o novo esconde o XP enquanto ele não existe ou não está ativo.
 
@@ -91,7 +91,7 @@ Nada anterior à data é creditado.
 | Uma parte falhou | nada; corrigir e repetir a mesma parte | nada mudou |
 | Quer adiar, data ainda não chegou | rodar `ACTIVATE` com outra data | nada mudou |
 | Agendamento com erro | `PAUSE-PROD-evolucao-xp-CRON.sql` (13 linhas) | nada se perde; cada pessoa ainda recebe ao abrir |
-| XP errado ou lento | `ROLLBACK-PROD-evolucao-xp.sql` (37 linhas) | XP some da tela; saldo, selos e extrato ficam guardados |
+| XP errado ou lento | `ROLLBACK-PROD-evolucao-xp.sql` (39 linhas) | XP some da tela; saldo, selos e extrato ficam guardados |
 | Site com defeito e banco bom | Cloudflare → Workers → `utime` → Deployments → versão anterior → **Rollback** | nada muda no banco |
 | Sumiram dados que não são de XP | parar tudo e chamar o agente; `RESTORE-PROD-copia-antes-do-xp.sql` só com confirmação | devolve só o que sumiu |
 
@@ -99,7 +99,7 @@ Para voltar depois do ROLLBACK: partes 1 a 7 e o passo 15. O saldo volta igual e
 
 ## Cópia de segurança
 
-O XP só cria objetos novos; ele não regrava hábitos, contratos nem ranking. A cópia protege contra engano humano.
+O XP só cria objetos novos e retira do cliente quatro permissões sem uso em `profiles` (abaixo); ele não regrava hábitos, contratos nem ranking. A cópia protege contra engano humano.
 
 Ver o plano atual em **Database → Backups**. Pela [documentação oficial](https://supabase.com/docs/guides/platform/backups):
 
@@ -201,14 +201,34 @@ Depois de 7 dias estáveis, apagar a cópia A com `DROP-PROD-copia-antes-do-xp.s
 Tabelas lidas: `auth.users`, `habit_day_logs`, `user_habits`, `habit_routines`, `profiles`, `challenge_contracts`, `circle_results`, `circle_closures`, `circle_events`, `circle_memberships`.
 Funções chamadas: `auth.uid`, `challenge_sao_paulo_date`, `circle_today`, `circle_period_start`, `circle_day_points`, `challenge_is_premium`, `utime_require_premium`, `settle_challenge_contracts`, `circle_close_elapsed` (referência de cálculo), `utime_reject_closed_day` (gatilho dos dias encerrados), `delete_own_account`.
 
-O passo 1 confere colunas, tipos, chaves, permissões, assinaturas e o texto das funções. Comentários e espaços são ignorados. Outra diferença aparece como FALHA, porque a consulta não sabe dizer se ela muda o comportamento. O código da primeira linha deve ser igual ao do projeto de teste: `2d10a6323fd2` na base do repositório.
+O passo 1 confere colunas, tipos, chaves, permissões, assinaturas e o texto das funções. Comentários e espaços são ignorados. Outra diferença aparece como FALHA, porque a consulta não sabe dizer se ela muda o comportamento. O código da primeira linha deve ser `e4445fb786e6`, o da base do repositório com as versões da produção. No projeto de teste é outro (`946db34edea3`), porque a lista de vitalícios de lá tem só um endereço fictício.
 
-## Funções de Premium diferentes no banco oficial
+## Funções de Premium do banco oficial
 
-`challenge_is_premium` e `utime_require_premium` decidem quem é Premium. Se o VERIFY-BEFORE acusar as duas, o APPLY também para. Não acrescentar o código à lista antes de provar o texto real.
+O diagnóstico de 30/12/2026 mostrou que a produção usa versões mais novas que as do repositório. Foram analisadas, testadas e aceitas: a conferência reconhece só elas, na cadeia inteira que decide o plano.
+
+| Função | Código | O que faz |
+|---|---|---|
+| `challenge_is_premium` | `f8c2fce1924b` | responde pela pessoa perguntada, com ou sem sessão |
+| `utime_require_premium` | `b6b9a7acd6f0` | recusa quem não tem sessão ou não é Premium |
+| `utime_ensure_lifetime_plan` | `76b37bf2135b` | vitalício é Premium; os outros seguem `profiles.plan`; não grava |
+| `utime_user_is_lifetime`, `utime_user_has_lifetime_email`, `utime_user_has_lifetime` | `44835c1ef45b`, `47cd774a98a6`, `0760d97867ee` | procuram a pessoa na lista de vitalícios |
+| `utime_lifetime_user_ids`, `utime_lifetime_emails` | `405de73475ce`, `dba08f224a01` | a lista; o segundo código fecha com os endereços que o repositório já tinha |
+| `utime_my_plan` | `8ae6b0268bef` | o plano que o aplicativo mostra |
+| `protect_profile_plan` | `af0b43881caa` | impede a pessoa de mudar o próprio plano; o gatilho também é conferido |
+
+A cópia fica em `supabase/premium-funcoes-producao.sql`, **que não deve ser colada na produção**: serve à base de teste e não contém endereços.
+
+**Corrigido no pacote: vitalício com perfil gratuito.** Na produção, uma conta vitalícia pode ter `profiles.plan = 'free'`. Ela recebia o XP, o nível e o bônus, mas extrato, selos e bônus da semana eram recusados e o período vinha incompleto, porque liam `profiles.plan` direto. Agora tudo usa `challenge_is_premium`. Para gratuito e Premium comum nada muda.
+
+**Corrigido no pacote: permissões sem uso em `profiles`.** O papel `authenticated` tinha `TRUNCATE`, que ignora RLS. Não há caminho conhecido pelo aplicativo: a API não oferece esse comando e nenhuma função ao alcance do cliente o executa. A parte 7 retira `TRUNCATE`, `REFERENCES`, `TRIGGER` e `MAINTAIN`. A linha A12 do VERIFY-AFTER confere. O ROLLBACK não devolve. No repositório, outras 21 tabelas têm o mesmo excesso; na produção elas não foram consultadas.
+
+### Se aparecer outra versão
+
+O VERIFY-BEFORE acusa e o APPLY para. Não trocar o código antes de provar o texto real.
 
 1. O owner cola `DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql` e envia o resultado inteiro (CSV, JSON ou Markdown). Salvar fora do repositório.
-2. Montar as definições. Linha faltando ou texto que não bate com o código é recusado:
+2. Montar as definições. Linha faltando ou texto que não bate com o código é recusado. A lista de vitalícios vem mascarada e só passa se o código fechar com os endereços do repositório:
 
 ```bash
 node scripts/evolucao-xp/premium-defs.mjs montar /tmp/resultado.csv /tmp/definicoes.sql
@@ -221,15 +241,12 @@ node scripts/evolucao-xp/premium-defs.mjs montar /tmp/resultado.csv /tmp/definic
 XP_PREMIUM_DEFS=/tmp/definicoes.sql XP_PREMIUM_RESULTADO=/tmp/resultado.csv npx tsx --test scripts/evolucao-xp/premium-gate.test.ts
 ```
 
-5. Só com tudo certo e a análise aprovada: `premium-defs.mjs aceitar /tmp/definicoes.sql /tmp/resultado.csv`, conferir a lista e repetir com `--gravar`. Mudam VERIFY-BEFORE, APPLY, PARTE 1, DIAGNOSE, `base-files.txt` e entra `supabase/premium-funcoes-producao.sql`, que passa a fazer parte da base de teste.
-6. Carregar a base de novo, rodar `run-sql-tests.sh`, aplicar as definições no projeto de teste e rodar `premium-gate-rest.mjs`. O código da primeira linha do VERIFY-BEFORE muda: usar o novo no lugar de `2d10a6323fd2`.
+5. Só com tudo certo e a análise aprovada: `premium-defs.mjs aceitar /tmp/definicoes.sql /tmp/resultado.csv`, conferir a lista e repetir com `--gravar`. O código novo **substitui** o anterior em VERIFY-BEFORE, APPLY, PARTE 1 e DIAGNOSE.
+6. Carregar a base de novo, rodar `run-sql-tests.sh`, `staging.mjs atualizar` e `premium-gate-rest.mjs`. O código da primeira linha do VERIFY-BEFORE muda: trocar nesta página.
 
-O que o XP exige dessas funções:
+O XP exige que a função responda pela pessoa perguntada, sem sessão (`auth.uid()` vazio), porque o fechamento roda pelo agendamento. Um "não" errado perde o bônus daquela semana de vez e o STATUS continua mostrando 0 falhas. Um erro aparece no STATUS e o crédito entra depois da correção. Também exige que ela não grave: a API abre transação só de leitura para extrato, selos, período e bônus.
 
-- responder pela pessoa perguntada, sem sessão (`auth.uid()` vazio), porque o fechamento roda pelo agendamento. Um "não" errado perde o bônus daquela semana de vez e o STATUS continua mostrando 0 falhas. Um erro aparece no STATUS e o crédito entra depois da correção;
-- concordar com `profiles.plan`, que extrato, selos, período e bônus da semana leem direto.
-
-`premium-gate-variantes.test.ts` prova que o contrato acusa 18 implementações ruins (cerca de 5 minutos).
+`premium-gate-variantes.test.ts` prova que o contrato acusa 20 implementações ruins (cerca de 7 minutos).
 
 ## Problemas que já existiam
 
@@ -241,4 +258,6 @@ O que o XP exige dessas funções:
 | Marcar hábito sem conexão | não corrigido: não existe fila; a marcação volta e aparece um aviso |
 | Abrir sem conexão demora cerca de 8 segundos | não corrigido: espera do login |
 | Buscar, convidar, aceitar e remover amigos e `utime_ranking` não conferem o Premium no banco | não corrigido: a tela bloqueia; `utime_ranking` mostra primeiro nome e pontos de todos a qualquer pessoa conectada |
+| `circle_state` e outras sete funções do Círculo não chamam a trava de Premium na produção | não corrigido: existia antes do XP e o texto delas não foi consultado; `circle_board`, `circle_trajectory` e `circle_rank_as_of` chamam |
+| Rascunho de contrato lê `profiles.plan` direto | não corrigido: um vitalício com perfil gratuito pode não conseguir salvar rascunho; assinar funciona |
 | Apagar uma pessoa pelo painel do Supabase falha com `closed day` | não corrigido: usar a exclusão dentro do aplicativo |
