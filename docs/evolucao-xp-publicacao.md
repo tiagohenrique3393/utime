@@ -24,7 +24,7 @@ Todos os nomes começam pela pasta `supabase/`. Tamanho em linhas e em caractere
 | 1 | `VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql` | 206 / 11.885 | `PODE SEGUIR`, `37 de 37` e `e4445fb786e6` |
 | 2 | `ANALYZE-PROD-evolucao-xp-READ-ONLY.sql` (só leitura) | 114 / 6.974 | totais, sem erro |
 | 3 | `BACKUP-PROD-copia-antes-do-xp.sql` | 53 / 2.620 | `COPIA PRONTA` |
-| 3B | Cópia externa cifrada (opção B, abaixo) | | `ENSAIO APROVADO` |
+| 3B | Cópia externa cifrada (opção B, abaixo) | | `ENSAIO APROVADO`, depois `ENCERRADO` e `CÓDIGO MORTO` |
 | 4 | `APPLY-PROD-evolucao-xp-PARTE-1-de-7.sql` | 206 / 11.296 | `PARTE 1 DE 7 OK` |
 | 5 | `...PARTE-2-de-7.sql` | 209 / 6.603 | `PARTE 2 DE 7 OK` |
 | 6 | `...PARTE-3-de-7.sql` | 230 / 9.245 | `PARTE 3 DE 7 OK` |
@@ -115,84 +115,102 @@ Nenhuma delas inclui os arquivos do Storage (fotos).
 
 | | A. Cópia interna (recomendada) | B. Cópia externa pelo agente |
 |---|---|---|
-| Como | passo 3, no tablet | `BACKUP-PROD-acesso-temporario-de-leitura.sql` e a senha nos Secrets |
+| Como | passo 3, no tablet | `BACKUP-PROD-acesso-temporario-de-leitura.sql` e dois segredos no Cursor |
 | Custo | nenhum | nenhum |
 | Tabelas do aplicativo | sim | sim |
 | Contas de login | não | sim |
 | Fotos | não | sim, as do bucket público `avatars` |
 | Perda do projeto inteiro | não cobre | cobre |
-| Risco | ocupa espaço no banco; dados pessoais num esquema fechado | até o encerramento, quem tiver a senha lê os dados do aplicativo, e-mails e senhas cifradas |
+| Risco | ocupa espaço no banco; dados pessoais num esquema fechado | até o encerramento, quem tiver o código lê os dados do aplicativo, e-mails e senhas cifradas |
 
-A opção B usa um papel temporário que não grava, não apaga e não aceita entradas novas depois de 24 horas. Nunca colocar nos Secrets a senha principal do banco de produção.
+A opção B **não cria usuário, papel nem senha no banco**. Ela cria uma única função, `utime_copia_externa`, que só responde a quem tiver um código sorteado, por 24 horas. O motivo: no Supabase, um usuário do banco com login pode desligar a própria trava de leitura, criar objetos grandes e trocar a própria senha. Esses direitos vêm do Postgres para todos e não podem ser negados só a um.
 
-### O que o acesso temporário pode fazer
+### O que o código permite
 
-| Pode | Não pode |
+| Quem tem o código pode | Não pode |
 |---|---|
-| ler as tabelas do aplicativo (`public`) | gravar, apagar ou mudar a estrutura, mesmo desligando a trava de leitura |
-| ler a lista de arquivos do Storage | criar agendamentos ou chamar funções que gravam |
-| ler e-mail, senha cifrada e identidade de cada conta, por visões no esquema `utime_saida` | ler sessões, tokens de sessão, o Vault ou as senhas do banco |
-| ler os agendamentos e contar as linhas que ficam fora da cópia | mudar a própria senha ou validade |
+| receber a cópia inteira, quantas vezes quiser, até o encerramento | gravar, apagar, criar, agendar ou mudar permissões: a função é fixa e a API a executa em transação só de leitura |
+| | escolher tabela, coluna ou comando |
+| | ler sessões, códigos de recuperação, Vault, comandos dos agendamentos ou a cópia interna |
+
+Limites que restam: o banco não conta quantas vezes o código foi usado; os registros internos do Supabase não foram inspecionados. Se uma cópia levasse mais de 10 segundos, o código poderia aparecer no log do banco, que só o dono do projeto lê (no teste levou menos de 1 segundo). Depois do encerramento o código não serve para nada.
 
 ### Opção B, passo a passo
 
-1. Owner: rodar `BACKUP-PROD-acesso-temporario-de-leitura.sql` no projeto oficial (`ACESSO CRIADO`).
-2. Owner: criar três segredos em **Cursor Dashboard → Cloud Agents → Secrets**, no repositório `utime`:
+1. Owner: rodar `BACKUP-PROD-acesso-temporario-de-leitura.sql` (223 linhas, 25.118 caracteres) no projeto oficial. Resultado: `ACESSO CRIADO` e mais dez linhas. É um pouco maior que o maior SQL já colado (21,7 mil); se a colagem vier cortada, dá erro e nada muda.
+2. Owner: criar dois segredos em <https://grok.com/dashboard/cloud-agents/secrets>, tipo **Runtime Secret**, para o repositório `utime`:
 
 | Nome | Valor |
 |---|---|
-| `UTIME_COPIA_ENDERECO` | **Connect → Session pooler** do projeto oficial, deixando `[YOUR-PASSWORD]` como está |
-| `UTIME_COPIA_SENHA_LEITURA` | a senha mostrada no passo 1 |
+| `UTIME_COPIA_SENHA_LEITURA` | o código da última linha do passo 1, com 64 letras e números |
 | `UTIME_COPIA_CIFRA` | uma frase inventada, 16 letras ou mais, guardada também fora do Cursor: sem ela a cópia não abre |
 
-3. Agente, só depois do SIM: conferir se os três nomes chegaram ao ambiente, sem mostrar valores. Se não chegaram, abrir uma conversa nova. Depois:
+   O código vai direto do Supabase para os segredos, **nunca para o chat**. As outras dez linhas podem ser enviadas ao agente. Não existe mais um terceiro segredo (`UTIME_COPIA_ENDERECO`), e a senha principal do banco nunca deve ser cadastrada.
+3. Owner: abrir uma **conversa nova**. Os segredos só entram quando um agente começa ([documentação](https://docs.grok.com/build/agents-window/cloud-agent/builds.md)).
+4. Agente, só depois do SIM:
 
 ```bash
 node scripts/evolucao-xp/copia-externa.mjs copiar --ref=svsxqpejzqejcvlshost --producao-autorizada --saida=/opt/cursor/artifacts
 node scripts/evolucao-xp/copia-externa.mjs ensaiar --arquivo=/opt/cursor/artifacts/<arquivo>.tar.gz.enc
 ```
 
-4. Owner: baixar o `.tar.gz.enc` e o `.sha256` para um lugar próprio. O ambiente do agente é temporário.
-5. Owner: rodar `DROP-PROD-acesso-temporario-de-leitura.sql`. Ele corta a leitura na hora, até de uma sessão aberta. Se responder `LEITURA CORTADA`, o pooler ainda guarda uma conexão: esperar 5 minutos e rodar de novo, até `ACESSO ENCERRADO`. No teste, a conexão foi solta em 2 minutos.
-6. Owner: rodar `VERIFY-PROD-acesso-temporario-encerrado-READ-ONLY.sql`. A primeira linha deve dizer `ENCERRADO`. Apagar os três segredos.
+5. Owner: baixar o `.tar.gz.enc` e o `.conferencia.txt` para um lugar próprio. O ambiente do agente é temporário.
+6. Owner: rodar `DROP-PROD-acesso-temporario-de-leitura.sql` (`ACESSO ENCERRADO`).
+7. Owner: rodar `VERIFY-PROD-acesso-temporario-encerrado-READ-ONLY.sql`. A primeira linha deve dizer `ENCERRADO`.
+8. Agente: `copia-externa.mjs provar-fim --ref=svsxqpejzqejcvlshost --producao-autorizada` (`CÓDIGO MORTO`). É um pedido comum à API: não passa pelo pooler e não causa bloqueio.
+9. Owner: apagar os dois segredos.
 
-A validade de 24 horas só impede entradas novas; ela não encerra uma sessão aberta. Por isso os passos 5 e 6 são obrigatórios.
+**Desistir em qualquer ponto:** passos 6, 7 e 9. O passo 6 apaga só a função e, se existirem, o papel e o esquema da versão antiga deste arquivo. Pode ser repetido. Se responder `LEITURA CORTADA` (só na versão antiga), esperar 5 minutos e rodar de novo.
 
-**Não testar a senha antiga, não apagar o papel por outro caminho e não derrubar a conexão dele à força.** O pooler pode insistir com a credencial recusada, e o Supabase bloqueia o pooler por 30 minutos ou mais ([documentação](https://supabase.com/kb/troubleshooting/supavisor-error-postgresexception-failed-to-connect-to-database-error-econnrefused-edc4e4), [relato](https://github.com/supabase/supavisor/issues/319)). Aconteceu no projeto de teste em 30/12, com a versão anterior do passo 5: o login e a API responderam, mas ferramentas que usam o pooler ficaram sem acesso. Se acontecer, parar as tentativas e esperar, ou retirar o bloqueio em **Project Settings → Database → Network Bans**.
+### O que a cópia leva
 
-### O que a cópia leva e como é conferida
+| Parte | Vai | Observação |
+|---|---|---|
+| Tabelas do aplicativo | todas as de `public`, pelo catálogo | as que o repositório não conhece aparecem pelo nome no passo 1 |
+| Estrutura | tabelas, chaves, índices, funções, gatilhos, políticas, permissões, contadores | se existir algo que a cópia não sabe recriar, o passo 1 para e diz o nome |
+| Contas | e-mail, identidades e senha cifrada | a senha cifrada é o que permite entrar com a mesma senha |
+| Fotos | arquivos dos espaços públicos e a lista de todos | registro sem arquivo é avisado; arquivo de espaço privado não vai e é avisado |
+| Agendamentos | nome, horário e situação | nunca o comando, que pode ter chave dentro |
 
-- Esquema `public` inteiro: estrutura, dados, políticas, funções e gatilhos.
-- Contas: usuários com a senha cifrada, identidades e fatores de segurança.
-- Storage: espaços, lista de arquivos, políticas e as fotos dos espaços públicos.
-- Lista de agendamentos, para recriar à mão.
+### O que não volta e o que fazer
 
-`copiar` compara o tamanho de cada foto com o registrado no Storage. Se faltar uma foto ou o tamanho for outro, nada é gravado e a mensagem diz qual. Arquivos de espaços privados não entram e aparecem como `ATENÇÃO`, com quantidade e tamanho. As tabelas do banco saem do mesmo instante, e o conteúdo só vai para o disco já cifrado (AES-256), nunca para o repositório.
+| Fica de fora | Como tratar |
+|---|---|
+| Sessões abertas | cada pessoa entra de novo |
+| Links de confirmação e de nova senha já enviados | pedir outro |
+| Verificação em duas etapas | o aplicativo não usa; o passo 1 mostra a quantidade. Se não for 0, avisar o agente |
+| Configuração do Auth: SMTP, modelos de e-mail, Turnstile, Google, endereços permitidos | **antes de publicar**, o owner guarda telas de Authentication, sem as chaves. As chaves ficam com cada serviço |
+| Chaves da API e do JWT | um projeto novo tem outras; trocar no Cloudflare e no código |
+| Segredos e Edge Functions | o código de `send-welcome-email` está no repositório; os segredos são cadastrados de novo |
+| Vault e gatilhos com chave (webhooks) | o passo 1 mostra os nomes; recriar à mão |
+| Comandos dos agendamentos | recriar pelos arquivos do repositório; um desconhecido aparece pelo nome no passo 1 |
+| Configuração do Cloudflare | não é tocada por esta cópia |
 
-`ensaiar` monta um Supabase descartável, sem internet e sem porta aberta, e só responde `ENSAIO APROVADO` se:
+Não ensaiado: recriar um projeto Supabase **hospedado** inteiro a partir do arquivo.
 
-1. cada tabela tiver as mesmas linhas e o mesmo conteúdo da origem;
-2. cada conta ativa com e-mail abrir sessão e vir só o próprio perfil e os próprios contratos;
-3. cada foto reabrir pelo Storage com o mesmo SHA-256, e ninguém conseguir listar a pasta de outra pessoa.
+### Como é conferida
 
-O item 2 usa um link emitido pelo próprio serviço de login do ensaio: não precisa da senha de ninguém e não envia e-mail. Para provar também uma senha original, definir `UTIME_ENSAIO_EMAIL` e `UTIME_ENSAIO_SENHA` com uma conta de teste.
+- As tabelas saem do mesmo instante. O programa refaz a contagem e o resumo de cada uma e compara com os do banco.
+- Cada foto é comparada com o tamanho e, quando o Storage informa, com o MD5 registrado.
+- O arquivo é cifrado (AES-256) e autenticado (HMAC-SHA-256 com outra chave da mesma frase). Trocar um byte é percebido, mesmo por quem refizer o SHA-256. O conteúdo aberto só existe na memória do agente.
+- `ensaiar` monta um Supabase descartável, sem internet, restaura como `postgres` e só responde `ENSAIO APROVADO` se dados e estrutura ficarem iguais, cada conta ativa com e-mail abrir sessão e vir só o que é dela, e cada foto reabrir igual pelo Storage. Não precisa da senha de ninguém e não envia e-mail.
 
-Ficam de fora: sessões abertas (cada pessoa entra de novo depois de uma restauração), registros de auditoria do login, configurações do Auth, chaves da API e segredos do projeto.
+Provado no projeto de teste, com pessoas fictícias, por `copia-externa-rest.mjs` (46 provas): 43 tabelas e 3.283 linhas iguais, 11 de 11 contas, uma senha original aceita e a errada recusada, 2 fotos iguais, um registro sem arquivo avisado, nenhuma mudança em dados, funções, papéis, permissões e agendamentos depois do encerramento. `copia-externa.test.ts` repete a ida e volta num banco local com casos difíceis.
 
 ### Abrir a cópia sem o Cursor
 
-Precisa de um computador com `openssl` e `tar`: Linux, macOS ou Git Bash no Windows. No macOS, trocar `sha256sum` por `shasum -a 256`. Testado em Linux com OpenSSL 3. No tablet dá para guardar o arquivo, não para abrir.
+Precisa de um computador com `openssl` 3 e `tar`. No tablet dá para guardar o arquivo, não para abrir. O `openssl` pede a frase e não a mostra.
 
 ```bash
-sha256sum -c <arquivo>.tar.gz.enc.sha256
+# 1. Autenticidade: o resultado deve ser igual ao hmac-sha256 do .conferencia.txt
+openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -S <sal-do-hmac> -P
+openssl dgst -sha256 -mac HMAC -macopt hexkey:<key mostrada acima> <arquivo>.tar.gz.enc
+# 2. Abrir
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in <arquivo>.tar.gz.enc -out copia.tar.gz
 mkdir copia && tar -xzf copia.tar.gz -C copia
-cd copia && sha256sum -c CONFERENCIA.txt
 ```
 
-O `openssl` pede a frase e não a mostra. As fotos ficam em `fotos/`, as contas em `supabase/` e o banco em `banco.dump` (formato do `pg_restore` 17). O conteúdo aberto tem dados pessoais: apagar depois de conferir.
-
-Ensaiado com o projeto de teste em 30/12/2026: 44 tabelas e 3.352 linhas iguais; 11 de 11 contas abriram sessão; três contas entraram com a senha original e tiveram a errada recusada; três fotos (PNG, WebP e JPEG) voltaram com o mesmo SHA-256. Arquivo alterado e frase errada foram recusados. Não ensaiado: recriar um projeto Supabase hospedado inteiro a partir do arquivo.
+`restaurar.sql` refaz tudo num projeto novo e vazio, com `psql --single-transaction -f restaurar.sql`; as fotos ficam em `fotos/` e são enviadas depois. O conteúdo aberto tem dados pessoais: apagar depois de usar.
 
 Depois de 7 dias estáveis, apagar a cópia A com `DROP-PROD-copia-antes-do-xp.sql` (`COPIA APAGADA`). Ela guarda dados até de quem excluir a conta nesse período.
 
