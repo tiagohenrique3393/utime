@@ -34,3 +34,5 @@ delete-account
 legal-consent
 APPLY-PROD-challenge-sign-parametros-EDITOR
 APPLY-PROD-protect-profile-plan-definer-EDITOR
+PREPARE-PROD-circle-close-elapsed-auth-DRAFT
+premium-funcoes-producao

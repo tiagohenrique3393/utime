@@ -26,7 +26,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const supabase = resolve(here, '../../supabase');
+/** Tudo o que decide quem é Premium: as duas funções que o XP chama e o que elas usam. */
 export const GATES = ['challenge_is_premium', 'utime_require_premium'];
+const LISTA = 'utime_lifetime_emails';
+export const CADEIA = [...GATES, 'utime_ensure_lifetime_plan', 'utime_user_is_lifetime', 'utime_lifetime_user_ids', LISTA,
+  'utime_user_has_lifetime', 'utime_user_has_lifetime_email', 'utime_my_plan', 'protect_profile_plan'];
 export const PACOTE = ['VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql', 'APPLY-PROD-evolucao-xp.sql'];
 const DIAGNOSE = 'DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql';
 const ESPELHO = 'premium-funcoes-producao';
@@ -52,16 +56,23 @@ export function planoDo(sql) {
   return plano;
 }
 
-/** Acrescenta códigos à lista aceita do bloco de conferência. */
+/** Troca o código aceito de cada função no bloco de conferência: só a versão analisada passa. */
 export function aceitar(texto, codigos) {
   let novo = texto;
   for (const [nome, valor] of Object.entries(codigos)) {
-    const linha = new RegExp(`(\\["public\\.${nome}\\([a-z]*\\)", "[a-z]+", "definer", ")([0-9a-f ]+)(")`);
+    const linha = new RegExp(`(\\["public\\.${nome}\\([a-z]*\\)", "[a-z\\[\\]]+", "[a-z]*", ")([0-9a-f ]+)(")`);
     if (!linha.test(novo)) throw new Error(`Linha de ${nome} não encontrada no bloco de conferência.`);
-    novo = novo.replace(linha, (tudo, antes, aceitos, fim) => (aceitos.split(' ').includes(valor) ? tudo : `${antes}${aceitos} ${valor}${fim}`));
+    novo = novo.replace(linha, `$1${valor}$3`);
   }
   return novo;
 }
+
+/**
+ * O projeto de teste guarda um endereço fictício no lugar dos reais (build-staging-sql.sh), e isso muda o código da
+ * lista de vitalícios. A troca vale só na memória do teste e só para esse texto; os arquivos do owner não mudam.
+ */
+export const paraProjetoDeTeste = (sql) =>
+  sql.includes(`["public.${LISTA}()"`) ? aceitar(sql, { [LISTA]: codigo("SELECT ARRAY['premium.teste@example.test','premium.teste@example.test']::text[];") }) : sql;
 
 function csv(texto) {
   const linhas = [];
@@ -147,22 +158,46 @@ export function montar(linhas) {
     const [, esperado, , devolve, argumentos, linguagem, volatilidade, seguranca, dono, configuracao, executam, acl] = campos;
     const nome = objeto.replace(/^public\./, '').replace(/\(.*$/, '');
     let texto = linhas.filter((item) => item.objeto === objeto && item.tipo === 'TEXTO').map((item) => item.conteudo).join('\n');
-    if (!texto) {
+    let listaDerivada = false;
+    if (nome === LISTA) {
+      // O diagnóstico mascara os endereços dos vitalícios. A lista só passa se o código da produção fechar com
+      // os endereços que o repositório já tem, na mesma ordem; nenhum endereço vai para o arquivo nem para a tela.
+      const enderecos = [...(doRepositorio.find((item) => item.nome === LISTA && item.texto.includes('@'))?.texto ?? '').matchAll(/'([^'\s]+@[^'\s]+)'/g)].map((item) => item[1]);
+      let posicao = 0;
+      const preenchido = (texto || `SELECT ARRAY[${enderecos.map(() => "'<e-mail>'").join(',')}]::text[];`).replace(/<e-mail>/g, () => enderecos[posicao++] ?? '<e-mail>');
+      listaDerivada = enderecos.length > 0 && posicao === enderecos.length && codigo(preenchido) === esperado;
+      if (listaDerivada) avisos.push(`${objeto}: endereços mascarados. O código ${esperado} fecha com os ${enderecos.length} endereços que o repositório já tem, na mesma ordem; o arquivo reaproveita a lista do banco, sem escrevê-los.`);
+    }
+    if (!texto && !listaDerivada) {
       texto = doRepositorio.find((item) => item.nome === nome && item.codigo === esperado)?.texto;
       if (!texto) throw new Error(`${objeto}: o diagnóstico não trouxe o texto e o repositório não tem o código ${esperado}.`);
     }
-    const achado = codigo(texto);
-    if (achado !== esperado) {
-      const motivo = /<(e-mail|uuid|valor oculto)>/.test(texto) ? 'há valor mascarado; troque por um valor fictício com --mascarado e registre a diferença' : 'texto incompleto ou alterado na cópia';
-      if (!/<(e-mail|uuid|valor oculto)>/.test(texto) || !process.argv.includes('--mascarado')) throw new Error(`${objeto}: código ${achado}, esperado ${esperado}: ${motivo}.`);
-      avisos.push(`${objeto}: valores mascarados trocados por fictícios. O código deste arquivo NÃO é o da produção (${esperado}).`);
-      texto = texto.replaceAll('<e-mail>', 'pessoa.mascarada@example.test').replaceAll('<uuid>', '00000000-0000-4000-8000-000000000000').replaceAll('<valor oculto>', 'valor-oculto');
+    if (!listaDerivada && codigo(texto) !== esperado) {
+      throw new Error(`${objeto}: código ${codigo(texto)}, esperado ${esperado}: ${/<(e-mail|uuid|valor oculto)>/.test(texto) ? 'há valor mascarado que o repositório não consegue provar' : 'texto incompleto ou alterado na cópia'}.`);
     }
-    if (GATES.includes(nome)) codigos[nome] = esperado;
+    if (CADEIA.includes(nome)) codigos[nome] = esperado;
     if (dono !== 'postgres') avisos.push(`${objeto}: o dono é ${dono}, não postgres.`);
     if (/PUBLIC executa|[{,]=X/.test(acl)) avisos.push(`${objeto}: aberta a PUBLIC.`);
     const quem = executam === 'nenhum papel do aplicativo' ? [] : executam.split(', ');
     const assinatura = objeto.includes('.') ? objeto : `public.${objeto}`;
+    const permissoes = [
+      `alter function ${assinatura} owner to ${dono};`,
+      `revoke all on function ${assinatura} from public, anon, authenticated, service_role;`,
+      ...(/PUBLIC executa|[{,]=X/.test(acl) ? [`grant execute on function ${assinatura} to public;`] : quem.length ? [`grant execute on function ${assinatura} to ${quem.join(', ')};`] : []),
+    ];
+    if (listaDerivada) {
+      partes.push([
+        '-- Endereços não aparecem aqui: a lista que o banco já tem é regravada com o texto da produção.',
+        'do $lista$',
+        'begin',
+        `  execute format('create or replace function ${assinatura.replace(/\(.*$/, '')}() returns ${devolve} language ${linguagem} ${volatilidade} ${seguranca.toLowerCase()} set search_path = '''' as %L',`,
+        `    'SELECT ARRAY[' || (select string_agg(quote_literal(item.endereco), ',' order by item.ordem) from unnest(${assinatura}) with ordinality item(endereco, ordem)) || ']::text[];');`,
+        'end;',
+        '$lista$;',
+        ...permissoes,
+      ].join('\n'));
+      continue;
+    }
     const marca = texto.includes('$utime$') ? '$utime_def$' : '$utime$';
     partes.push([
       `create or replace function ${assinatura.replace(/\(.*$/, '')}(${argumentos === 'nenhum' ? '' : argumentos})`,
@@ -174,9 +209,7 @@ export function montar(linhas) {
       `as ${marca}`,
       texto,
       `${marca};`,
-      `alter function ${assinatura} owner to ${dono};`,
-      `revoke all on function ${assinatura} from public, anon, authenticated, service_role;`,
-      ...(/PUBLIC executa|[{,]=X/.test(acl) ? [`grant execute on function ${assinatura} to public;`] : quem.length ? [`grant execute on function ${assinatura} to ${quem.join(', ')};`] : []),
+      ...permissoes,
     ].join('\n'));
   }
   const sql = `-- UTime: funções de Premium como estão no banco oficial, montadas por scripts/evolucao-xp/premium-defs.mjs.\n-- Uso: XP_PREMIUM_DEFS=<este arquivo> no teste scripts/evolucao-xp/premium-gate.test.ts.\nset check_function_bodies = off;\n\n${partes.join('\n\n')}\n\nreset check_function_bodies;\n`;
@@ -196,7 +229,9 @@ export function planoDeAceite(sql, linhas) {
   for (const nome of PACOTE) arquivos.set(resolve(supabase, nome), aceitar(readFileSync(resolve(supabase, nome), 'utf8'), codigos));
   let diagnose = readFileSync(resolve(supabase, DIAGNOSE), 'utf8');
   for (const [nome, valor] of Object.entries(codigos)) {
-    diagnose = diagnose.replace(new RegExp(`(\\('${nome}', ')([0-9a-f ]+)(')`), (tudo, antes, aceitos, fim) => (aceitos.split(' ').includes(valor) ? tudo : `${antes}${aceitos} ${valor}${fim}`));
+    const linha = new RegExp(`(\\('${nome}', ')([0-9a-f ]+)(')`);
+    if (!linha.test(diagnose)) throw new Error(`Linha de ${nome} não encontrada no diagnóstico.`);
+    diagnose = diagnose.replace(linha, `$1${valor}$3`);
   }
   arquivos.set(resolve(supabase, DIAGNOSE), diagnose);
   arquivos.set(resolve(supabase, `${ESPELHO}.sql`), sql);

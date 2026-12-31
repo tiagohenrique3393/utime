@@ -44,8 +44,16 @@ with spec as (
       ["public.circle_today()", "date", "", "030ea3573ad7"],
       ["public.circle_period_start(text,date)", "date", "", ""],
       ["public.circle_day_points(integer,integer,integer)", "numeric", "", ""],
-      ["public.challenge_is_premium(uuid)", "boolean", "definer", "61b49c9c0847 7d355001e848"],
-      ["public.utime_require_premium()", "void", "definer", "9d2f2e8da02a"],
+      ["public.challenge_is_premium(uuid)", "boolean", "definer", "f8c2fce1924b"],
+      ["public.utime_require_premium()", "void", "definer", "b6b9a7acd6f0"],
+      ["public.utime_ensure_lifetime_plan(uuid)", "text", "definer", "76b37bf2135b"],
+      ["public.utime_user_is_lifetime(uuid)", "boolean", "definer", "44835c1ef45b"],
+      ["public.utime_lifetime_user_ids()", "uuid[]", "definer", "405de73475ce"],
+      ["public.utime_lifetime_emails()", "text[]", "", "dba08f224a01"],
+      ["public.utime_user_has_lifetime(uuid)", "boolean", "definer", "0760d97867ee"],
+      ["public.utime_user_has_lifetime_email(uuid)", "boolean", "definer", "47cd774a98a6"],
+      ["public.utime_my_plan()", "text", "definer", "8ae6b0268bef"],
+      ["public.protect_profile_plan()", "trigger", "definer", "af0b43881caa"],
       ["public.settle_challenge_contracts(timestamptz)", "void", "definer", "7d6bdff1a05c"],
       ["public.circle_close_elapsed()", "void", "definer", "e90bee4b1e69 82637171c630 6f7bcdd309e2"],
       ["public.utime_reject_closed_day()", "trigger", "", "88f81abe9dff"],
@@ -136,6 +144,15 @@ checked as (
       select 1 from pg_trigger t
       where t.tgrelid = to_regclass('public.habit_day_logs') and t.tgfoid = to_regprocedure('public.utime_reject_closed_day()')
         and not t.tgisinternal and t.tgenabled in ('O', 'A') and (t.tgtype & 31) = 31 and t.tgqual is null and t.tgattr::text = ''
+    ) then 'ausente, desligado ou incompleto' end,
+    ''
+  union all
+  select 4, 'gatilho que protege o plano em profiles',
+    case when not exists (
+      select 1 from pg_trigger t
+      where t.tgrelid = to_regclass('public.profiles') and t.tgfoid = to_regprocedure('public.protect_profile_plan()')
+        and not t.tgisinternal and t.tgenabled in ('O', 'A') and (t.tgtype & 23) = 23 and t.tgqual is null
+        and (t.tgattr::text = '' or (select a.attnum from pg_attribute a where a.attrelid = t.tgrelid and a.attname = 'plan') = any (t.tgattr::int2[]))
     ) then 'ausente, desligado ou incompleto' end,
     ''
   union all

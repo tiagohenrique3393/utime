@@ -41,7 +41,7 @@ const catalog = () => q(`
 test('VERIFY-BEFORE e APPLY usam a mesma conferência e a base do repositório passa', () => {
   assert.equal(block(VERIFY), block(APPLY));
   const lines = verify();
-  assert.deepEqual(lines[0].slice(1, 4), ['RESULTADO GERAL', 'PODE SEGUIR', '28 de 28 conferências OK']);
+  assert.deepEqual(lines[0].slice(1, 4), ['RESULTADO GERAL', 'PODE SEGUIR', '37 de 37 conferências OK']);
   assert.equal(lines.filter((line) => line[2] === 'FALHA').length, 0);
   assert.equal(verify()[0][4], lines[0][4], 'código estável');
 });
@@ -126,6 +126,12 @@ const incompatible: [string, string | (() => string), RegExp][] = [
   ['exclusão de conta alterada', changed('public.delete_own_account(text,text,text)', "'utime.allow_account_purge', '1'", "'utime.allow_account_purge', '0'"), /delete_own_account.*não reconhecido/],
   ['outra regra de Premium', changed('public.challenge_is_premium(uuid)', /\bbegin\b/i, 'begin if uid is null then return true; end if;'), /challenge_is_premium.*não reconhecido/],
   ['outra trava do círculo', changed('public.utime_require_premium()', /\bbegin\b/i, 'begin if auth.uid() is null then return; end if;'), /utime_require_premium.*não reconhecido/],
+  ['regra do vitalício alterada', changed('public.utime_ensure_lifetime_plan(uuid)', 'utime_user_is_lifetime(target)', 'utime_user_is_lifetime(target) or true'), /utime_ensure_lifetime_plan.*não reconhecido/],
+  ['lista de vitalícios com mais um endereço', changed('public.utime_lifetime_emails()', 'ARRAY[', "ARRAY['intruso@example.test',"), /utime_lifetime_emails.*não reconhecido/],
+  ['vitalício reconhecido por outro dado', changed('public.utime_lifetime_user_ids()', 'users.email)', "users.raw_user_meta_data->>'email')"), /utime_lifetime_user_ids.*não reconhecido/],
+  ['proteção do plano alterada', changed('public.protect_profile_plan()', 'new.plan := old.plan;', ''), /protect_profile_plan.*não reconhecido/],
+  ['gatilho do plano desligado', 'alter table public.profiles disable trigger profiles_protect_plan', /protege o plano/],
+  ['gatilho do plano só ao criar', 'drop trigger profiles_protect_plan on public.profiles; create trigger profiles_protect_plan before insert on public.profiles for each row execute function public.protect_profile_plan()', /protege o plano/],
   ['função sem SECURITY DEFINER', 'alter function public.challenge_is_premium(uuid) security invoker', /challenge_is_premium.*SECURITY DEFINER/],
   ['função sem search_path', 'alter function public.settle_challenge_contracts(timestamptz) reset search_path', /settle_challenge_contracts.*search_path/],
   ['semana começa no domingo', changed('public.circle_period_start(text,date)', '+ 6) % 7', '+ 0) % 7'), /semana começa na segunda/],

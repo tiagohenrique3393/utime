@@ -1,8 +1,8 @@
 -- UTime: DIAGNÓSTICO das funções de Premium do banco oficial (SOMENTE LEITURA).
 -- Cole o arquivo inteiro no SQL Editor, execute e envie TODAS as linhas do resultado.
 --
--- Por que existe: o VERIFY-BEFORE encontrou texto diferente do repositório em
--- challenge_is_premium(uuid) e utime_require_premium(). Aqui aparece o texto real, para comparar.
+-- Use só se o VERIFY-BEFORE acusar texto não reconhecido numa função de Premium.
+-- Aqui aparece o texto real, para comparar com a versão já analisada.
 --
 -- O que mostra: texto, dono, permissões e dependências dessas funções; colunas, políticas e
 -- gatilhos das tabelas que elas usam. Nenhuma linha de tabela de usuários é lida.
@@ -16,15 +16,16 @@ begin transaction read only;
 with recursive known(name, codes) as (
   -- Versões guardadas no repositório. O texto das dependências só aparece quando difere delas.
   values
-    ('challenge_is_premium', '7d355001e848 61b49c9c0847'),
-    ('utime_require_premium', '9d2f2e8da02a'),
-    ('utime_lifetime_emails', '48244b27d54d'),
-    ('utime_user_has_lifetime_email', '0098dbc46373'),
-    ('utime_ensure_lifetime_plan', 'ce4831fe3fc4'),
+    ('challenge_is_premium', 'f8c2fce1924b'),
+    ('utime_require_premium', 'b6b9a7acd6f0'),
+    ('utime_lifetime_emails', 'dba08f224a01'),
+    ('utime_user_has_lifetime_email', '47cd774a98a6'),
+    ('utime_user_is_lifetime', '44835c1ef45b'),
+    ('utime_ensure_lifetime_plan', '76b37bf2135b'),
     ('utime_lifetime_user_ids', '405de73475ce'),
     ('utime_user_has_lifetime', '0760d97867ee'),
-    ('protect_profile_plan', 'af0b43881caa 598322e05f54 2fe9c9d50a66'),
-    ('utime_my_plan', '9b679f06281d')
+    ('protect_profile_plan', 'af0b43881caa'),
+    ('utime_my_plan', '8ae6b0268bef')
 ),
 functions as (
   select p.oid, n.nspname, p.proname, p.oid::regprocedure::text as signature, p.prosrc, p.proowner, p.prolang,
