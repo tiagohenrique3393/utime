@@ -151,7 +151,7 @@ export function cenarios({ acesso, q, json, lit, http, arquivoSql, lerSql, esper
 
     async conferencia() {
       const antes = arquivoSql('VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql');
-      linhasOk(antes, 28);
+      linhasOk(antes, 37);
       dizer(`  código de comparação: ${/\b[0-9a-f]{12}\b/.exec(antes.split('\n')[0])?.[0] ?? 'não encontrado'}`);
       conferirQue('ANALYZE roda sem erro', arquivoSql('ANALYZE-PROD-evolucao-xp-READ-ONLY.sql').length > 0);
     },

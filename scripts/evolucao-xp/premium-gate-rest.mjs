@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
  * O contrato das funções de Premium pela API do projeto de TESTE, com sessões de verdade.
- * Nunca roda na produção (ver staging-acesso.mjs). Cria três pessoas fictícias e apaga só elas.
+ * Nunca roda na produção (ver staging-acesso.mjs). Cria cinco pessoas fictícias e apaga só elas.
  *
  *   node scripts/evolucao-xp/premium-gate-rest.mjs [--local]
  */
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 
-import { chamadas, compromissos, resultado } from './premium-gate-chamadas.mjs';
+import { chamadas, compromissos, resultado, somar } from './premium-gate-chamadas.mjs';
 import { lerAcesso, ocultar } from './staging-acesso.mjs';
 
 let acesso;
@@ -52,7 +52,7 @@ function prova(nome, certo, detalhe = '') {
 
 const marca = `xp-gate-${randomUUID().slice(0, 8)}`;
 const apagar = () => q(`begin; select set_config('utime.allow_account_purge', '1', true); delete from auth.users where email like '${marca}-%@example.test'; commit;`);
-function pessoa(apelido, plano) {
+function pessoa(apelido, plano, enderecoDaIdentidade = '') {
   const id = randomUUID();
   const email = `${marca}-${apelido}@example.test`;
   q(`begin;
@@ -61,8 +61,8 @@ function pessoa(apelido, plano) {
     values ('00000000-0000-0000-0000-000000000000', '${id}', 'authenticated', 'authenticated', '${email}',
       extensions.crypt('${acesso.senhaDasPessoas.replaceAll("'", "''")}', extensions.gen_salt('bf')), now(), '{"provider":"email","providers":["email"]}', '{}', now() - interval '3 days', now(), '', '', '', '');
     insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-    values ('${id}', '${id}', jsonb_build_object('sub', '${id}', 'email', '${email}', 'email_verified', true), 'email', now(), now(), now());
-    insert into public.profiles (user_id, first_name, plan) values ('${id}', 'Pessoa Teste', '${plano}') on conflict (user_id) do update set plan = excluded.plan, first_name = excluded.first_name;
+    values ('${id}', '${id}', jsonb_build_object('sub', '${id}', 'email', ${enderecoDaIdentidade || `'${email}'`}, 'email_verified', true), 'email', now(), now(), now());
+    ${plano ? `insert into public.profiles (user_id, first_name, plan) values ('${id}', 'Pessoa Teste', '${plano}') on conflict (user_id) do update set plan = excluded.plan, first_name = excluded.first_name;` : ''}
     commit;`);
   return { id, email };
 }
@@ -124,6 +124,58 @@ try {
   await http(`/rest/v1/profiles?user_id=eq.${outro.id}`, { metodo: 'PATCH', token: fichas.gratuito, corpo: { plan: 'free', first_name: 'Invasor' } });
   prova('perfil de outra pessoa intacto', q(`select first_name || plan from public.profiles where user_id = '${outro.id}'`) === 'Pessoa Testepremium');
 
+  // Vitalício com profiles.plan = 'free': reconhecido pela identidade da conta, precisa receber tudo o que um Premium recebe.
+  const vitalicio = pessoa('vitalicio', 'free', '(public.utime_lifetime_emails())[1]');
+  fichas.vitalicio = await entrar(vitalicio);
+  const planoGuardado = () => q(`select plan from public.profiles where user_id = '${vitalicio.id}'`);
+  prova('vitalício começa com o perfil gratuito', planoGuardado() === 'free', planoGuardado());
+  prova('vitalício: o aplicativo recebe Premium', (await rpc(fichas.vitalicio, 'utime_my_plan')).dados === 'premium');
+  let contratoVitalicio;
+  for (const item of lista()) {
+    if (item[1].contract_id) item[1].contract_id = contratoVitalicio ?? item[1].contract_id;
+    const resposta = await rpc(fichas.vitalicio, item[0], item[1]);
+    if (item[0] === 'challenge_sign') contratoVitalicio = resposta.dados;
+    const { aceita, detalhe } = resultado(resposta, item);
+    prova(`vitalício aceito: ${item[0]}`, aceita, detalhe);
+  }
+  const periodo = (await rpc(fichas.vitalicio, 'evolution_period', { p_start: semana, p_end: somar(semana, 6) })).dados;
+  prova('vitalício: período completo', periodo.complete === true, periodo);
+  prova('vitalício: consultar não gravou o plano', planoGuardado() === 'free', planoGuardado());
+
+  if (!(await http('/auth/v1/settings', { metodo: 'GET' })).dados.mailer_autoconfirm) {
+    q(`update auth.users set email_confirmed_at = null where id = '${vitalicio.id}'`);
+    const semConfirmar = await http('/auth/v1/token?grant_type=password', { corpo: { email: vitalicio.email, password: acesso.senhaDasPessoas } });
+    prova(`conta com endereço não confirmado não abre sessão (${semConfirmar.status})`, !semConfirmar.ok && /confirm/i.test(semConfirmar.erro), semConfirmar.erro);
+  }
+  const trocar = await http('/auth/v1/user', { metodo: 'PUT', token: fichas.gratuito, corpo: { email: q('select (public.utime_lifetime_emails())[1]') } });
+  prova(`trocar o endereço para o de um vitalício (${trocar.status})`, !trocar.ok && await bloqueado(), trocar.status);
+
+  // O que o aplicativo grava no perfil, depois de retiradas as permissões sem uso.
+  prova('a API não esvazia tabela', !(await http('/rest/v1/profiles', { metodo: 'TRUNCATE', token: fichas.gratuito })).ok);
+  prova('perfil: cliente só com ler, criar, editar e apagar', q(`select string_agg(r.rolname || ' ' || a.privilege_type, ', ' order by a.privilege_type) from pg_class c cross join lateral aclexplode(c.relacl) a join pg_roles r on r.oid = a.grantee
+    where c.oid = 'public.profiles'::regclass and r.rolname in ('anon', 'authenticated')`) === 'authenticated DELETE, authenticated INSERT, authenticated SELECT, authenticated UPDATE');
+  // O Auth recusa domínios fictícios no cadastro por HTTP: a conta entra como o serviço de login a grava, e o gatilho cria o perfil.
+  const { id: idNovo, email: novo } = pessoa('cadastro', '');
+  prova('cadastro cria perfil gratuito', q(`select plan from public.profiles where user_id = '${idNovo}'`) === 'free');
+  {
+    const ficha = await entrar({ email: novo });
+    const dele = `/rest/v1/profiles?user_id=eq.${idNovo}`;
+    const gravar = async (nome, corpo) => { const r = await http(dele, { metodo: 'PATCH', token: ficha, corpo }); prova(`perfil: ${nome} (${r.status})`, r.ok, r.erro); };
+    await gravar('boas-vindas', { first_name: 'Ana', journey: 'metime', goals: ['corpo'], onboarding_completed: true });
+    await gravar('termos', { terms_version: '1', privacy_version: '1', terms_accepted_at: new Date().toISOString(), privacy_acknowledged_at: new Date().toISOString() });
+    await gravar('foto', { avatar_path: `${idNovo}/${randomUUID()}.webp` });
+    await gravar('remover foto', { avatar_path: null });
+    for (const [nome, corpo] of [['profile_set_bio', { bio: 'Minha bio' }], ['profile_set_handle', { handle: `p${idNovo.slice(0, 8)}` }]]) {
+      const argumento = q(`select proargnames[1] from pg_proc where pronamespace = 'public'::regnamespace and proname = '${nome}'`);
+      const r = await rpc(ficha, nome, { [argumento]: Object.values(corpo)[0] });
+      prova(`perfil: ${nome}`, r.ok, r.erro);
+    }
+    prova('perfil: tudo gravado', q(`select first_name, terms_version, bio, public_handle, plan from public.profiles where user_id = '${idNovo}'`) === `Ana|1|Minha bio|p${idNovo.slice(0, 8)}|free`);
+    const nomes = JSON.parse(q("select json_agg(n order by o) from pg_proc p, unnest(p.proargnames) with ordinality t(n, o) where p.pronamespace = 'public'::regnamespace and p.proname = 'delete_own_account'"));
+    const saiu = await rpc(ficha, 'delete_own_account', { [nomes[0]]: 'prefer_not', [nomes[1]]: null, [nomes[2]]: '1' });
+    prova(`excluir a própria conta (${saiu.status})`, saiu.ok && q(`select (select count(*) from auth.users where id = '${idNovo}') + (select count(*) from public.profiles where user_id = '${idNovo}')`) === '0', saiu.erro);
+  }
+
   const { dados: alheio } = await rpc(fichas.outro, 'challenge_sign', { client_key: randomUUID(), duration_days: 7, commitments: compromissos, signature_mode: 'typed', signature_text: 'Assinatura Secreta', signature_strokes: null, accepted: true });
   prova('contrato de outra pessoa não abre', /não encontrado/.test((await rpc(fichas.pago, 'challenge_contract', { contract_id: alheio })).erro ?? ''));
   for (const tabela of ['profiles', 'habit_day_logs', 'challenge_contracts', 'circle_results', 'user_experience', 'experience_events', 'user_contract_seals']) {
@@ -138,6 +190,11 @@ try {
     plano(gratuito.id, 'free');
     prova(`voltou ao gratuito, vale na hora com a mesma sessão (${vez})`, await bloqueado() && (await rpc(fichas.gratuito, 'utime_my_plan')).dados === 'free');
   }
+
+  q(`begin; set local role service_role; update public.profiles set plan = 'premium' where user_id = '${gratuito.id}'; commit;`);
+  prova('o servidor (service_role) concede o plano', await aberto());
+  q(`begin; set local role service_role; update public.profiles set plan = 'free' where user_id = '${gratuito.id}'; commit;`);
+  prova('o servidor (service_role) encerra o plano', await bloqueado());
 
   // O agendamento não tem sessão. A transação termina em ROLLBACK: nenhuma semana é gravada.
   const [semSessao, creditos] = q(`begin;

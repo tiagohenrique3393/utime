@@ -4,6 +4,7 @@
 //   node scripts/evolucao-xp/staging.mjs conferir     só confere o acesso; não grava nada
 //   node scripts/evolucao-xp/staging.mjs rodar        faz as etapas que faltam e para na primeira falha
 //   node scripts/evolucao-xp/staging.mjs rodar --refazer=regras,cron
+//   node scripts/evolucao-xp/staging.mjs atualizar    repete as funções de Premium da produção e o pacote, sem mexer em pessoas
 //   node scripts/evolucao-xp/staging.mjs situacao     mostra as etapas concluídas
 //
 // --local aceita apenas 127.0.0.1 (ensaio com o Supabase oficial em Docker).
@@ -14,6 +15,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { lerAcesso, ocultar, Recusado } from './staging-acesso.mjs';
+import { paraProjetoDeTeste } from './premium-defs.mjs';
 import { cenarios } from './staging-cenarios.mjs';
 
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -51,7 +53,7 @@ function psql(entrada, { arquivo = false } = {}) {
 const q = (sql) => psql(sql);
 const json = (sql) => JSON.parse(q(sql) || 'null');
 const lit = (valor) => (valor == null ? 'null' : `'${String(valor).replaceAll("'", "''")}'`);
-const arquivoSql = (nome) => psql(join(raiz, 'supabase', nome), { arquivo: true });
+const arquivoSql = (nome) => psql(paraProjetoDeTeste(readFileSync(join(raiz, 'supabase', nome), 'utf8')));
 const esperar = (ms) => new Promise((pronto) => setTimeout(pronto, ms));
 
 async function http(caminho, { metodo = 'GET', corpo, token, cabecalhos = {}, bruto } = {}) {
@@ -180,6 +182,17 @@ async function rodar() {
   return 0;
 }
 
+/** Deixa o projeto de teste igual ao PR: funções de Premium da produção, conferência, pacote e conferência final. */
+async function atualizar() {
+  await conferir();
+  if (!marca()) throw new Recusado('O projeto ainda não tem a nossa marca de teste. Rode antes: rodar.');
+  arquivoSql('PREPARE-PROD-circle-close-elapsed-auth-DRAFT.sql');
+  arquivoSql('premium-funcoes-producao.sql');
+  dizer(`VERIFY-BEFORE: ${arquivoSql('VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql').split('\n').filter((linha, i) => i === 0 || linha.includes('|FALHA|')).join(' ; ')}`);
+  for (let parte = 1; parte <= 7; parte += 1) dizer(arquivoSql(`APPLY-PROD-evolucao-xp-PARTE-${parte}-de-7.sql`).split('\n').at(-1));
+  dizer(`VERIFY-AFTER: ${arquivoSql('VERIFY-AFTER-PROD-evolucao-xp-READ-ONLY.sql').split('\n').join(' ; ')}`);
+}
+
 let codigo = 0;
 try {
   if (comando === 'conferir') await conferir();
@@ -187,7 +200,8 @@ try {
     await conferir();
     if (marca()) dizer(q("select coalesce(string_agg(to_char(terminada_em at time zone 'America/Sao_Paulo', 'DD/MM HH24:MI') || '  ' || nome || ': ' || resultado, E'\\n' order by terminada_em), 'nenhuma etapa concluída') from utime_teste.etapas"));
   } else if (comando === 'rodar') codigo = await rodar();
-  else throw new Error('Use: conferir, rodar ou situacao.');
+  else if (comando === 'atualizar') await atualizar();
+  else throw new Error('Use: conferir, rodar, atualizar ou situacao.');
 } catch (erro) {
   codigo = erro instanceof Recusado ? 2 : 1;
   dizer(`${erro instanceof Recusado ? 'RECUSADO' : 'ERRO'}. ${erro.message}${erro.cause?.code ? ` (${erro.cause.code})` : ''}`);

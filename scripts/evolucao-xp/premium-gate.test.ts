@@ -35,13 +35,24 @@ let plans: Record<string, string> = {};
 const codes: Record<string, string> = {};
 let conference: string[][] = [];
 let structureBefore = '';
+let rightsBefore = '';
+let shown: any[] = [];
+
+/** O que visitante e pessoa conectada podem fazer com a tabela de perfis. */
+const rights = () => q(`select coalesce(string_agg(coalesce(r.rolname, 'PUBLIC') || ' ' || a.privilege_type, ', ' order by r.rolname, a.privilege_type), '')
+  from pg_class c cross join lateral aclexplode(c.relacl) a left join pg_roles r on r.oid = a.grantee
+  where c.oid = 'public.profiles'::regclass and (a.grantee = 0 or r.rolname in ('anon', 'authenticated'))`);
 
 /** Tudo o que não é do pacote: funções, donos, permissões, tabelas, políticas, gatilhos e agendamentos. */
 const structure = () => q(`
   select md5(string_agg(line, E'\\n' order by line)) || ' ' || count(*) from (
     select 'f ' || p.oid::regprocedure || pg_get_functiondef(p.oid) || p.proowner::regrole || coalesce(p.proacl::text, '') as line from pg_proc p
       where p.pronamespace = 'public'::regnamespace and p.prokind = 'f' and p.proname !~ '${XP}'
-    union all select 't ' || c.relname || c.relkind::text || c.relrowsecurity::text || c.relforcerowsecurity::text || c.relowner::regrole || coalesce(c.relacl::text, '') from pg_class c
+    -- As quatro permissões sem uso que o pacote retira de profiles têm prova própria (P22).
+    union all select 't ' || c.relname || c.relkind::text || c.relrowsecurity::text || c.relforcerowsecurity::text || c.relowner::regrole || case when c.relname = 'profiles' then
+        (select string_agg(a.grantee || ' ' || a.privilege_type || a.is_grantable, ',' order by a.grantee, a.privilege_type) from aclexplode(c.relacl) a
+          where not (a.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') and a.grantee in (0, 'anon'::regrole, 'authenticated'::regrole)))
+        else coalesce(c.relacl::text, '') end from pg_class c
       where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'S') and c.relname !~ '${XP}'
     union all select 'c ' || a.attrelid::regclass || a.attnum::text || a.attname || format_type(a.atttypid, a.atttypmod) || a.attnotnull::text || coalesce(a.attacl::text, '')
       from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -113,16 +124,20 @@ before(async () => {
   // Depois de aceitas, as definições fazem parte da base e trazem as próprias diretivas.
   const source = definitions || resolve(root, 'supabase/premium-funcoes-producao.sql');
   if (existsSync(source)) plans = tools.planoDo(readFileSync(source, 'utf8'));
-  for (const signature of GATES) codes[signature.replace(/^public\.|\(.*$/g, '')] = tools.codigo(q(`select prosrc from pg_proc where oid = '${signature}'::regprocedure`));
+  for (const name of tools.CADEIA) codes[name] = tools.codigo(q(`select prosrc from pg_proc where pronamespace = 'public'::regnamespace and proname = '${name}'`));
   conference = psql(['-c', read('VERIFY-BEFORE-PROD-evolucao-xp-READ-ONLY.sql')]).split('\n').map((line) => line.split('|'));
   structureBefore = structure();
+  rightsBefore = rights();
+  if (diagnosis) shown = json<any[]>(`select json_agg(x) from (${read('DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql').replace(/^\s*--.*$/gm, '').split('begin transaction read only;')[1].split(/;\s*rollback;/)[0]}) x`);
   const copy = join(mkdtempSync(join(tmpdir(), 'xp-gate-')), 'apply.sql');
   writeFileSync(copy, tools.aceitar(read('APPLY-PROD-evolucao-xp.sql'), codes));
   psql(['-f', copy]);
   activate(shift(today(), -30));
+  // Defeito que a conferência barraria antes: entra depois da instalação, para o contrato também ser testado contra ele.
+  if (definitions) for (const [, command] of readFileSync(definitions, 'utf8').matchAll(/^\s*--\s*@depois:\s*(.+)$/gm)) q(command);
 });
 
-test('P01 conferência: reconhece as funções ou acusa somente as duas, pelo código', (t) => {
+test('P01 conferência: reconhece a cadeia inteira ou acusa só as funções diferentes, pelo código', (t) => {
   t.diagnostic(`challenge_is_premium ${codes.challenge_is_premium}, utime_require_premium ${codes.utime_require_premium}, Postgres ${q('show server_version')}`);
   const failures = conference.filter((line) => line[2] === 'FALHA').map((line) => line.join('|'));
   const accepted = read('APPLY-PROD-evolucao-xp.sql');
@@ -338,20 +353,24 @@ test('P15 XP sem sessão: a resposta é da pessoa perguntada, não de quem está
   assert.equal(q(`select string_agg(public.challenge_is_premium(id)::text, ',' order by n) from unnest(array['${order.join("','")}']::uuid[]) with ordinality t(id, n)`), 'true,false,true,false,true');
 });
 
-test('P16 funciona dentro de função STABLE, e nenhuma função só de leitura do cliente depende das duas', (t) => {
+test('P16 responde em transação somente leitura, como a API abre para funções STABLE', () => {
   const [free, paid] = [person(), person('premium')];
   const lifetime = person('free', lifetimeMail());
-  call(lifetime, 'utime_my_plan', {});
-  q(`create or replace function public.experience_teste_stable(uid uuid) returns boolean language plpgsql stable security definer set search_path = '' as $f$ begin return public.challenge_is_premium(uid); end $f$`);
-  for (const [uid, answer] of [[free, 'f'], [paid, 't'], [lifetime, 't']]) assert.equal(q(`select public.experience_teste_stable('${uid}')`), answer);
-  q('drop function public.experience_teste_stable(uuid)');
-  // A API abre transação somente leitura para funções STABLE; se a implementação grava, elas falhariam.
-  assert.equal(q(`select coalesce(string_agg(proname, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.provolatile <> 'v' and has_function_privilege('authenticated', p.oid, 'execute')
-    and p.prosrc ~ 'challenge_is_premium|utime_require_premium'`), '');
-  for (const [name, uid] of [['gratuito', free], ['Premium', paid], ['vitalício', lifetime]]) {
-    let answer: string;
-    try { answer = q(`begin read only; select public.challenge_is_premium('${uid}'); commit`); } catch (error: any) { answer = String(error.stderr).split('\n')[0]; }
-    t.diagnostic(`em transação somente leitura, ${name}: ${answer}`);
+  const reading = (uid: string, sql: string) => {
+    try { return q(`begin read only; set local role authenticated; set local "request.jwt.claims" to '${JSON.stringify({ sub: uid, role: 'authenticated' })}'; select ${sql}; commit`); } catch (error: any) { return String(error.stderr).split('\n')[0]; }
+  };
+  const users = json<string[]>(`select json_agg(p.proname order by 1) from pg_proc p where p.pronamespace = 'public'::regnamespace and p.provolatile <> 'v' and has_function_privilege('authenticated', p.oid, 'execute')
+    and p.prosrc ~ 'challenge_is_premium|utime_require_premium'`);
+  assert.deepEqual(users, ['evolution_history', 'evolution_period', 'evolution_seals', 'evolution_weekly_bonus']);
+  const asked: Record<string, string> = {
+    evolution_history: 'jsonb_typeof(public.evolution_history())', evolution_seals: 'jsonb_typeof(public.evolution_seals())',
+    evolution_period: `public.evolution_period('${week()}', '${shift(week(), 6)}')->>'complete'`, evolution_weekly_bonus: "public.evolution_weekly_bonus()->>'active'",
+  };
+  for (const name of users) {
+    const wanted = { evolution_history: 'array', evolution_seals: 'array', evolution_period: 'true', evolution_weekly_bonus: 'true' }[name]!;
+    for (const [who, uid] of [['Premium', paid], ['vitalício', lifetime]]) assert.equal(reading(uid, asked[name]), wanted, `${name}, ${who}`);
+    if (name === 'evolution_period') assert.equal(reading(free, asked[name]), 'false');
+    else assert.match(reading(free, asked[name]), /função Premium/, name);
   }
 });
 
@@ -380,20 +399,50 @@ test('P17 fechamento agendado sem sessão: Premium recebe o bônus da semana uma
   assert.deepEqual([first, free, third, lifetime].map((uid) => events(uid).length), saved, 'sem crédito repetido nem semana antiga');
 });
 
-test('P18 a função e profiles.plan dizem o mesmo: o pacote lê as duas fontes', () => {
-  // evolution_history, evolution_seals, evolution_period e evolution_weekly_bonus leem profiles.plan.
-  const people: [string, string][] = [[person(), 'free'], [person('premium'), 'premium']];
-  const back = person('premium');
-  setPlan(back, 'free');
-  people.push([back, 'free']);
+test('P18 vitalício com profiles.plan = free recebe o mesmo que um Premium comum em todo o XP', () => {
+  q('set utime.allow_account_purge = 1; delete from auth.users; delete from public.circle_closures; delete from public.experience_runs');
+  const [paid, free] = [person('premium'), person()];
   const lifetime = person('free', lifetimeMail());
-  call(lifetime, 'utime_my_plan', {});
-  people.push([lifetime, 'premium']);
-  for (const [uid, plan] of people) {
-    assert.equal(premium(uid), plan === 'premium' ? 't' : 'f');
-    assert.equal(q(`select plan from public.profiles where user_id = '${uid}'`), plan, 'profiles.plan acompanha a função');
-    assert.equal(call(uid, 'utime_my_plan', {}).dados, plan, 'o que o aplicativo mostra acompanha');
+  const everyone = [paid, lifetime, free];
+  const start = week(1);
+  q(`insert into public.circle_closures (period_kind, period_start, closed_at) values ('semana', '${start}', now())`);
+  for (const uid of everyone) {
+    routine(uid, 1, 1, 1);
+    for (let back = 9; back >= 1; back -= 1) day(uid, shift(today(), -back), 1, 1, 1);
+    fulfil(contract(uid, 7, shift(today(), -7)), shift(today(), -1));
   }
+  // Mesma posição para a comparação ser exata: cada um é o primeiro da própria medição.
+  q(`insert into public.circle_results (period_kind, period_start, user_id, score, rank_position) values
+       ('semana', '${start}', '${paid}', 300, 1), ('semana', '${start}', '${lifetime}', 300, 1), ('semana', '${start}', '${free}', 300, 1)`);
+  q('select public.settle_challenge_contracts(now())');
+  assert.equal(q('select public.experience_run()'), 'completo');
+  const plan = () => q(`select plan from public.profiles where user_id = '${lifetime}'`);
+  assert.equal(plan(), 'free', 'a situação testada: o perfil não diz que é Premium');
+
+  const seen = (uid: string) => {
+    const history = call(uid, 'evolution_history', { p_limit: 100 });
+    const sealed = call(uid, 'evolution_seals', {});
+    const now = state(uid);
+    return {
+      history: history.erro ?? (history.dados as any[]).length,
+      seals: sealed.erro ?? [sealed.dados].flat(2).length,
+      period: call(uid, 'evolution_period', { p_start: shift(today(), -30), p_end: today() }),
+      lastWeek: call(uid, 'evolution_weekly_bonus', { p_week: start }),
+      openWeek: Object.keys((call(uid, 'evolution_weekly_bonus', {}).dados ?? {}) as object).sort(),
+      levels: call(uid, 'evolution_public_levels', { ids: [uid] }).erro ?? 'aceita',
+      premium: now.premium, balance: now.balance, level: now.level, sealCounts: now.sealCounts,
+      plan: call(uid, 'utime_my_plan', {}).dados,
+    };
+  };
+  const [ordinary, forLife, unpaid] = everyone.map(seen);
+  assert.deepEqual(forLife, ordinary);
+  assert.equal(ordinary.premium, true);
+  assert.equal(ordinary.plan, 'premium');
+  assert.equal((ordinary.lastWeek.dados as any).confirmed, true);
+  assert.equal(plan(), 'free', 'consultar não mudou o perfil');
+  assert.equal(unpaid.plan, 'free');
+  for (const refused of [unpaid.history, unpaid.seals, unpaid.lastWeek.erro, unpaid.levels]) assert.match(String(refused), /função Premium/);
+  assert.equal((unpaid.period.dados as any).complete, false);
 });
 
 test('P19 perguntar o plano não grava nada', () => {
@@ -405,7 +454,65 @@ test('P19 perguntar o plano não grava nada', () => {
   assert.equal(content(), saved);
 });
 
-test('P20 instalar, fechar dias e reverter não muda funções, permissões, planos nem assinaturas', async () => {
+test('P22 perfil: saem só as quatro permissões sem uso, e tudo o que o aplicativo faz continua', () => {
+  const extra = ['REFERENCES', 'TRIGGER', 'TRUNCATE', ...(Number(q('show server_version_num')) >= 170000 ? ['MAINTAIN'] : [])];
+  const used = ['authenticated DELETE', 'authenticated INSERT', 'authenticated SELECT', 'authenticated UPDATE'];
+  assert.deepEqual(rightsBefore.split(', ').filter((item) => !extra.includes(item.split(' ')[1])), used, 'antes');
+  assert.deepEqual(rights().split(', '), used, 'depois');
+
+  const uid = person();
+  const other = person();
+  // O que a permissão permitia a quem tivesse SQL direto com esse papel: RLS não vale para TRUNCATE.
+  const wipe = (before: string) => q(`begin; ${before} set local "request.jwt.claims" to '${JSON.stringify({ sub: uid, role: 'authenticated' })}'; set local role authenticated; truncate public.profiles; reset role; select count(*) from public.profiles; rollback`);
+  assert.equal(wipe('grant truncate on public.profiles to authenticated;'), '0');
+  denied(() => wipe(''), /permission denied for table profiles/);
+  assert.notEqual(q('select count(*) from public.profiles'), '0');
+  // A API só chama funções: nenhuma ao alcance do cliente esvazia tabela, e a única com SQL montado é a exclusão da própria conta.
+  assert.equal(q(`select coalesce(string_agg(p.proname, ', '), '') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prorettype <> 'trigger'::regtype
+    and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute')) and p.prosrc ~* '\\m(truncate|execute)\\M'`), 'delete_own_account');
+
+  const row = (columns: string, id = uid) => q(`select ${columns} from public.profiles where user_id = '${id}'`);
+  const save = (values: string) => as(uid, `update public.profiles set ${values} where user_id = '${uid}'`);
+  const signedUp = randomUUID();
+  q(`insert into auth.users (id, email) values ('${signedUp}', '${signedUp}@example.test')`);
+  assert.equal(row('plan', signedUp), 'free', 'cadastro');
+  save("first_name = 'Ana', journey = 'metime', goals = array['corpo'], onboarding_completed = true");
+  assert.equal(row('first_name, journey, goals, onboarding_completed'), 'Ana|metime|{corpo}|t', 'boas-vindas');
+  save(`avatar_path = '${uid}/${randomUUID()}.webp'`);
+  assert.equal(row('avatar_path is not null'), 't', 'foto');
+  save('avatar_path = null');
+  assert.equal(row('avatar_path is null'), 't', 'remover foto');
+  save("terms_version = '1', privacy_version = '1', terms_accepted_at = now(), privacy_acknowledged_at = now()");
+  assert.equal(row('terms_version, privacy_version'), '1|1', 'termos');
+  as(uid, "select public.profile_set_bio('Minha bio')");
+  as(uid, `select public.profile_set_handle('p${uid.slice(0, 8)}')`);
+  assert.equal(row('bio, public_handle'), `Minha bio|p${uid.slice(0, 8)}`, 'bio e nome de usuário');
+  as(uid, `insert into public.profiles (user_id, first_name) values ('${uid}', 'Upsert') on conflict (user_id) do update set first_name = excluded.first_name`);
+  as(uid, `delete from public.profiles where user_id = '${uid}'; insert into public.profiles (user_id, first_name) values ('${uid}', 'De novo')`);
+  assert.equal(row('first_name, plan'), 'De novo|free', 'apagar e criar de novo');
+  as(uid, "select public.delete_own_account('prefer_not', null, '1')");
+  assert.equal(q(`select (select count(*) from auth.users where id = '${uid}') + (select count(*) from public.profiles where user_id = '${uid}')`), '0', 'excluir a conta');
+  assert.equal(row('count(*)', other), '1', 'os outros ficam');
+});
+
+test('P23 vitalício segue o endereço da conta: pedir a troca ou escrever o endereço em outro lugar não dá acesso', (t) => {
+  const mail = lifetimeMail();
+  const uid = person();
+  q(`do $x$ begin if exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'email_change') then
+       execute format('update auth.users set email_change = %L where id = %L', '${mail}', '${uid}'); end if; end $x$;
+     update auth.users set raw_user_meta_data = jsonb_build_object('email', '${mail}') where id = '${uid}'`);
+  assert.equal(premium(uid), 'f', 'troca pedida e ainda não confirmada, ou endereço nos dados da conta');
+  attempt(uid, `update public.profiles set first_name = '${mail}', bio = '${mail}' where user_id = '${uid}'`);
+  assert.equal(premium(uid), 'f', 'endereço escrito no perfil');
+  const lifetime = person('free', mail);
+  assert.equal(premium(lifetime), 't');
+  assert.equal(premium(uid), 'f');
+  q(`update auth.users set email = '${lifetime}@example.test' where id = '${lifetime}'`);
+  assert.equal(premium(lifetime), 'f', 'quem troca de endereço deixa de ser reconhecido');
+  t.diagnostic('a função não olha se o endereço foi confirmado: quem garante isso é a confirmação de e-mail do Supabase, que não abre sessão antes');
+});
+
+test('P20 instalar, fechar dias e reverter não muda funções, permissões (fora as de P22), planos nem assinaturas', async () => {
   assert.equal(structure(), structureBefore, 'depois de instalar');
   const uid = person('premium');
   routine(uid, 1, 1, 1);
@@ -423,19 +530,28 @@ test('P20 instalar, fechar dias e reverter não muda funções, permissões, pla
   assert.equal(structure(), structureBefore, 'depois de reverter');
 });
 
+/**
+ * Diferença conhecida, anterior ao XP: na produção estas funções do círculo não chamam a trava de Premium.
+ * O diagnóstico não traz o texto delas, então a base não as imita. Qualquer outra diferença reprova.
+ */
+const SEM_TRAVA_NA_PRODUCAO = ['circle_avatars', 'circle_decline_friend', 'circle_enroll', 'circle_friend_faces', 'circle_history', 'circle_leave', 'circle_state', 'profile_public'];
+const COM_TRAVA = ['circle_board', 'circle_rank_as_of', 'circle_trajectory'];
+
 test('P21 o banco de teste repete o diagnóstico da produção', { skip: diagnosis ? false : 'sem XP_PREMIUM_RESULTADO' }, (t) => {
-  // O pacote já foi revertido no teste anterior; aqui a base volta a ser só a de antes do XP.
   const shape = (rows: { objeto: string; tipo: string; conteudo: string }[], kinds: string[]) => new Set(rows.filter((row) => kinds.includes(row.tipo)).map((row) => {
-    const text = row.conteudo.replace(/ \((igual ao|DIFERENTE do) repositório\)/, '').replace(/acl \{(.*)\}/, (_, items) => `acl {${items.split(',').sort().join(',')}}`)
-      .split(', ').filter((name) => row.tipo !== 'QUEM CHAMA' || !/^(experience|evolution)_/.test(name)).join(', ');
+    const text = row.conteudo.replace(/ \((igual ao|DIFERENTE do) repositório\)/, '').replace(/acl \{(.*)\}/, (_, items) => `acl {${items.split(',').sort().join(',')}}`);
     return `${row.tipo} ${row.objeto}: ${text || 'ninguém'}`;
   }));
-  const local = json<any[]>(`select json_agg(x) from (${read('DIAGNOSE-PROD-funcoes-premium-READ-ONLY.sql').replace(/^\s*--.*$/gm, '').split('begin transaction read only;')[1].split(/;\s*rollback;/)[0]}) x`);
   const real = tools.lerResultado(readFileSync(diagnosis, 'utf8'));
   const compare = (kinds: string[]) => {
-    const [here, there] = [shape(local, kinds), shape(real, kinds)];
+    const [here, there] = [shape(shown, kinds), shape(real, kinds)];
     return [...[...there].filter((line) => !here.has(line)).map((line) => `só na produção: ${line}`), ...[...here].filter((line) => !there.has(line)).map((line) => `só no teste: ${line}`)];
   };
   compare(['COLUNAS']).forEach((line) => t.diagnostic(line));
-  assert.deepEqual(compare(['FUNÇÃO', 'QUEM CHAMA', 'TABELA', 'POLÍTICA', 'GATILHO']), []);
+  const differences = compare(['FUNÇÃO', 'QUEM CHAMA', 'TABELA', 'POLÍTICA', 'GATILHO']);
+  differences.forEach((line) => t.diagnostic(line));
+  assert.deepEqual(differences, differences.length ? [
+    `só na produção: QUEM CHAMA utime_require_premium: ${COM_TRAVA.join(', ')}`,
+    `só no teste: QUEM CHAMA utime_require_premium: ${[...COM_TRAVA, ...SEM_TRAVA_NA_PRODUCAO].sort().join(', ')}`,
+  ] : []);
 });

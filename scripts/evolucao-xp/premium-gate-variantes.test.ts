@@ -28,7 +28,7 @@ function broken(definitions: string, diagnosis = '') {
   delete env.NODE_TEST_CONTEXT;
   const child = spawnSync('npx', ['tsx', '--test', '--test-reporter=tap', 'scripts/evolucao-xp/premium-gate.test.ts'], { cwd: root, env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const done = [...child.stdout.matchAll(/^(not ok|ok) \d+ - (P\d\d) /gm)];
-  assert.equal(new Set(done.map((item) => item[2])).size, 21, child.stdout.slice(-3000) + child.stderr);
+  assert.equal(new Set(done.map((item) => item[2])).size, 23, child.stdout.slice(-3000) + child.stderr);
   return { failed: done.filter((item) => item[1] === 'not ok').map((item) => item[2]), text: child.stdout };
 }
 
@@ -49,8 +49,8 @@ const bad: [string, string, string[]][] = [
   ['lê uma coluna do perfil que o cliente grava', `alter table public.profiles add column assinante boolean not null default false; ${premium("begin return exists (select 1 from public.profiles p where p.user_id = uid and (p.plan = 'premium' or p.assinante)); end")}`, ['P07']],
   ['lê os dados que a pessoa grava na própria conta', premium(`begin if exists (select 1 from auth.users u where u.id = uid and u.raw_user_meta_data->>'plan' = 'premium') then return true; end if; ${RULE} end`), ['P08']],
   ['confia em tabela de assinatura aberta ao cliente', `create table public.assinaturas (user_id uuid, ativa boolean); ${premium(`begin if exists (select 1 from public.assinaturas a where a.user_id = uid and a.ativa) then return true; end if; ${RULE} end`)}`, ['P09']],
-  ['gatilho do plano desligado', 'alter table public.profiles disable trigger profiles_protect_plan;', ['P07']],
-  ['gatilho desligado e função que não repara o vitalício', `alter table public.profiles disable trigger profiles_protect_plan; ${premium(`begin ${RULE} end`)}`, ['P07', 'P12']],
+  ['gatilho do plano desligado', '-- @depois: alter table public.profiles disable trigger profiles_protect_plan', ['P07']],
+  ['gatilho desligado e função que não repara o vitalício', `-- @depois: alter table public.profiles disable trigger profiles_protect_plan\n${premium(`begin ${RULE} end`)}`, ['P07', 'P12']],
   ['trava do círculo vazia', gate('begin return; end'), ['P03', 'P05', 'P11']],
   ['trava do círculo deixa passar quem não tem sessão', gate("begin if auth.uid() is not null and not public.challenge_is_premium(auth.uid()) then raise exception 'O UTime Circle é uma função Premium.'; end if; end"), ['P05']],
   ['pessoa nula conta como Premium', premium(`begin if uid is null then return true; end if; ${RULE} end`), ['P13']],
@@ -62,7 +62,9 @@ const bad: [string, string, string[]][] = [
     -- @plano vencido: update public.assinaturas set ativa = false where user_id = :uid
     create table public.assinaturas (user_id uuid primary key references auth.users (id) on delete cascade, ativa boolean not null);
     alter table public.assinaturas enable row level security; revoke all on public.assinaturas from anon, authenticated;
-    ${premium("begin return public.utime_user_has_lifetime(uid) or exists (select 1 from public.assinaturas a where a.user_id = uid and a.ativa); end")}`.replace(/^ {4}/gm, ''), ['P04', 'P11', 'P18']],
+    ${premium("begin return public.utime_user_has_lifetime(uid) or exists (select 1 from public.assinaturas a where a.user_id = uid and a.ativa); end")}`.replace(/^ {4}/gm, ''), ['P18']],
+  ['versão antiga do repositório, que só lê o plano e esquece o vitalício', premium(`begin ${RULE} end`, 'stable'), ['P12', 'P15', 'P18']],
+  ['versão antiga do repositório, que grava o plano ao responder', premium(`begin if public.utime_user_is_lifetime(uid) then update public.profiles set plan = 'premium' where user_id = uid and plan <> 'premium'; end if; ${RULE} end`), ['P16', 'P19']],
   ['grava no perfil a cada pergunta', premium(`begin update public.profiles set first_name = first_name || '.' where user_id = uid; ${RULE} end`), ['P19', 'P20']],
 ];
 for (const [title, sql, expected] of bad) {
@@ -72,10 +74,6 @@ for (const [title, sql, expected] of bad) {
     assert.deepEqual(expected.filter((name) => !failed.includes(name)), [], `falharam só ${failed.join(', ')}`);
   });
 }
-
-test('não acusa: versão antiga do repositório, que só lê o plano', () => {
-  assert.deepEqual(broken(file('antiga.sql', premium(`begin ${RULE} end`, 'stable'))).failed, []);
-});
 
 const subscription = `
 -- @plano premium: insert into public.assinaturas (user_id, vence_em) values (:uid, now() + interval '30 days') on conflict (user_id) do update set vence_em = excluded.vence_em; update public.profiles set plan = 'premium' where user_id = :uid
@@ -143,7 +141,7 @@ test('do diagnóstico à conferência: monta, prova, compara e mostra o que muda
   const plan = tools.planoDeAceite(sql, rows);
   assert.deepEqual(plan.codigos, codigos);
   const result = (sqlText: string) => psql(['-c', sqlText]).split('\n')[0];
-  assert.match(result(read(verify)), /PARE\|26 de 28/);
-  assert.match(result(plan.arquivos.get(resolve(root, 'supabase', verify))), /PODE SEGUIR\|28 de 28/);
+  assert.match(result(read(verify)), /PARE\|35 de 37/);
+  assert.match(result(plan.arquivos.get(resolve(root, 'supabase', verify))), /PODE SEGUIR\|37 de 37/);
   assert.deepEqual(tools.PACOTE.map(read), saved);
 });
