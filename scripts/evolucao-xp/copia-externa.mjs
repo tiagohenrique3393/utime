@@ -1,41 +1,38 @@
 #!/usr/bin/env node
-// Cópia externa, cifrada e conferida do banco. Só lê a origem.
+// Cópia externa, cifrada e conferida. Só lê a origem, e só pela função temporária utime_copia_externa.
 //
 //   node scripts/evolucao-xp/copia-externa.mjs copiar --ref=<ref> --saida=<pasta fora do repositório>
+//   node scripts/evolucao-xp/copia-externa.mjs conferir --arquivo=<cópia>.tar.gz.enc
 //   node scripts/evolucao-xp/copia-externa.mjs ensaiar --arquivo=<cópia>.tar.gz.enc
+//   node scripts/evolucao-xp/copia-externa.mjs provar-fim --ref=<ref>
 //
 // "ensaiar" monta em Docker um Supabase descartável e sem internet (banco, login, REST e Storage), restaura,
-// compara cada tabela e cada foto com a origem, abre uma sessão em cada conta e reabre as fotos pelo Storage.
+// compara tudo com a origem, abre uma sessão em cada conta e reabre as fotos pelo Storage.
+// "provar-fim" usa o código depois do encerramento e só aprova se a função não existir mais.
 //
 // Variáveis (nunca na linha de comando):
-//   UTIME_COPIA_ENDERECO       Connect > Session pooler, com [YOUR-PASSWORD] sem trocar
-//   UTIME_COPIA_SENHA_LEITURA  senha mostrada por BACKUP-PROD-acesso-temporario-de-leitura.sql
+//   UTIME_COPIA_SENHA_LEITURA  código mostrado por BACKUP-PROD-acesso-temporario-de-leitura.sql
 //   UTIME_COPIA_CIFRA          frase inventada pelo owner, 16 letras ou mais; sem ela a cópia não abre
 //   UTIME_ENSAIO_EMAIL e UTIME_ENSAIO_SENHA  opcionais: provam também o login com a senha original de uma conta
 //
 // A produção só é aceita com --producao-autorizada, depois do SIM do owner.
 import { Buffer } from 'node:buffer';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PRODUCAO = 'svsxqpejzqejcvlshost';
+import { Recusado, cifrar, conferirDados, decifrar, diferencas, exigir, sha256, sqlDeRestauracao } from './copia-pacote.mjs';
+import { CHAVE_PUBLICA_DA_PRODUCAO, PRODUCAO } from './staging-acesso.mjs';
+
 const IMAGEM = 'public.ecr.aws/supabase/postgres:17.12.0.012';
 const IMAGEM_LOGIN = 'public.ecr.aws/supabase/gotrue:v2.200.0';
 const IMAGEM_STORAGE = 'public.ecr.aws/supabase/storage-api:v1.112.34';
 const IMAGEM_REST = 'public.ecr.aws/supabase/postgrest:v16.8';
-// O esquema public vai inteiro. Destas, só o conteúdo: a estrutura pertence ao Supabase, que a recria sozinho.
-const DO_SUPABASE = { 'auth.users': 'utime_saida.users', 'auth.identities': 'utime_saida.identities', 'auth.mfa_factors': 'utime_saida.mfa_factors', 'storage.buckets': 'storage.buckets', 'storage.objects': 'storage.objects' };
 const raiz = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const acao = process.argv[2];
 const opcao = (nome) => process.argv.find((item) => item.startsWith(`--${nome}=`))?.slice(nome.length + 3) ?? '';
-
-class Recusado extends Error {}
-const exigir = (certo, texto) => {
-  if (!certo) throw new Recusado(texto);
-};
 
 const segredos = [];
 const limpar = (texto) => segredos.reduce((saida, valor) => saida.split(valor).join('[oculto]'), String(texto));
@@ -58,181 +55,121 @@ function cifra() {
   return frase;
 }
 
-const resumoDe = (arquivo) => createHash('sha256').update(readFileSync(arquivo)).digest('hex');
+const resumoDe = (arquivo) => sha256(readFileSync(arquivo));
 
 function arquivosDe(pasta) {
   return readdirSync(pasta, { recursive: true }).map((nome) => join(pasta, String(nome))).filter((nome) => statSync(nome).isFile()).sort();
 }
 
-/** Linhas e resumo do conteúdo de cada tabela. O mesmo texto roda na origem e no ensaio. */
-const CONTAGEM = `
-select format('select %L, count(*), coalesce(md5(string_agg(md5(t::text), '''' order by md5(t::text))), ''-'') from only %I.%I t;', n.nspname || '.' || c.relname, n.nspname, c.relname)
-from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where c.relkind = 'r' and n.nspname = 'public'
-order by 1`;
-const contarColunas = (nome, fonte, colunas) => `select '${nome}', count(*), coalesce(md5(string_agg(md5(t::text), '' order by md5(t::text))), '-') from (select ${colunas} from ${fonte}) t;`;
-const citar = (nome) => `"${nome.replaceAll('"', '""')}"`;
-const COLUNAS = (fonte) => `select coalesce(json_agg(attname order by attnum), '[]') from pg_attribute where attrelid = to_regclass('${fonte}') and attnum > 0 and not attisdropped and attgenerated = '';`;
-// O que o UTime criou em cima das tabelas do Supabase e que a cópia do esquema public não leva.
-const COMPLEMENTOS = `
-select pg_get_triggerdef(t.oid) || ';' from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc f on f.oid = t.tgfoid
-where not t.tgisinternal and c.relnamespace in ('auth'::regnamespace, 'storage'::regnamespace) and f.pronamespace = 'public'::regnamespace
-union all
-select format('create policy %I on %I.%I as %s for %s to %s%s%s;', policyname, schemaname, tablename, permissive, cmd, (select string_agg(quote_ident(papel), ', ') from unnest(roles) papel), ' using (' || qual || ')', ' with check (' || with_check || ')')
-from pg_policies where schemaname in ('auth', 'storage')
-union all
-select format('alter publication %I add table %I.%I;', pubname, schemaname, tablename) from pg_publication_tables where schemaname = 'public' and pubname = 'supabase_realtime';`;
-const FORMATO = "set timezone = 'UTC'; set datestyle = 'ISO, YMD'; set intervalstyle = 'postgres'; set bytea_output = 'hex'; set extra_float_digits = 1;";
-
-function lerOrigem() {
+/** Uma chamada HTTPS à função temporária. Nunca mostra o corpo da resposta: num erro, só a situação e o código. */
+async function chamarFuncao() {
   const ref = opcao('ref');
   exigir(/^[a-z]{20}$/.test(ref), 'Informe --ref com a referência do projeto.');
   exigir(ref !== PRODUCAO || process.argv.includes('--producao-autorizada'), 'A referência é a da produção. Só com o SIM do owner e --producao-autorizada.');
-  const texto = process.env.UTIME_COPIA_ENDERECO?.trim() ?? '';
-  const partes = texto.match(/^postgres(?:ql)?:\/\/([^:@/]+):(.+)@([a-z0-9.-]+):(\d+)\/(\w+)/);
-  exigir(partes, 'UTIME_COPIA_ENDERECO não parece o endereço do Session pooler.');
-  const [, usuario, senha, host, porta, banco] = partes;
-  if (!/^\[[A-Z-]+\]$/.test(senha)) {
-    segredos.push(senha);
-    throw new Recusado('UTIME_COPIA_ENDERECO contém uma senha. Deixe [YOUR-PASSWORD] sem trocar: a senha principal não é necessária.');
-  }
-  exigir(host.endsWith('.pooler.supabase.com') && porta === '5432', 'Use o Session pooler, porta 5432.');
-  exigir(usuario === `postgres.${ref}`, 'O endereço é de outro projeto.');
-  const leitura = process.env.UTIME_COPIA_SENHA_LEITURA?.trim() ?? '';
-  exigir(leitura.length >= 32, 'Falta UTIME_COPIA_SENHA_LEITURA.');
-  segredos.push(leitura);
-  return { ref, ambiente: { PGHOST: host, PGPORT: porta, PGDATABASE: banco, PGUSER: `utime_leitura.${ref}`, PGPASSWORD: leitura, PGSSLMODE: 'require' } };
-}
-
-/** pg_dump precisa ser da mesma versão do servidor ou mais novo. Os valores passam pelo ambiente. */
-function cliente(programa, argumentos, ambiente, pasta) {
-  const versao = Number(spawnSync(programa, ['--version'], { encoding: 'utf8' }).stdout?.match(/(\d+)\./)?.[1] ?? 0);
-  if (versao >= 17) return rodar(programa, argumentos, { ambiente });
-  const nomes = Object.keys(ambiente).flatMap((nome) => ['-e', nome]);
-  return rodar('docker', ['run', '--rm', '--network=host', `--user=${process.getuid()}:${process.getgid()}`, ...nomes, '-v', `${pasta}:${pasta}`, '--entrypoint', programa, IMAGEM, ...argumentos], { ambiente });
-}
-
-/** Uma transação somente leitura fica aberta: contagem e cópia enxergam exatamente o mesmo instante. */
-async function abrirInstante(ambiente) {
-  const sessao = spawn('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], { env: { PATH: process.env.PATH, ...ambiente } });
-  let erros = '';
-  let fechada = false;
-  sessao.stderr.on('data', (parte) => (erros += parte));
-  sessao.on('close', () => (fechada = true));
-  const perguntar = (sql, bruto = false) =>
-    new Promise((certo, errado) => {
-      const marca = `fim-${randomBytes(6).toString('hex')}`;
-      let texto = '';
-      const falhar = () => errado(new Error(limpar(`A leitura falhou: ${erros.trim().slice(0, 800)}`)));
-      const ler = (parte) => {
-        texto += parte;
-        if (texto.includes(marca)) {
-          sessao.stdout.off('data', ler);
-          sessao.off('close', falhar);
-          const resposta = texto.slice(0, texto.indexOf(marca));
-          certo(bruto ? resposta : resposta.trim());
-        }
-      };
-      sessao.stdout.on('data', ler);
-      sessao.once('close', falhar);
-      if (fechada) falhar();
-      sessao.stdin.write(`${sql}\n\\echo ${marca}\n`);
-    });
-  await perguntar(`begin transaction isolation level repeatable read read only; ${FORMATO}`);
-  const somente = await perguntar("select current_setting('transaction_read_only'), current_user;");
-  exigir(somente === 'on|utime_leitura', `A sessão não é somente leitura com o papel certo (${somente}).`);
-  return { perguntar, nome: await perguntar('select pg_export_snapshot();'), fechar: () => sessao.stdin.end('rollback;\n') };
+  const chave = ref === PRODUCAO ? CHAVE_PUBLICA_DA_PRODUCAO : (process.env.STAGING_SUPABASE_ANON_KEY?.trim() ?? '');
+  exigir(chave, 'Falta a chave pública do projeto de teste.');
+  const codigo = process.env.UTIME_COPIA_SENHA_LEITURA?.trim() ?? '';
+  exigir(/^[0-9a-f]{64}$/.test(codigo), 'UTIME_COPIA_SENHA_LEITURA não é o código mostrado pelo arquivo de acesso (64 letras e números).');
+  segredos.push(codigo);
+  const resposta = await fetch(`https://${ref}.supabase.co/rest/v1/rpc/utime_copia_externa`, {
+    method: 'POST',
+    redirect: 'error',
+    headers: { apikey: chave, 'content-type': 'application/json' },
+    body: JSON.stringify({ codigo }),
+    signal: AbortSignal.timeout(120000),
+  }).catch(() => null);
+  exigir(resposta, 'O projeto não respondeu.');
+  const dados = await resposta.json().catch(() => null);
+  return { ref, situacao: resposta.status, erro: resposta.ok ? '' : String(dados?.code ?? ''), dados };
 }
 
 /** O endereço público passa por um cache: o parâmetro força a versão atual de cada foto. */
 async function copiarFotos(ref, lista, pasta) {
   const problemas = [];
+  const copiadas = [];
+  const semArquivo = [];
   let bytes = 0;
-  let semTamanho = 0;
-  for (const { bucket, nome, tamanho } of lista) {
+  for (const item of lista) {
+    const { bucket, nome, tamanho, md5 } = item;
     const destino = resolve(pasta, bucket, nome);
     exigir(destino.startsWith(`${pasta}/`), 'Nome de foto inesperado.');
-    const resposta = await fetch(`https://${ref}.supabase.co/storage/v1/object/public/${encodeURIComponent(bucket)}/${caminho(nome)}?copia=${randomBytes(8).toString('hex')}`, { signal: AbortSignal.timeout(60000) }).catch(() => null);
+    const resposta = await fetch(`https://${ref}.supabase.co/storage/v1/object/public/${encodeURIComponent(bucket)}/${caminho(nome)}?copia=${randomBytes(8).toString('hex')}`, { redirect: 'error', signal: AbortSignal.timeout(60000) }).catch(() => null);
     if (!resposta?.ok) {
-      problemas.push(`${bucket}/${nome}: não abriu (${resposta?.status ?? 'sem resposta'})`);
+      const motivo = await resposta?.json().catch(() => null);
+      if (resposta?.status === 404 || String(motivo?.statusCode) === '404') semArquivo.push(item);
+      else problemas.push(`${problemas.length + 1}: não abriu (${resposta?.status ?? 'sem resposta'})`);
       continue;
     }
     const conteudo = Buffer.from(await resposta.arrayBuffer());
-    if (tamanho === null) semTamanho += 1;
-    else if (conteudo.length !== Number(tamanho)) problemas.push(`${bucket}/${nome}: ${conteudo.length} bytes, mas o Storage registra ${tamanho}`);
+    if (tamanho !== null && conteudo.length !== Number(tamanho)) problemas.push(`${problemas.length + 1}: ${conteudo.length} bytes, mas o Storage registra ${tamanho}`);
+    else if (md5 && createHash('md5').update(conteudo).digest('hex') !== md5) problemas.push(`${problemas.length + 1}: conteúdo diferente do registrado no Storage`);
     mkdirSync(dirname(destino), { recursive: true });
     writeFileSync(destino, conteudo);
+    copiadas.push(item);
     bytes += conteudo.length;
   }
-  if (problemas.length) throw new Error(`A cópia NÃO foi gravada: ${problemas.length} de ${lista.length} fotos com problema.\n  ${problemas.slice(0, 20).join('\n  ')}\nSe alguém trocou a foto durante a cópia, repita. Se o problema continuar, a foto já está assim na origem.`);
-  return { bytes, semTamanho };
+  exigir(!problemas.length, `A cópia NÃO foi gravada: ${problemas.length} de ${lista.length} fotos com problema.\n  ${problemas.slice(0, 20).join('\n  ')}\nRepita uma vez. Se continuar, a foto já está assim na origem.`);
+  return { bytes, copiadas, semArquivo };
 }
 
 const caminho = (nome) => nome.split('/').map(encodeURIComponent).join('/');
 
+/** O eTag só é o MD5 do arquivo quando o envio foi feito de uma vez. */
+function objetosDe(dados) {
+  const espacos = new Map(dados.espacos.map((item) => [item.id, item.publico]));
+  return dados.arquivos.map((item) => ({ ...item, publico: espacos.get(item.bucket) === true, md5: /^"?([0-9a-f]{32})"?$/.exec(item.etiqueta ?? '')?.[1] ?? null }));
+}
+
+const contar = (dados, nome) => dados.tabelas.find((item) => item.nome === nome)?.linhas ?? 0;
+
 async function copiar() {
-  const { ref, ambiente } = lerOrigem();
   const frase = cifra();
   const saida = resolve(opcao('saida') || '.');
   exigir(relative(raiz, saida).startsWith('..'), 'A cópia tem dados pessoais e nunca pode ficar dentro do repositório. Informe --saida.');
   mkdirSync(saida, { recursive: true });
+  const { ref, situacao, erro, dados } = await chamarFuncao();
+  exigir(erro !== 'PGRST202', 'O acesso temporário não existe neste projeto. Rode o arquivo que o cria.');
+  exigir(erro !== '42501', 'O código foi recusado: não é o deste acesso, ou passou de 24 horas.');
+  exigir(situacao === 200, `O projeto não entregou a cópia (${situacao} ${erro}).`);
+  conferirDados(dados);
 
   // Memória, e não disco: o conteúdo aberto some com o processo.
   const pasta = mkdtempSync('/dev/shm/utime-copia-');
   chmodSync(pasta, 0o700);
   try {
-    const instante = await abrirInstante(ambiente);
-    const feitaEm = await instante.perguntar('select now();');
-    const servidor = await instante.perguntar("select current_setting('server_version');");
-    const contagens = [await instante.perguntar(`${CONTAGEM} \\gexec`)];
-    const colunas = {};
-    mkdirSync(join(pasta, 'supabase'));
-    for (const [nome, fonte] of Object.entries(DO_SUPABASE)) {
-      colunas[nome] = JSON.parse(await instante.perguntar(COLUNAS(fonte)));
-      exigir(colunas[nome].length, `O acesso temporário não mostra ${nome}. Crie-o de novo com o arquivo atual.`);
-      const lista = colunas[nome].map(citar).join(', ');
-      contagens.push(await instante.perguntar(contarColunas(nome, fonte, lista)));
-      writeFileSync(join(pasta, 'supabase', `${nome}.txt`), await instante.perguntar(`copy (select ${lista} from ${fonte}) to stdout;`, true));
-    }
-    writeFileSync(join(pasta, 'colunas.json'), JSON.stringify(colunas, null, 2));
-    writeFileSync(join(pasta, 'contagens.txt'), `${contagens.join('\n')}\n`);
-    writeFileSync(join(pasta, 'complementos.sql'), `${await instante.perguntar(COMPLEMENTOS)}\n`);
-    const temAgenda = (await instante.perguntar("select to_regclass('utime_saida.agendamentos') is not null;")) === 't';
-    const agendamentos = temAgenda ? await instante.perguntar('select jobname, schedule, active, command from utime_saida.agendamentos order by jobname;') : '';
-    writeFileSync(join(pasta, 'agendamentos.txt'), `${agendamentos || 'nenhum'}\n`);
-    const fora = await instante.perguntar("select string_agg(tabela || ' ' || linhas, ', ' order by tabela) from utime_saida.fora_da_copia where linhas > 0;");
-    cliente('pg_dump', ['--format=custom', `--snapshot=${instante.nome}`, '--schema=public', `--file=${join(pasta, 'banco.dump')}`], ambiente, pasta);
-    // to_jsonb: versões do Storage sem arquivamento não têm essas colunas.
-    const objetos = JSON.parse(await instante.perguntar("select coalesce(json_agg(json_build_object('bucket', o.bucket_id, 'nome', o.name, 'publico', b.public, 'tamanho', o.metadata ->> 'size', 'tipo', o.metadata ->> 'mimetype', 'cache', o.metadata ->> 'cacheControl')), '[]') from storage.objects o join storage.buckets b on b.id = o.bucket_id where to_jsonb(o) ->> 'archived_at' is null and coalesce(to_jsonb(o) ->> 'is_delete_marker', 'false') <> 'true';"));
-    instante.fechar();
-
-    const publicas = objetos.filter((item) => item.publico);
-    const privados = Object.entries(Object.groupBy(objetos.filter((item) => !item.publico), (item) => item.bucket)).map(([bucket, itens]) => ({ bucket, arquivos: itens.length, bytes: itens.reduce((soma, item) => soma + Number(item.tamanho ?? 0), 0) }));
-    const { bytes, semTamanho } = await copiarFotos(ref, publicas, join(pasta, 'fotos'));
-    writeFileSync(join(pasta, 'fotos.json'), JSON.stringify(publicas, null, 2));
-    const resumos = contagens.join('\n').split('\n').filter(Boolean);
-    const tabelas = resumos.length;
-    const linhas = resumos.reduce((soma, linha) => soma + Number(linha.split('|')[1]), 0);
-    const contas = Number(resumos.find((linha) => linha.startsWith('auth.users|')).split('|')[1]);
-    const itens = arquivosDe(pasta).map((nome) => `${resumoDe(nome)}  ${relative(pasta, nome)}`);
-    writeFileSync(join(pasta, 'CONFERENCIA.txt'), `${itens.join('\n')}\n`);
-    writeFileSync(join(pasta, 'SOBRE.json'), JSON.stringify({ ref, feitaEm, servidor, tabelas, linhas, contas, fotos: publicas.length, arquivosPrivadosForaDaCopia: privados, linhasForaDaCopia: fora || 'nenhuma' }, null, 2));
+    const objetos = objetosDe(dados);
+    const privados = Object.entries(Object.groupBy(objetos.filter((item) => !item.publico), (item) => item.bucket)).map(([bucket, itens]) => ({ bucket, arquivos: itens.length }));
+    const { bytes, copiadas, semArquivo } = await copiarFotos(ref, objetos.filter((item) => item.publico), join(pasta, 'fotos'));
+    const gravar = (nome, conteudo) => writeFileSync(join(pasta, nome), typeof conteudo === 'string' ? conteudo : JSON.stringify(conteudo, null, 1));
+    const linhas = dados.tabelas.reduce((soma, item) => soma + item.linhas, 0);
+    gravar('dados.json', dados);
+    gravar('restaurar.sql', sqlDeRestauracao(dados));
+    gravar('fotos.json', copiadas);
+    gravar('SOBRE.json', { ref, feitaEm: dados.feitaEm, servidor: dados.servidor, tabelas: dados.tabelas.length, linhas, contas: contar(dados, 'auth.users'), fotos: copiadas.length, registrosSemArquivo: semArquivo.length, arquivosPrivadosForaDaCopia: privados, agendamentos: dados.agendamentos, foraDaCopia: { linhas: dados.fora, esquemas: dados.esquemasDeFora, papeis: dados.papeisProprios, gatilhos: dados.gatilhosDeFora, ajustes: dados.ajustesProprios } });
+    gravar('CONFERENCIA.txt', `${arquivosDe(pasta).map((nome) => `${resumoDe(nome)}  ${relative(pasta, nome)}`).join('\n')}\n`);
 
     const final = join(saida, `utime-${ref}-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz.enc`);
-    const pacote = rodar('tar', ['-C', pasta, '-czf', '-', '.'], { bruto: true });
-    const fechado = rodar('openssl', ['enc', '-aes-256-cbc', '-pbkdf2', '-iter', '600000', '-salt', '-pass', 'env:FRASE'], { bruto: true, entrada: pacote, ambiente: { FRASE: frase } });
+    const { fechado, ficha } = cifrar(rodar('tar', ['-C', pasta, '-czf', '-', '.'], { bruto: true }), frase, final.split('/').at(-1));
     writeFileSync(final, fechado, { mode: 0o600 });
-    writeFileSync(`${final}.sha256`, `${resumoDe(final)}  ${final.split('/').at(-1)}\n`);
-    console.log(`COPIA PRONTA. ${tabelas} tabelas, ${linhas} linhas, ${contas} contas, ${publicas.length} fotos (${bytes} bytes, ${publicas.length - semTamanho} com o tamanho igual ao registrado no Storage).`);
-    if (semTamanho) console.log(`ATENÇÃO: ${semTamanho} fotos sem tamanho registrado no Storage, copiadas sem essa conferência.`);
-    for (const item of privados) console.log(`ATENÇÃO: ${item.arquivos} arquivos privados (${item.bytes} bytes) do espaço "${item.bucket}" NÃO entraram na cópia.`);
-    console.log(`Fora da cópia, de propósito: ${fora || 'nada'}. Sem as sessões, cada pessoa entra de novo depois de uma restauração.`);
+    writeFileSync(`${final}.conferencia.txt`, ficha);
+    decifrar(readFileSync(final), readFileSync(`${final}.conferencia.txt`, 'utf8'), frase);
+    console.log(`COPIA PRONTA. ${dados.tabelas.length} tabelas, ${linhas} linhas, ${contar(dados, 'auth.users')} contas, ${copiadas.length} fotos (${bytes} bytes, ${copiadas.filter((item) => item.md5).length} com o MD5 igual ao do Storage).`);
+    if (semArquivo.length) console.log(`ATENÇÃO: ${semArquivo.length} registros de foto sem arquivo na origem. O registro foi copiado; o arquivo já não existia.`);
+    for (const item of privados) console.log(`ATENÇÃO: ${item.arquivos} arquivos privados do espaço "${item.bucket}" NÃO entraram na cópia.`);
+    const fora = [...dados.fora.map((item) => `${item.tabela} (${item.linhas})`), ...dados.esquemasDeFora, ...dados.papeisProprios, ...dados.gatilhosDeFora];
+    console.log(`Fora da cópia: ${fora.join(', ') || 'nada'}.`);
     console.log(`Arquivo cifrado: ${final} (${fechado.length} bytes)`);
-    console.log(`SHA-256: ${resumoDe(final)}`);
+    console.log(`SHA-256: ${sha256(fechado)}`);
     console.log('Ela só vale depois de "ensaiar" responder ENSAIO APROVADO.');
   } finally {
     rmSync(pasta, { recursive: true, force: true });
   }
+}
+
+async function provarFim() {
+  const { situacao, erro } = await chamarFuncao();
+  exigir(situacao === 404 && erro === 'PGRST202', `O acesso NÃO está comprovadamente encerrado (${situacao} ${erro}). Rode o arquivo de encerramento.`);
+  console.log('CÓDIGO MORTO. A função não existe mais e o código antigo não abre nada.');
 }
 
 // Roda dentro do container do Storage, que já tem Node: a rede do ensaio não é alcançável de fora.
@@ -249,19 +186,26 @@ process.stdout.write(JSON.stringify(saida));`;
 
 function abrirPacote(arquivo, frase, pasta) {
   exigir(existsSync(arquivo), 'Informe --arquivo com a cópia.');
-  exigir(existsSync(`${arquivo}.sha256`), 'Falta o arquivo .sha256 que acompanha a cópia.');
-  exigir(readFileSync(`${arquivo}.sha256`, 'utf8').startsWith(resumoDe(arquivo)), 'O arquivo não é o mesmo que foi gravado (SHA-256 diferente).');
-  try {
-    const pacote = rodar('openssl', ['enc', '-d', '-aes-256-cbc', '-pbkdf2', '-iter', '600000', '-pass', 'env:FRASE'], { bruto: true, entrada: readFileSync(arquivo), ambiente: { FRASE: frase } });
-    rodar('tar', ['-C', pasta, '-xzf', '-'], { entrada: pacote });
-  } catch {
-    throw new Recusado('A frase não abre este arquivo, ou o conteúdo cifrado foi alterado.');
-  }
+  exigir(existsSync(`${arquivo}.conferencia.txt`), 'Falta o arquivo .conferencia.txt que acompanha a cópia.');
+  const pacote = decifrar(readFileSync(arquivo), readFileSync(`${arquivo}.conferencia.txt`, 'utf8'), frase);
+  rodar('tar', ['-C', pasta, '-xzf', '-'], { entrada: pacote });
   for (const linha of readFileSync(join(pasta, 'CONFERENCIA.txt'), 'utf8').trim().split('\n')) {
     const [resumo, nome] = linha.split('  ');
-    exigir(existsSync(join(pasta, nome)) && resumoDe(join(pasta, nome)) === resumo, `Conteúdo alterado: ${nome}`);
+    exigir(existsSync(join(pasta, nome)) && resumoDe(join(pasta, nome)) === resumo, 'Um arquivo de dentro da cópia não confere.');
   }
-  return JSON.parse(readFileSync(join(pasta, 'SOBRE.json'), 'utf8'));
+  const dados = JSON.parse(readFileSync(join(pasta, 'dados.json'), 'utf8'));
+  conferirDados(dados);
+  return { sobre: JSON.parse(readFileSync(join(pasta, 'SOBRE.json'), 'utf8')), dados };
+}
+
+function conferir() {
+  const pasta = mkdtempSync('/dev/shm/utime-ensaio-');
+  try {
+    const { sobre } = abrirPacote(resolve(opcao('arquivo')), cifra(), pasta);
+    console.log(`CÓPIA ÍNTEGRA. ${sobre.ref}, ${sobre.feitaEm}: ${sobre.tabelas} tabelas, ${sobre.linhas} linhas, ${sobre.contas} contas, ${sobre.fotos} fotos.`);
+  } finally {
+    rmSync(pasta, { recursive: true, force: true });
+  }
 }
 
 function esperar(pronto, texto) {
@@ -286,7 +230,7 @@ function montarSupabase(nome) {
   const banco = (papel) => `postgresql://${papel}:${senha}@banco:5432/postgres`;
   const subir = (servico, imagem, ambiente, extras = []) =>
     rodar('docker', ['run', '-d', '--name', `${nome}-${servico}`, `--network=${nome}`, `--network-alias=${servico}`, ...extras, ...Object.keys(ambiente).flatMap((item) => ['-e', item]), imagem], { ambiente });
-  const sql = (texto, opcoes = ['-XAtq']) => rodar('docker', ['exec', '-i', `${nome}-banco`, 'psql', '-h', '/var/run/postgresql', '-U', 'supabase_admin', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', ...opcoes], { entrada: texto });
+  const sql = (texto, opcoes = ['-XAtq'], papel = 'supabase_admin') => rodar('docker', ['exec', '-i', `${nome}-banco`, 'psql', '-h', '/var/run/postgresql', '-U', papel, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', ...opcoes], { entrada: texto });
   const pedir = (pedidos) =>
     JSON.parse(rodar('docker', ['exec', '-i', `${nome}-storage`, 'node', '--input-type=module', '-e', MENSAGEIRO], { entrada: JSON.stringify(pedidos.map((item) => ({ ...item, corpo: item.corpo === undefined ? undefined : Buffer.from(Buffer.isBuffer(item.corpo) ? item.corpo : JSON.stringify(item.corpo)).toString('base64') }))) })).map((item) => {
       const conteudo = Buffer.from(item.corpo, 'base64');
@@ -321,40 +265,17 @@ function montarSupabase(nome) {
   return { sql, pedir, chaves, abrirRest };
 }
 
-/** Devolve quantas tabelas voltaram iguais à origem. */
-function restaurar(nome, pasta, { sql }) {
-  const colunas = JSON.parse(readFileSync(join(pasta, 'colunas.json'), 'utf8'));
-  const contagens = [];
-  const carregar = (tabela) => {
-    const existentes = JSON.parse(sql(COLUNAS(tabela)));
-    const faltam = colunas[tabela].filter((coluna) => !existentes.includes(coluna));
-    const lista = colunas[tabela].map(citar).join(', ');
-    // A origem pode ter uma versão mais nova do serviço. Coluna que o ensaio não conhece só passa se estiver vazia.
-    const extras = faltam.map((coluna) => `add column ${citar(coluna)} text`).join(', ');
-    sql(`begin; set local session_replication_role = replica;
-create temporary table chegada (like ${tabela}) on commit drop;
-${existentes.map((coluna) => `alter table chegada alter column ${citar(coluna)} drop not null;`).join('\n')}
-${extras ? `alter table chegada ${extras};` : ''}
-copy chegada (${lista}) from stdin;
-${readFileSync(join(pasta, 'supabase', `${tabela}.txt`), 'utf8')}\\.
-${faltam.map((coluna) => `do $$ begin if exists (select 1 from chegada where ${citar(coluna)} is not null) then raise exception 'a coluna ${tabela}.${coluna} tem dados e não existe na versão usada no ensaio'; end if; end $$;`).join('\n')}
-insert into ${tabela} (${colunas[tabela].filter((coluna) => existentes.includes(coluna)).map(citar).join(', ')}) select ${colunas[tabela].filter((coluna) => existentes.includes(coluna)).map(citar).join(', ')} from chegada;
-commit;`);
-    contagens.push(contarColunas(tabela, tabela, colunas[tabela].map((coluna) => (faltam.includes(coluna) ? `null::text as ${citar(coluna)}` : citar(coluna))).join(', ')));
-  };
-  for (const tabela of Object.keys(colunas).filter((item) => item.startsWith('auth.'))) carregar(tabela);
-  // A cópia traz as permissões do papel temporário. Ele existe só enquanto o ensaio lê o arquivo.
-  sql('drop schema public cascade; create role utime_leitura nologin;');
-  rodar('docker', ['exec', '-i', `${nome}-banco`, 'pg_restore', '-h', '/var/run/postgresql', '-U', 'supabase_admin', '--exit-on-error', '--single-transaction', '-d', 'postgres'], { entrada: readFileSync(join(pasta, 'banco.dump')) });
-  sql('drop owned by utime_leitura; drop role utime_leitura;');
-  for (const tabela of Object.keys(colunas).filter((item) => item.startsWith('storage.'))) carregar(tabela);
-  sql(readFileSync(join(pasta, 'complementos.sql'), 'utf8'), ['-XAtq', '--single-transaction']);
-
-  const obtidas = sql(`${FORMATO} ${CONTAGEM} \\gexec\n${contagens.join('\n')}\n`).split('\n').sort();
-  const esperadas = readFileSync(join(pasta, 'contagens.txt'), 'utf8').trim().split('\n').sort();
-  const diferentes = esperadas.filter((linha) => !obtidas.includes(linha)).map((linha) => linha.split('|')[0]);
-  exigir(diferentes.length === 0 && obtidas.length === esperadas.length, `Conteúdo diferente em: ${diferentes.join(', ') || 'número de tabelas'}`);
-  return esperadas.length;
+/** Restaura como "postgres", o mesmo papel do editor SQL, e tira uma cópia do restaurado com o mesmo arquivo da origem. */
+function restaurar(pasta, dados, { sql }) {
+  sql(readFileSync(join(pasta, 'restaurar.sql'), 'utf8'), ['-XAtq', '--single-transaction'], 'postgres');
+  const acesso = sql(readFileSync(join(raiz, 'supabase/BACKUP-PROD-acesso-temporario-de-leitura.sql'), 'utf8'), ['-XAtq'], 'postgres');
+  const codigo = /([0-9a-f]{64})\s*$/.exec(acesso)?.[1];
+  exigir(codigo, 'O acesso temporário não abriu no ensaio.');
+  const volta = JSON.parse(sql(`select public.utime_copia_externa('${codigo}');`));
+  sql(readFileSync(join(raiz, 'supabase/DROP-PROD-acesso-temporario-de-leitura.sql'), 'utf8'), ['-XAtq'], 'postgres');
+  conferirDados(volta);
+  const achadas = diferencas(dados, volta);
+  exigir(!achadas.length, `O restaurado ficou diferente da origem em ${achadas.length} pontos.\n  ${achadas.slice(0, 20).join('\n  ')}`);
 }
 
 /** Envia cada foto pelo Storage, reabre pelo endereço público e compara com o arquivo da cópia. */
@@ -436,9 +357,10 @@ async function ensaiar() {
   chmodSync(pasta, 0o700);
   const nome = `utime-ensaio-${randomBytes(4).toString('hex')}`;
   try {
-    const sobre = abrirPacote(resolve(opcao('arquivo')), frase, pasta);
+    const { sobre, dados } = abrirPacote(resolve(opcao('arquivo')), frase, pasta);
     const servicos = montarSupabase(nome);
-    const tabelas = restaurar(nome, pasta, servicos);
+    restaurar(pasta, dados, servicos);
+    const semFoto = servicos.sql("select count(*) from public.profiles p where coalesce(p.avatar_path, '') <> '' and not exists (select 1 from storage.objects o where o.name = p.avatar_path);");
     const extras = servicos.sql("select (select count(*) from pg_policies where schemaname in ('public', 'storage')), (select count(*) from pg_proc where pronamespace = 'public'::regnamespace), (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_proc f on f.oid = t.tgfoid where not tgisinternal and f.pronamespace = 'public'::regnamespace);").split('|');
     const fotos = conferirFotos(pasta, servicos);
     exigir(fotos.length === sobre.fotos, 'Número de fotos diferente.');
@@ -447,11 +369,12 @@ async function ensaiar() {
     const visto = conferirSessoes(sessoes, fotos, servicos);
     const comSenha = email ? conferirSessoes([entrarComSenha(email, senha, servicos)], fotos, servicos) : null;
 
-    console.log(`ENSAIO APROVADO. ${tabelas} tabelas e ${sobre.linhas} linhas iguais à origem (${sobre.ref}, ${sobre.feitaEm}).`);
+    console.log(`ENSAIO APROVADO. ${sobre.tabelas} tabelas e ${sobre.linhas} linhas iguais à origem (${sobre.ref}, ${sobre.feitaEm}).`);
     console.log(`Voltaram também ${extras[0]} políticas, ${extras[1]} funções e ${extras[2]} gatilhos.`);
     console.log(`Contas: ${sessoes.length} de ${sobre.contas} abriram sessão e viram só o próprio perfil e os próprios contratos (${visto.contratos}).`);
     console.log(`Fotos: ${fotos.length} de ${sobre.fotos} reabertas pelo Storage com o mesmo SHA-256; ${visto.fotos} abertas e listadas pela própria conta; ${visto.fechadas} tentativas de listar a pasta de outra pessoa voltaram vazias.`);
     console.log(comSenha ? `Senha: a original entrou e a errada foi recusada na conta de teste (${comSenha.contratos} contratos, ${comSenha.fotos} fotos).` : 'Senha: não testada neste ensaio. As senhas cifradas voltaram iguais às da origem.');
+    if (semFoto !== '0') console.log(`ATENÇÃO: ${semFoto} perfis apontam para uma foto que já não existe na origem. O aplicativo mostra a inicial do nome.`);
     for (const item of sobre.arquivosPrivadosForaDaCopia) console.log(`ATENÇÃO: ${item.arquivos} arquivos privados do espaço "${item.bucket}" não estão nesta cópia.`);
   } finally {
     spawnSync('docker', ['rm', '-fv', ...['banco', 'login', 'storage', 'rest'].map((servico) => `${nome}-${servico}`)]);
@@ -462,8 +385,10 @@ async function ensaiar() {
 
 try {
   if (acao === 'copiar') await copiar();
+  else if (acao === 'conferir') conferir();
   else if (acao === 'ensaiar') await ensaiar();
-  else throw new Recusado('Use "copiar" ou "ensaiar".');
+  else if (acao === 'provar-fim') await provarFim();
+  else throw new Recusado('Use "copiar", "conferir", "ensaiar" ou "provar-fim".');
 } catch (erro) {
   console.error(`${erro instanceof Recusado ? 'RECUSADO' : 'ERRO'}. ${limpar(erro.message)}`);
   process.exitCode = 1;

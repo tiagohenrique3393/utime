@@ -1,6 +1,6 @@
 // Leitura e conferência dos dados de acesso ao projeto de TESTE. Nada aqui se conecta a nada.
 export const PRODUCAO = 'svsxqpejzqejcvlshost';
-const CHAVE_PUBLICA_DA_PRODUCAO = 'sb_publishable_vv5aJD1ZdOpZdk3t4M2jfA_e_7i7T2b';
+export const CHAVE_PUBLICA_DA_PRODUCAO = 'sb_publishable_vv5aJD1ZdOpZdk3t4M2jfA_e_7i7T2b';
 const NOMES = ['STAGING_DATABASE_URL', 'STAGING_SUPABASE_URL', 'STAGING_SUPABASE_ANON_KEY', 'STAGING_TEST_PASSWORD'];
 const LOCAIS = ['127.0.0.1', 'localhost'];
 
