@@ -441,6 +441,38 @@ test('plano: alternar não perde XP, nível nem selo; gratuito para no Bronze', 
   assert.equal(q(`select count(*) from public.experience_events where user_id = '${simple}'`), credits);
 });
 
+test('Premium vitalício libera o nível do saldo, e o cancelamento comercial não apaga o XP', () => {
+  activate(shift(today(), -1));
+  const mail = q('select (public.utime_lifetime_emails())[1]');
+  const lifetime = randomUUID();
+  q(`insert into auth.users (id, email, created_at) values ('${lifetime}', '${mail}', now() - interval '900 days');
+     insert into public.profiles (user_id, first_name, plan) values ('${lifetime}', 'Teste', 'free')
+     on conflict (user_id) do update set plan = 'free';`);
+  seedBalance(lifetime, 60000);
+  const seen = state(lifetime);
+  assert.equal(seen.premium, true);
+  assert.equal(seen.balance, 60000);
+  assert.equal(seen.level, 10);
+  q(`update public.profiles set plan = 'free' where user_id = '${lifetime}'`);
+  const still = state(lifetime);
+  assert.equal(still.premium, true);
+  assert.equal(still.balance, 60000);
+  assert.equal(still.level, 10);
+
+  const paid = user('premium');
+  seedBalance(paid, 750);
+  assert.equal(state(paid).level, 3);
+  const credits = q(`select count(*) from public.experience_events where user_id = '${paid}'`);
+  q(`update public.profiles set plan = 'free' where user_id = '${paid}'`);
+  const cancelled = state(paid);
+  assert.equal(cancelled.premium, false);
+  assert.equal(cancelled.balance, 750);
+  assert.equal(cancelled.level, 2);
+  assert.equal(q(`select count(*) from public.experience_events where user_id = '${paid}'`), credits);
+  denied(() => as(paid, `select public.experience_grant('${paid}', 'consistency_bonus', 'cliente', 15, current_date, null, null, now(), now(), gen_random_uuid(), '{}'::jsonb)`), /permission denied/);
+  denied(() => as(paid, `update public.user_experience set level = 10 where user_id = '${paid}'`), /permission denied/);
+});
+
 test('períodos: gratuito vê o dia; intervalo maior só devolve equilíbrio', () => {
   const now = today();
   activate(shift(now, -3));
