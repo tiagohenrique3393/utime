@@ -109,7 +109,7 @@ test('DIAGNOSE das funções Premium mostra o texto diferente, mascara dados e n
     assert.match(shown, /return public\.plano_teste\(uid\);/);
     assert.match(shown, /plano_teste\(uuid\)\|TEXTO\|.*public\.assinatura_teste/);
     assert.match(shown, /public\.assinatura_teste\|TABELA\|RLS DESLIGADO/);
-    assert.match(shown, /utime_require_premium\(\)\|FUNÇÃO\|código 9d2f2e8da02a \(igual ao repositório\)/);
+    assert.match(shown, /utime_require_premium\(\)\|FUNÇÃO\|código [0-9a-f]{12} \(igual ao repositório\)/);
     assert.doesNotMatch(shown, /@example|0f8fad5b|abcdefgh/);
   });
 });
@@ -124,6 +124,8 @@ const incompatible: [string, string | (() => string), RegExp][] = [
   ['contrato conclui no próprio dia', changed('public.settle_challenge_contracts(timestamptz)', 'today > contract.ends_on', 'today >= contract.ends_on'), /settle_challenge_contracts.*não reconhecido/],
   ['ranking com outra ordem', changed('public.circle_close_elapsed()', '0) desc)', '0) asc)'), /circle_close_elapsed.*não reconhecido/],
   ['exclusão de conta alterada', changed('public.delete_own_account(text,text,text)', "'utime.allow_account_purge', '1'", "'utime.allow_account_purge', '0'"), /delete_own_account.*não reconhecido/],
+  ['outra regra de Premium', changed('public.challenge_is_premium(uuid)', /\bbegin\b/i, 'begin if uid is null then return true; end if;'), /challenge_is_premium.*não reconhecido/],
+  ['outra trava do círculo', changed('public.utime_require_premium()', /\bbegin\b/i, 'begin if auth.uid() is null then return; end if;'), /utime_require_premium.*não reconhecido/],
   ['função sem SECURITY DEFINER', 'alter function public.challenge_is_premium(uuid) security invoker', /challenge_is_premium.*SECURITY DEFINER/],
   ['função sem search_path', 'alter function public.settle_challenge_contracts(timestamptz) reset search_path', /settle_challenge_contracts.*search_path/],
   ['semana começa no domingo', changed('public.circle_period_start(text,date)', '+ 6) % 7', '+ 0) % 7'), /semana começa na segunda/],
