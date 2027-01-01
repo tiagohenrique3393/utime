@@ -9,6 +9,7 @@ import { PremiumSky } from '@/components/premium-sky';
 import {
   PremiumBackMark,
   PremiumCrownMark,
+  PremiumLevelsArt,
   PremiumPillarsArt,
   PremiumPodiumArt,
   PremiumProgressArt,
@@ -40,12 +41,15 @@ function journeyTitle(journey: JourneyId | null) {
 export function PremiumExperience({ journey, onBack }: Props) {
   const { width, height } = useWindowDimensions();
   const compact = height < 740 || width < 360;
+  const narrow = width < 340;
+  const stacked = width < 380;
   const snapshot = useMemo(() => getSubscriptionSnapshot(), []);
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState(false);
   const reduced = useReducedMotion();
   const frameWidth = Math.min(width, width >= 760 ? 430 : width);
   const modality = journeyTitle(journey);
+  const titleSize = narrow ? 20 : Math.max(16, Math.min(22, Math.floor((frameWidth - 36) / 18.6)));
 
   async function onPurchase() {
     if (pending) {
@@ -65,7 +69,7 @@ export function PremiumExperience({ journey, onBack }: Props) {
         <ScrollView
           contentContainerStyle={[
             styles.frame,
-            { maxWidth: frameWidth, paddingHorizontal: compact ? 16 : 20 },
+            { maxWidth: frameWidth, paddingHorizontal: compact ? 14 : 18 },
           ]}
           showsVerticalScrollIndicator={false}
           bounces={false}>
@@ -84,9 +88,10 @@ export function PremiumExperience({ journey, onBack }: Props) {
             </View>
           </View>
 
-          <Text accessibilityRole="header" style={[styles.title, compact && styles.titleCompact]}>
-            EVOLUA SEUS HÁBITOS
-            {'\n'}TODOS OS DIAS
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { fontSize: titleSize, lineHeight: titleSize + 4 }]}>
+            EVOLUA SEUS HÁBITOS TODOS OS DIAS
           </Text>
           <Text style={[styles.lead, compact && styles.leadCompact]}>
             Acompanhe seus hábitos e evolua com mais foco.
@@ -95,38 +100,45 @@ export function PremiumExperience({ journey, onBack }: Props) {
           <View style={[styles.cards, compact && styles.cardsCompact]}>
             <View style={styles.card}>
               <View style={styles.cardCopy}>
-                <Text style={styles.cardTitle}>PROGRESSO COMPLETO</Text>
-                <Text style={styles.cardText}>Acompanhe seus hábitos na semana, no mês e no ano.</Text>
+                <Text style={styles.cardTitle}>GRÁFICOS DE DESEMPENHO</Text>
+                <Text style={styles.cardText}>Seu desempenho na semana, no mês e no ano.</Text>
               </View>
               <PremiumProgressArt />
             </View>
 
             <View style={styles.card}>
               <View style={styles.cardCopy}>
-                <Text style={styles.cardTitle}>CÍRCULO</Text>
-                <Text style={styles.cardText}>Veja seu ranking geral e entre amigos.</Text>
+                <Text style={styles.cardTitle}>CÍRCULO · RANKING</Text>
+                <Text style={styles.cardText}>Sua posição no ranking geral e entre amigos.</Text>
               </View>
               <PremiumPodiumArt />
             </View>
 
-            <View style={[styles.card, styles.challengesCard]}>
-              <Text style={styles.cardTitle}>DESAFIOS</Text>
-              <Text style={styles.cardText}>Crie desafios nos 3 pilares.</Text>
-              <PremiumPillarsArt journey={journey} />
+            <View style={[styles.card, stacked && styles.cardStacked]}>
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardTitle}>DESAFIOS PESSOAIS</Text>
+                <Text style={styles.cardText}>Desafie-se em Corpo, Mente e Espírito.</Text>
+              </View>
+              <PremiumPillarsArt journey={journey} compact={compact || stacked} />
+            </View>
+
+            <View style={[styles.card, stacked && styles.cardStacked]}>
+              <View style={styles.cardCopy}>
+                <Text style={styles.cardTitle}>NÍVEIS DE EVOLUÇÃO</Text>
+                <Text style={styles.cardText}>Veja até onde seus hábitos podem levar você.</Text>
+              </View>
+              <PremiumLevelsArt compact={compact || stacked} />
             </View>
           </View>
 
-          <View style={[styles.priceCard, compact && styles.priceCardCompact]}>
+          <View style={styles.priceCard}>
             <Text style={styles.priceLeft}>PLANO ANUAL</Text>
-            <View style={styles.priceRule} />
             <Text style={[styles.priceValue, compact && styles.priceValueCompact]}>{snapshot.product.priceLabel}</Text>
-            <View style={styles.priceRule} />
-            <Text style={styles.priceRight}>{`UMA\nCOBRANÇA\nPOR ANO`}</Text>
           </View>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Tornar-me Premium"
+            accessibilityLabel="Seja Premium"
             disabled={pending}
             onPress={() => {
               void onPurchase();
@@ -136,7 +148,7 @@ export function PremiumExperience({ journey, onBack }: Props) {
               !reduced && styles.ctaGlow,
               (pressed || pending) && styles.ctaPressed,
             ]}>
-            <Text style={styles.ctaLabel}>{pending ? 'AGUARDE…' : 'TORNAR-ME PREMIUM'}</Text>
+            <Text style={styles.ctaLabel}>{pending ? 'AGUARDE…' : 'SEJA PREMIUM'}</Text>
           </Pressable>
 
           <Pressable
@@ -179,25 +191,25 @@ const styles = StyleSheet.create({
   frame: { flexGrow: 1, alignSelf: 'center', width: '100%', paddingBottom: 8 },
   topBar: {
     marginTop: 2,
-    minHeight: 36,
+    minHeight: 32,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  backHit: { width: 40, height: 40, alignItems: 'flex-start', justifyContent: 'center' },
+  backHit: { width: 40, height: 36, alignItems: 'flex-start', justifyContent: 'center' },
   modality: {
     color: '#F7F1E6',
     fontFamily: fonts.display,
-    fontSize: 15,
-    letterSpacing: 1.6,
+    fontSize: 14,
+    letterSpacing: 1.8,
   },
   badgeWrap: { alignItems: 'center', marginTop: 2 },
   badge: {
-    minHeight: 26,
+    minHeight: 24,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: ui.champagne,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
@@ -210,97 +222,82 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
   },
   title: {
-    marginTop: 12,
+    marginTop: 10,
     textAlign: 'center',
     color: titleGold,
     fontFamily: fonts.displayBold,
-    fontSize: 28,
-    lineHeight: 32,
-    letterSpacing: 0.5,
+    letterSpacing: 0.3,
   },
-  titleCompact: { marginTop: 10, fontSize: 25, lineHeight: 29 },
   lead: {
-    marginTop: 8,
+    marginTop: 6,
     textAlign: 'center',
     color: '#D8D2C8',
     fontFamily: fonts.text,
-    fontSize: 14,
-    lineHeight: 20,
-    paddingHorizontal: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    paddingHorizontal: 8,
   },
-  leadCompact: { marginTop: 6, fontSize: 13, lineHeight: 18 },
+  leadCompact: { marginTop: 5, fontSize: 12, lineHeight: 17 },
   cards: { marginTop: 12, gap: 8 },
-  cardsCompact: { marginTop: 10, gap: 8 },
+  cardsCompact: { marginTop: 10, gap: 7 },
   card: {
-    minHeight: 80,
+    minHeight: 84,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: goldLine,
     backgroundColor: card,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  challengesCard: {
+  cardStacked: {
     flexDirection: 'column',
     alignItems: 'stretch',
-    paddingBottom: 12,
+    gap: 8,
   },
-  cardCopy: { flex: 1, paddingRight: 4 },
+  cardCopy: { flex: 1, paddingRight: 2 },
   cardTitle: {
     color: ui.champagne,
     fontFamily: fonts.displayBold,
     fontSize: 15,
-    letterSpacing: 0.7,
+    letterSpacing: 0.6,
   },
   cardText: {
-    marginTop: 4,
-    color: '#E8E2D8',
+    marginTop: 3,
+    color: '#F3EFE8',
     fontFamily: fonts.text,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
+    flexShrink: 1,
   },
   priceCard: {
     marginTop: 10,
-    minHeight: 54,
+    minHeight: 52,
     borderRadius: 14,
-    borderWidth: 1.4,
+    borderWidth: 1,
     borderColor: ui.champagne,
-    paddingHorizontal: 12,
+    paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(8,8,8,0.9)',
+    backgroundColor: 'rgba(8,8,8,0.92)',
+    experimental_backgroundImage: 'linear-gradient(90deg, rgba(232,201,155,0.05) 0%, rgba(8,8,8,0.92) 42%, rgba(232,201,155,0.08) 100%)',
   },
-  priceCardCompact: { marginTop: 12, minHeight: 54 },
   priceLeft: {
-    width: 78,
-    color: '#F3EFE8',
+    color: ui.champagne,
     fontFamily: fonts.display,
-    fontSize: 11,
-    letterSpacing: 0.7,
+    fontSize: 14,
+    letterSpacing: 1.1,
   },
-  priceRule: { width: 1, height: 30, backgroundColor: 'rgba(232,201,155,0.45)' },
   priceValue: {
-    flex: 1,
-    textAlign: 'center',
     color: ui.champagne,
     fontFamily: fonts.displayBold,
-    fontSize: 24,
+    fontSize: 26,
     letterSpacing: 0.3,
   },
-  priceValueCompact: { fontSize: 22 },
-  priceRight: {
-    width: 78,
-    textAlign: 'center',
-    color: '#F3EFE8',
-    fontFamily: fonts.text,
-    fontSize: 9,
-    lineHeight: 12,
-    letterSpacing: 0.5,
-  },
+  priceValueCompact: { fontSize: 24 },
   cta: {
     marginTop: 10,
     minHeight: 50,
@@ -311,10 +308,10 @@ const styles = StyleSheet.create({
   },
   ctaGlow: {
     shadowColor: '#E8A33A',
-    shadowOpacity: 0.45,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   ctaPressed: { opacity: 0.88 },
   ctaLabel: {
@@ -345,7 +342,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   renewal: {
-    marginTop: 6,
+    marginTop: 4,
     textAlign: 'center',
     color: '#D8D2C8',
     fontFamily: fonts.text,
