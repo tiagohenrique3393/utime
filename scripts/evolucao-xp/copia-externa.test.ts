@@ -111,6 +111,34 @@ test('o arquivo único encerra, confere e só então cria um código novo', asyn
   assert.equal(retrato(), antes);
 });
 
+test('a limpeza para se o papel temporário for dono de objeto do aplicativo, ou se algo de fora depender do esquema', () => {
+  const antes = retrato();
+  q(`create role utime_leitura login password 'so-de-teste';
+     create table public.nao_e_backup (id int);
+     alter table public.nao_e_backup owner to utime_leitura;`);
+  denied(() => arquivo('RENOVAR-PROD-acesso-temporario-de-leitura'), /dono de objeto fora do backup temporário/);
+  assert.equal(q("select count(*) from pg_class where relname = 'nao_e_backup'"), '1');
+  assert.equal(q("select count(*) from pg_proc where proname = 'utime_copia_externa'"), '0');
+  q('drop table public.nao_e_backup; drop role utime_leitura;');
+
+  q(`create schema utime_saida;
+     create view utime_saida.perfis as select id from auth.users;
+     create view public.depende_do_backup as select * from utime_saida.perfis;
+     create function public.usa_backup() returns bigint language sql as $$ select count(*) from utime_saida.perfis $$;`);
+  denied(() => arquivo('DROP-PROD-acesso-temporario-de-leitura'), /depende de utime_saida/);
+  assert.equal(q("select count(*) from pg_class where relname = 'depende_do_backup'"), '1');
+  assert.equal(q("select count(*) from pg_proc where proname = 'usa_backup'"), '1');
+  q('drop view public.depende_do_backup; drop function public.usa_backup(); drop schema utime_saida cascade;');
+  assert.equal(retrato(), antes);
+});
+
+test('a concessão do papel a postgres não fica depois da limpeza', () => {
+  q(`create role utime_leitura login password 'so-de-teste';`);
+  assert.equal(arquivo('DROP-PROD-acesso-temporario-de-leitura'), 'ACESSO ENCERRADO');
+  assert.equal(q("select count(*) from pg_roles where rolname = 'utime_leitura'"), '0');
+  assert.equal(q("select count(*) from pg_auth_members m join pg_roles r on r.oid = m.roleid join pg_roles u on u.oid = m.member where r.rolname = 'utime_leitura' or u.rolname = 'utime_leitura'"), '0');
+});
+
 test('o encerramento também limpa a versão antiga, com papel e visões', () => {
   const antes = retrato();
   q(`create role utime_leitura login bypassrls password 'so-de-teste'; create schema utime_saida; create view utime_saida.users as select id from auth.users;
