@@ -31,6 +31,27 @@ test('estado desligado, inesperado ou incompleto nunca vira Iniciante com 0 XP',
   assert.deepEqual(state.pending, { seals: [], level: null });
 });
 
+test('gratuito com XP de Prata continua no Bronze e não celebra o nível bloqueado', () => {
+  const state = readState({
+    ...base,
+    premium: false,
+    balance: 750,
+    level: 3,
+    pending: { seals: [], level: { level: 3, ids: [9], previousBalance: 700, newBalance: 750, credits: [] } },
+  });
+  assert.ok(state && state !== 'absent');
+  assert.equal(state.balance, 750);
+  assert.equal(state.level, 2);
+  assert.equal(state.pending.level, null);
+});
+
+test('Premium vitalício reconhece o nível pelo saldo confirmado', () => {
+  const state = readState({ ...base, premium: true, balance: 750, level: 2 });
+  assert.ok(state && state !== 'absent');
+  assert.equal(state.level, 3);
+  assert.equal(state.balance, 750);
+});
+
 test('função ausente é diferente de falha de conexão', () => {
   assert.ok(evolutionMissing({ code: 'PGRST202' }));
   assert.ok(evolutionMissing({ code: '42501' }));

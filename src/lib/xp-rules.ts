@@ -66,6 +66,8 @@ export type LevelId = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type SealDays = 7 | 14 | 21 | 28;
 
 export const MAX_LEVEL: LevelId = 10;
+/** Bronze. O gratuito não passa deste nível, mesmo com XP suficiente para os seguintes. */
+export const FREE_MAX_LEVEL: LevelId = 2;
 
 const levelNames: Record<LevelId, string> = {
   1: 'Iniciante',
@@ -124,6 +126,19 @@ export function levelFor(xp: number): LevelId {
   return reached;
 }
 
+/** Nível que o plano libera. O saldo de XP continua o mesmo. */
+export function accessibleLevel(xp: number, premium: boolean): LevelId {
+  const earned = levelFor(xp);
+  if (premium || earned <= FREE_MAX_LEVEL) {
+    return earned;
+  }
+  return FREE_MAX_LEVEL;
+}
+
+export function levelLockedForPlan(level: LevelId, premium: boolean) {
+  return !premium && level > FREE_MAX_LEVEL;
+}
+
 export function sealName(days: SealDays) {
   return sealNames[days];
 }
@@ -145,6 +160,18 @@ export function levelProgress(balance: number, level: LevelId) {
     remaining: Math.max(0, target - balance),
     percent: Math.min(100, Math.max(0, (balance * 100) / target)),
   };
+}
+
+/**
+ * Progresso do plano. No gratuito, depois do Bronze a barra fica cheia
+ * e não aponta para a Prata.
+ */
+export function planProgress(balance: number, premium: boolean) {
+  const level = accessibleLevel(balance, premium);
+  if (!premium && level >= FREE_MAX_LEVEL) {
+    return { level, next: null, target: null, remaining: 0, percent: 100, freeCap: true };
+  }
+  return { level, ...levelProgress(balance, level), freeCap: false };
 }
 
 function highestBand(bands: readonly { minPercent: number; xp: number }[], done: number, planned: number) {

@@ -55,7 +55,7 @@ const sections: { id: string; title: string; body: ReactNode; notes: string[] }[
       'Os pontos de experiência são independentes da pontuação utilizada no ranking.',
     ],
   },
-  { id: 'planos', title: 'GRATUITO E PREMIUM', body: <PlansTable />, notes: ['Você também pode alcançar o nível Zênite utilizando o plano gratuito.'] },
+  { id: 'planos', title: 'GRATUITO E PREMIUM', body: <PlansTable />, notes: ['No plano gratuito, a evolução vai até o Bronze. No Premium, a evolução segue até o Zênite.'] },
 ];
 
 export default function XpRulesScreen() {

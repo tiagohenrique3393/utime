@@ -9,9 +9,12 @@ import {
   formatGain,
   formatXp,
   habitsXp,
+  accessibleLevel,
   levelFor,
   levelLabel,
+  levelLockedForPlan,
   levelProgress,
+  planProgress,
   nextConsistencyGoal,
   rankingXp,
 } from './xp-rules';
@@ -24,6 +27,27 @@ test('níveis nos limites exatos', () => {
   for (const [xp, level] of cases) {
     assert.equal(levelFor(xp), level, `${xp} XP`);
   }
+});
+
+test('gratuito para no Bronze e Premium segue o XP confirmado', () => {
+  assert.equal(accessibleLevel(0, false), 1);
+  assert.equal(accessibleLevel(125, false), 1);
+  assert.equal(accessibleLevel(250, false), 2);
+  assert.equal(accessibleLevel(750, false), 2);
+  assert.equal(accessibleLevel(60000, false), 2);
+  assert.equal(accessibleLevel(750, true), 3);
+  assert.equal(accessibleLevel(60000, true), 10);
+  assert.equal(levelLockedForPlan(2, false), false);
+  assert.equal(levelLockedForPlan(3, false), true);
+  assert.equal(levelLockedForPlan(10, true), false);
+  assert.equal(planProgress(125, false).percent, 50);
+  assert.equal(planProgress(125, false).target, 250);
+  assert.deepEqual(planProgress(250, false), { level: 2, next: null, target: null, remaining: 0, percent: 100, freeCap: true });
+  assert.deepEqual(planProgress(750, false), { level: 2, next: null, target: null, remaining: 0, percent: 100, freeCap: true });
+  assert.equal(planProgress(750, true).level, 3);
+  assert.equal(planProgress(750, true).target, 1500);
+  assert.equal(planProgress(60000, true).freeCap, false);
+  assert.equal(planProgress(60000, true).percent, 100);
 });
 
 test('barra usa o requisito total do próximo nível', () => {

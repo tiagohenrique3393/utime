@@ -403,7 +403,7 @@ test('prévia da semana usa a mesma posição do círculo e não altera pontos',
   assert.equal(events(people[0]).filter((item) => item.category === 'weekly_ranking').length, 0);
 });
 
-test('plano: alternar não perde XP, nível nem selo; gratuito chega ao Zênite', () => {
+test('plano: alternar não perde XP, nível nem selo; gratuito para no Bronze', () => {
   const now = today();
   activate(shift(now, -30));
   const uid = user();
@@ -421,11 +421,56 @@ test('plano: alternar não perde XP, nível nem selo; gratuito chega ao Zênite'
   assert.equal(state(uid).pending.seals.length, 1);
 
   const simple = user('free');
-  for (const [xp, level] of [[1500, 4], [6000, 6], [60000, 10], [100000, 10]]) {
+  for (const [xp, level] of [[0, 1], [125, 1], [250, 2], [750, 2], [1500, 2], [60000, 2]]) {
     seedBalance(simple, xp);
     const seen = state(simple);
-    assert.deepEqual([seen.balance, seen.level], [xp, level]);
+    assert.deepEqual([seen.balance, seen.level, seen.premium], [xp, level, false]);
+    assert.ok(seen.levels.every((item: { level: number }) => item.level <= 2));
   }
+  const credits = q(`select count(*) from public.experience_events where user_id = '${simple}'`);
+  q(`update public.profiles set plan = 'premium' where user_id = '${simple}'`);
+  const upgraded = state(simple);
+  assert.equal(upgraded.balance, 60000);
+  assert.equal(upgraded.level, 10);
+  q(`update public.profiles set plan = 'free' where user_id = '${simple}'`);
+  const cancelled = state(simple);
+  assert.equal(cancelled.balance, 60000);
+  assert.equal(cancelled.level, 2);
+  q(`update public.profiles set plan = 'premium' where user_id = '${simple}'`);
+  assert.equal(state(simple).level, 10);
+  assert.equal(q(`select count(*) from public.experience_events where user_id = '${simple}'`), credits);
+});
+
+test('Premium vitalício libera o nível do saldo, e o cancelamento comercial não apaga o XP', () => {
+  activate(shift(today(), -1));
+  const mail = q('select (public.utime_lifetime_emails())[1]');
+  const lifetime = randomUUID();
+  q(`insert into auth.users (id, email, created_at) values ('${lifetime}', '${mail}', now() - interval '900 days');
+     insert into public.profiles (user_id, first_name, plan) values ('${lifetime}', 'Teste', 'free')
+     on conflict (user_id) do update set plan = 'free';`);
+  seedBalance(lifetime, 60000);
+  const seen = state(lifetime);
+  assert.equal(seen.premium, true);
+  assert.equal(seen.balance, 60000);
+  assert.equal(seen.level, 10);
+  q(`update public.profiles set plan = 'free' where user_id = '${lifetime}'`);
+  const still = state(lifetime);
+  assert.equal(still.premium, true);
+  assert.equal(still.balance, 60000);
+  assert.equal(still.level, 10);
+
+  const paid = user('premium');
+  seedBalance(paid, 750);
+  assert.equal(state(paid).level, 3);
+  const credits = q(`select count(*) from public.experience_events where user_id = '${paid}'`);
+  q(`update public.profiles set plan = 'free' where user_id = '${paid}'`);
+  const cancelled = state(paid);
+  assert.equal(cancelled.premium, false);
+  assert.equal(cancelled.balance, 750);
+  assert.equal(cancelled.level, 2);
+  assert.equal(q(`select count(*) from public.experience_events where user_id = '${paid}'`), credits);
+  denied(() => as(paid, `select public.experience_grant('${paid}', 'consistency_bonus', 'cliente', 15, current_date, null, null, now(), now(), gen_random_uuid(), '{}'::jsonb)`), /permission denied/);
+  denied(() => as(paid, `update public.user_experience set level = 10 where user_id = '${paid}'`), /permission denied/);
 });
 
 test('períodos: gratuito vê o dia; intervalo maior só devolve equilíbrio', () => {
@@ -487,12 +532,15 @@ test('nível público: só nível, só participantes, em lote', () => {
   activate(shift(today(), -3));
   const viewer = user();
   const member = user();
+  const freeMember = user('free');
   const hidden = user();
   seedBalance(member, 800);
-  q(`insert into public.circle_memberships (user_id) values ('${member}')`);
-  const rows = JSON.parse(as(viewer, `select json_agg(row_to_json(x)) from public.evolution_public_levels(array['${member}', '${hidden}', '${viewer}']::uuid[]) x`));
-  assert.deepEqual(rows.map((row: any) => Object.keys(row).join()), ['user_id,level', 'user_id,level']);
+  seedBalance(freeMember, 800);
+  q(`insert into public.circle_memberships (user_id) values ('${member}'), ('${freeMember}')`);
+  const rows = JSON.parse(as(viewer, `select json_agg(row_to_json(x)) from public.evolution_public_levels(array['${member}', '${freeMember}', '${hidden}', '${viewer}']::uuid[]) x`));
+  assert.deepEqual(rows.map((row: any) => Object.keys(row).join()), ['user_id,level', 'user_id,level', 'user_id,level']);
   assert.equal(rows.find((row: any) => row.user_id === member).level, 3);
+  assert.equal(rows.find((row: any) => row.user_id === freeMember).level, 2);
   assert.equal(rows.some((row: any) => row.user_id === hidden), false);
   denied(() => as(user('free'), `select public.evolution_public_levels(array['${member}']::uuid[])`), /Premium/);
 });

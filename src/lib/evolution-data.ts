@@ -2,6 +2,8 @@ import { shiftDateKey } from '@/lib/progress-view';
 import {
   XP_RULES,
   formatXp,
+  accessibleLevel,
+  FREE_MAX_LEVEL,
   isLevelId,
   isSealDays,
   sealDays,
@@ -198,11 +200,13 @@ export function readState(value: unknown): EvolutionState | 'absent' | null {
   }
   const counts = record(item.sealCounts);
   const pending = record(item.pending);
+  const premium = item.premium === true;
+  const pendingLevel = readPendingLevel(pending?.level);
   return {
     today,
-    premium: item.premium === true,
+    premium,
     balance,
-    level: item.level,
+    level: accessibleLevel(balance, premium),
     startedOn,
     streakDays: whole(record(item.streak)?.days) ?? 0,
     levels: readLevels(item.levels),
@@ -210,7 +214,10 @@ export function readState(value: unknown): EvolutionState | 'absent' | null {
     sealCounts: counts
       ? (Object.fromEntries(sealDays.map((days) => [days, whole(counts[String(days)]) ?? 0])) as Record<SealDays, number>)
       : null,
-    pending: { seals: readPendingSeals(pending?.seals), level: readPendingLevel(pending?.level) },
+    pending: {
+      seals: readPendingSeals(pending?.seals),
+      level: pendingLevel && (premium || pendingLevel.level <= FREE_MAX_LEVEL) ? pendingLevel : null,
+    },
   };
 }
 
