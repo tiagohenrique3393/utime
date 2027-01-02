@@ -1,13 +1,14 @@
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { evo } from '@/components/evolution-palette';
 import { EvoButton, XpGain, evoText } from '@/components/evolution-ui';
-import { LevelBadge } from '@/components/level-badge';
 import { useReducedMotion } from '@/components/motion';
 import { ZenithPath } from '@/components/zenith-path';
 import { fonts } from '@/constants/theme';
+import { levelArt } from '@/lib/evolution-assets';
 import { HISTORY_PAGE, loadEvolutionHistory } from '@/lib/evolution';
 import {
   creditDetail,
@@ -60,7 +61,10 @@ export function TrajectoryView({ state, historyEnabled }: { state: EvolutionStat
 
       <View style={styles.levelCard}>
         <View style={styles.hero}>
-          <LevelBadge level={state.level} size={72} glow decorative />
+          <View style={styles.heroBadge}>
+            <View style={styles.heroGlow} />
+            <Image source={levelArt[state.level]} contentFit="contain" style={styles.heroArt} />
+          </View>
           <View style={styles.heroCopy}>
             <Text style={styles.kicker}>{`NÍVEL ${levelNumber(state.level)}`}</Text>
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={[styles.levelName, compact && styles.levelNameCompact]}>
@@ -75,17 +79,6 @@ export function TrajectoryView({ state, historyEnabled }: { state: EvolutionStat
               styles.trackFill,
               {
                 width: bar.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['0%', `${Math.max(0, Math.min(100, progress.percent))}%`],
-                }),
-              },
-            ]}
-          />
-          <Animated.View
-            style={[
-              styles.trackKnob,
-              {
-                left: bar.interpolate({
                   inputRange: [0, 1],
                   outputRange: ['0%', `${Math.max(0, Math.min(100, progress.percent))}%`],
                 }),
@@ -179,7 +172,7 @@ function Story({ state, historyEnabled }: { state: EvolutionState; historyEnable
           </View>
         ) : (
           <View key={item.key} style={styles.storyCard}>
-            <LevelBadge level={item.record.level} size={28} decorative />
+            <Image source={levelArt[item.record.level]} contentFit="contain" style={styles.storyArt} />
             <View style={styles.flex}>
               <Text style={styles.storyName}>Nível alcançado</Text>
               <Text style={styles.storyDetail}>{`Nível ${levelNumber(item.record.level)}`}</Text>
@@ -215,15 +208,24 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  heroBadge: { width: 72, height: 72, alignItems: 'center', justifyContent: 'center' },
+  heroGlow: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: 'rgba(232, 196, 120, 0.12)',
+    boxShadow: '0 0 18px rgba(232, 196, 120, 0.28)',
+  },
+  heroArt: { width: 72, height: 72 },
   heroCopy: { flex: 1, minWidth: 0 },
   kicker: { color: 'rgba(235, 209, 163, 0.72)', fontFamily: fonts.display, fontSize: 12, letterSpacing: 1.2 },
   levelName: { color: evo.text, fontFamily: fonts.displayBold, fontSize: 26, lineHeight: 30, letterSpacing: 0.4 },
   levelNameCompact: { fontSize: 20, lineHeight: 24 },
   xp: { color: evo.green, fontFamily: fonts.display, fontSize: 20, letterSpacing: 0.3 },
   xpCompact: { fontSize: 16 },
-  track: { height: 4, borderRadius: 99, backgroundColor: 'rgba(235, 209, 163, 0.16)', overflow: 'visible', justifyContent: 'center' },
+  track: { height: 4, borderRadius: 99, backgroundColor: 'rgba(235, 209, 163, 0.16)', overflow: 'hidden', justifyContent: 'center' },
   trackFill: { height: '100%', borderRadius: 99, backgroundColor: '#E8C478' },
-  trackKnob: { position: 'absolute', width: 10, height: 10, marginLeft: -5, borderRadius: 5, backgroundColor: '#F3E0B0' },
   progressMeta: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
   remain: { flex: 1, color: evo.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   percent: { color: evo.gold, fontFamily: fonts.display, fontSize: 13 },
@@ -264,6 +266,7 @@ const styles = StyleSheet.create({
   },
   check: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(102, 239, 170, 0.16)', alignItems: 'center', justifyContent: 'center' },
   checkMark: { color: evo.green, fontSize: 14, lineHeight: 16 },
+  storyArt: { width: 28, height: 28 },
   storyName: { color: evo.text, fontFamily: fonts.textMedium, fontSize: 14, lineHeight: 18 },
   storyDetail: { color: evo.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
   storyLevel: { color: evo.gold, fontFamily: fonts.display, fontSize: 16 },

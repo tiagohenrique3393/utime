@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-na
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { evo } from '@/components/evolution-palette';
-import { LevelBadge } from '@/components/level-badge';
 import { useReducedMotion } from '@/components/motion';
 import { fonts } from '@/constants/theme';
 import { levelArt } from '@/lib/evolution-assets';
@@ -215,7 +214,7 @@ export function ZenithPath({
         ) : null}
       </View>
       <View style={styles.insight}>
-        <LevelBadge level={insight.level} size={28} decorative />
+        <Image source={levelArt[insight.level]} contentFit="contain" style={styles.insightArt} />
         <View style={styles.insightCopy}>
           <Text style={styles.insightTitle}>{insight.title}</Text>
           <Text style={styles.insightDetail}>
@@ -295,6 +294,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  insightArt: { width: 28, height: 28 },
   insightCopy: { flex: 1, minWidth: 0 },
   insightTitle: { color: evo.gold, fontFamily: fonts.display, fontSize: 13, letterSpacing: 0.6 },
   insightDetail: { color: evo.muted, fontFamily: fonts.text, fontSize: 12, lineHeight: 16 },
