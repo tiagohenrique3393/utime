@@ -13,6 +13,7 @@ const previewPaths = new Set([
   '/sleep-checkin-preview',
   '/progresso-charts-preview',
   '/niveis-preview',
+  '/minha-trajetoria-preview',
   '/alterar-senha-preview',
 ]);
 
