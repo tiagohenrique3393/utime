@@ -12,7 +12,7 @@ import {
 } from '@/lib/xp-rules';
 
 /** Frações X da insígnia no gráfico, medidas na referência de ~400 px e usadas de forma responsiva. */
-export const PATH_X: readonly number[] = [0.2, 0.3, 0.4, 0.5, 0.56, 0.62, 0.52, 0.64, 0.7, 0.76];
+export const PATH_X: readonly number[] = [0.18, 0.3, 0.42, 0.52, 0.6, 0.68, 0.5, 0.7, 0.8, 0.88];
 
 export const PATH_SEGMENTS = MAX_LEVEL - 1;
 
@@ -27,8 +27,10 @@ export type TrajectoryCardProgress = {
 
 export type PathProgress = {
   hasLine: boolean;
-  /** 0..1 ao longo dos 9 segmentos iguais do caminho. */
-  t: number;
+  /** Segmentos já conquistados por inteiro. */
+  completed: number;
+  /** 0..1 dentro do segmento atual, pelo comprimento real da curva. */
+  frac: number;
   reachedLevel: LevelId;
 };
 
@@ -98,10 +100,10 @@ export function pathProgress(balance: number, premium: boolean): PathProgress {
   const xp = pathXp(balance, premium);
   const reachedLevel = accessibleLevel(xp, premium);
   if (xp <= 0) {
-    return { hasLine: false, t: 0, reachedLevel: 1 };
+    return { hasLine: false, completed: 0, frac: 0, reachedLevel: 1 };
   }
   if (xp >= levelRequirement(MAX_LEVEL) || reachedLevel >= MAX_LEVEL) {
-    return { hasLine: true, t: 1, reachedLevel: MAX_LEVEL };
+    return { hasLine: true, completed: PATH_SEGMENTS, frac: 0, reachedLevel: MAX_LEVEL };
   }
   const earned = levelFor(xp);
   const startLevel = earned;
@@ -111,8 +113,7 @@ export function pathProgress(balance: number, premium: boolean): PathProgress {
   const span = end - start;
   const frac = span <= 0 ? 1 : clamp01((xp - start) / span);
   const completed = startLevel - 1;
-  const t = clamp01((completed + frac) / PATH_SEGMENTS);
-  return { hasLine: t > 0, t, reachedLevel };
+  return { hasLine: completed > 0 || frac > 0, completed, frac, reachedLevel };
 }
 
 export function chartXpLabel(level: LevelId) {
@@ -238,6 +239,24 @@ export function slicePolyline(points: readonly Point[], t: number): { path: Poin
     walked += step;
   }
   return { path, length: total, tip: points[points.length - 1] };
+}
+
+/** Desenha os segmentos conquistados e a fração do segmento atual pelo comprimento real da curva. */
+export function sliceSegments(points: readonly Point[], completed: number, frac: number, steps = 18): { path: Point[]; tip: Point | null } {
+  if (points.length === 0 || (completed <= 0 && frac <= 0)) {
+    return { path: [], tip: points[0] ?? null };
+  }
+  const curve = sampleCurve(points, steps);
+  const whole = Math.max(0, Math.min(points.length - 1, Math.floor(completed)));
+  const path = curve.slice(0, whole * steps + 1).map((point) => ({ ...point }));
+  const partial = clamp01(frac);
+  if (partial > 0 && whole < points.length - 1) {
+    const segment = curve.slice(whole * steps, (whole + 1) * steps + 1);
+    const sliced = slicePolyline(segment, partial);
+    path.push(...sliced.path.slice(1));
+  }
+  const tip = path.length > 0 ? path[path.length - 1] : points[0] ?? null;
+  return { path, tip };
 }
 
 export function svgPath(points: readonly Point[]) {

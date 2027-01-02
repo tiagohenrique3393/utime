@@ -9,6 +9,7 @@ import {
   remainingCopy,
   sampleCurve,
   slicePolyline,
+  sliceSegments,
   trajectoryCardProgress,
 } from './trajectory-visual';
 
@@ -51,14 +52,17 @@ test('cartão: 0 XP, 125 XP, 4.500 XP, teto gratuito e Zênite', () => {
 });
 
 test('linha dourada usa o comprimento do segmento e some em 0 XP', () => {
-  assert.deepEqual(pathProgress(0, true), { hasLine: false, t: 0, reachedLevel: 1 });
+  assert.deepEqual(pathProgress(0, true), { hasLine: false, completed: 0, frac: 0, reachedLevel: 1 });
   assert.equal(pathProgress(20, true).hasLine, true);
-  assert.ok(Math.abs(pathProgress(20, true).t - 20 / 250 / 9) < 1e-9);
-  assert.ok(Math.abs(pathProgress(125, false).t - 0.5 / 9) < 1e-9);
-  assert.ok(Math.abs(pathProgress(250, true).t - 1 / 9) < 1e-9);
-  assert.ok(Math.abs(pathProgress(4500, true).t - 4.5 / 9) < 1e-9);
-  assert.equal(pathProgress(60000, true).t, 1);
-  assert.ok(Math.abs(pathProgress(750, false).t - 1 / 9) < 1e-9);
+  assert.equal(pathProgress(20, true).completed, 0);
+  assert.ok(Math.abs(pathProgress(20, true).frac - 20 / 250) < 1e-9);
+  assert.equal(pathProgress(125, false).completed, 0);
+  assert.equal(pathProgress(125, false).frac, 0.5);
+  assert.deepEqual(pathProgress(250, true), { hasLine: true, completed: 1, frac: 0, reachedLevel: 2 });
+  assert.equal(pathProgress(4500, true).completed, 4);
+  assert.equal(pathProgress(4500, true).frac, 0.5);
+  assert.deepEqual(pathProgress(60000, true), { hasLine: true, completed: 9, frac: 0, reachedLevel: 10 });
+  assert.deepEqual(pathProgress(750, false), { hasLine: true, completed: 1, frac: 0, reachedLevel: 2 });
 });
 
 test('toque na insígnia descreve atual, futuro e conquistado', () => {
@@ -84,4 +88,31 @@ test('recorte da curva respeita o comprimento real', () => {
   assert.equal(full.tip?.x, 80);
   const empty = slicePolyline(curve, 0);
   assert.equal(empty.path.length, 0);
+  const points = [
+    { x: 0, y: 90 },
+    { x: 40, y: 60 },
+    { x: 80, y: 20 },
+  ];
+  const halfway = sliceSegments(points, 0, 0.5);
+  assert.ok(halfway.tip);
+  assert.ok(halfway.tip.y < 90 && halfway.tip.y > 60);
+  const past = sliceSegments(points, 1, 0.5);
+  assert.ok(past.tip);
+  assert.ok(past.tip.y < 60 && past.tip.y > 20);
+  const levels = [
+    { x: 40, y: 580 },
+    { x: 80, y: 518 },
+    { x: 120, y: 456 },
+    { x: 150, y: 394 },
+    { x: 170, y: 332 },
+    { x: 190, y: 270 },
+  ];
+  const freeHalf = sliceSegments(levels, 0, 0.5);
+  assert.ok(freeHalf.tip);
+  assert.ok(Math.abs(freeHalf.tip.y - (580 + 518) / 2) < 8);
+  const platinaHalf = sliceSegments(levels, 4, 0.5);
+  assert.ok(platinaHalf.tip);
+  assert.ok(Math.abs(platinaHalf.tip.y - (332 + 270) / 2) < 8);
+  const none = sliceSegments(levels, 0, 0);
+  assert.equal(none.path.length, 0);
 });
